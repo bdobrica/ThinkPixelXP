@@ -1,7 +1,7 @@
 PYTHON ?= python3
 GO ?= go
 
-.PHONY: verify verify-postgres verify-nats verify-ledger vectors
+.PHONY: verify verify-postgres verify-nats verify-ledger verify-otel vectors
 verify:
 	$(PYTHON) scripts/generate_assignment_vectors.py --check
 	$(PYTHON) -m unittest discover -s tests -v
@@ -17,6 +17,9 @@ verify-nats:
 
 verify-ledger:
 	bash scripts/test_ledger.sh
+
+verify-otel:
+	bash scripts/test_otel.sh
 
 vectors:
 	$(PYTHON) scripts/generate_assignment_vectors.py

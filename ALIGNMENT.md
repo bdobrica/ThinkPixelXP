@@ -44,6 +44,14 @@ are replay inputs, not new publication authority. Projections preserve assigned
 treatment through fallback and keep one weight per randomized subject; neither
 validation nor a metric value grants Run authority or statistical approval.
 
+The opt-in [telemetry contract](docs/contracts/telemetry.md) adds scoped diagnostic
+attributes and an explicitly internal versioned propagation header. It grants no
+assignment, workflow or execution authority. Integrations authenticate scope and
+destination outside metadata and strip internal context at third-party boundaries.
+The Go HTTP boundary removes XP context, baggage and tracestate by default;
+non-HTTP clients need equivalent adapter-owned controls. Collector data remains
+optional diagnostics; neither sampling nor export success gates durable evidence.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

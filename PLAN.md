@@ -323,7 +323,7 @@ qualification. Single-owner adapters, runtime workflow documents, operator-manag
 capacity/retention, and explicit application submission boundaries are documented;
 production cluster/security verification and archival remain deployment work.
 
-Next work is Phase 3: OpenTelemetry, incremental ClickHouse projection, statistics,
+Next work continues Phase 3: incremental ClickHouse projection, statistics,
 experiment-health qualification, and finalization/watermark policy. Do not present
 provisional rows as finalized or decision-grade results.
 
@@ -339,10 +339,19 @@ Exit criteria:
 
 Goal: run a conventional A/B experiment correctly before adding AI-specific sophistication.
 
-Deliver:
+The initial OpenTelemetry integration is implemented: opt-in primary Go span
+attributes, separately versioned scoped internal context, workflow propagation,
+default external HTTP stripping, optional evidence trace correlation, and a local
+Collector validated through synthetic OTLP export. Ledger-backed trace lookup
+preserves one unit through repeated/sampled-out spans. See
+[ADR 0006](docs/adr/0006-opentelemetry.md), the
+[contract](docs/contracts/telemetry.md), and [integration guide](docs/telemetry.md).
+Applications still wire providers, authorized internal destinations and boundary
+adapters. Production OTLP security/redaction and retained trace storage are not
+provided by the development debug pipeline.
 
-- OpenTelemetry integration;
-- standard XP span attributes;
+Remaining deliverables:
+
 - ClickHouse schema;
 - analysis-unit materialization;
 - binary metrics;

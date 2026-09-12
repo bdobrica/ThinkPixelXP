@@ -27,8 +27,10 @@ and primary Go SDK persistence/polling adapters; see the
 durable publishing, bounded spooling, and an idempotent raw consumer inbox; see the
 [event run guide](docs/event-backbone.md). The ledger now reconciles references and
 persists provisional weight-one analysis units in a bounded local projection; see
-the [ledger guide](docs/ledger.md). Next P0 work is OpenTelemetry integration,
-ClickHouse materialization, and statistical/experiment-health qualification.
+the [ledger guide](docs/ledger.md). Opt-in Go OpenTelemetry integration now provides
+scoped span/context correlation, an external HTTP stripping boundary and a local
+Collector; see the [telemetry guide](docs/telemetry.md). Next P0 work is ClickHouse
+materialization and statistical/experiment-health qualification.
 
 ## P0 — Deterministic assignment
 
@@ -144,19 +146,28 @@ decision-grade experiment health remain below.
 
 ## P0 — OpenTelemetry integration
 
-- [ ] Define XP semantic attribute namespace.
-- [ ] Emit `experiment.id`.
-- [ ] Emit `experiment.version`.
-- [ ] Emit `experiment.variant`.
-- [ ] Emit `experiment.assignment_id`.
-- [ ] Emit `pipeline.id`.
-- [ ] Emit `pipeline.version`.
-- [ ] Emit `execution.purpose`.
-- [ ] Propagate workflow identity.
-- [ ] Define experiment-context propagation format.
-- [ ] Strip internal experiment context before third-party calls by default.
-- [ ] Add OpenTelemetry Collector to local stack.
-- [ ] Validate trace → assignment drill-down.
+- [x] Define XP semantic attribute namespace.
+- [x] Emit `experiment.id`.
+- [x] Emit `experiment.version`.
+- [x] Emit `experiment.variant`.
+- [x] Emit `experiment.assignment_id`.
+- [x] Emit `pipeline.id`.
+- [x] Emit `pipeline.version`.
+- [x] Emit `execution.purpose`.
+- [x] Propagate workflow identity.
+- [x] Define experiment-context propagation format.
+- [x] Strip internal experiment context before third-party calls by default.
+- [x] Add OpenTelemetry Collector to local stack.
+- [x] Validate trace → assignment drill-down.
+
+The primary Go adapter is explicit opt-in: applications wire annotation, evidence
+correlation and HTTP clients. Internal propagation requires independently authorized
+scope/destinations; external HTTP calls strip XP context, baggage and tracestate.
+Non-HTTP boundaries need equivalent adapters. Local Collector configuration and
+synthetic OTLP export are tested; the Collector is not retained trace storage.
+Bounded ledger lookup validates trace → distinct assignment correlation, including
+unsampled traces, without changing unit weights. Production OTLP authentication,
+TLS/redaction/exporter setup and scalable ClickHouse/UI query paths remain separate.
 
 ---
 

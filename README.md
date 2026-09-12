@@ -7,6 +7,8 @@ assignment SDKs in Go (primary), Python, and Node.js, and a Go 1.26.0 PostgreSQL
 control plane with audited publication and durable local Go SDK adapters, plus
 scoped JetStream evidence transport with retry spooling and an idempotent raw inbox.
 The ledger adds reference reconciliation and provisional analysis-unit projections.
+The optional Go telemetry adapter adds scoped OTel correlation and safe outbound
+HTTP context stripping, with a local Collector; see the [telemetry guide](docs/telemetry.md).
 Start with the [control-plane run guide](docs/control-plane.md),
 [event backbone run guide](docs/event-backbone.md),
 [ledger guide](docs/ledger.md),
@@ -24,6 +26,7 @@ make verify PYTHON=.venv/bin/python
 make verify-postgres # isolated PostgreSQL integration tests; requires Docker
 make verify-nats # isolated JetStream integration tests; requires Docker
 make verify-ledger # published registry → JetStream → ledger integration; requires Docker
+make verify-otel # synthetic OTLP export through a disposable Collector; requires Docker
 ```
 
 Its purpose is to answer a deceptively simple question with enough evidence to make a production decision:

@@ -61,3 +61,11 @@ use exact rational numerator/denominator strings, not a change to numeric eviden
 payloads. Consumers must explicitly opt into this representation. Future
 incremental/analytical adapters must preserve historical reference, event-time and
 sample-weight meaning rather than reinterpret raw evidence.
+
+Telemetry-context `1.0.0` is a separate opt-in release under
+`contracts/telemetry/v1/`, with XP-owned span conventions and one bounded internal
+HTTP header. Existing semantic evidence (including TraceCorrelation), snapshots
+and ledger projections are unchanged and require no migration. Receivers dispatch
+exactly on the context release, reject unknown fields and cannot use it as authority.
+Historical fixtures run alongside telemetry writer/reader and invalid-release
+tests. See the [telemetry contract](telemetry.md).

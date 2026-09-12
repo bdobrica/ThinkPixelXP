@@ -192,7 +192,8 @@ IDs/events with that version and does not overwrite historical scores.
 TraceCorrelation contains a nonzero 32-character lowercase hex trace ID and optional
 nonzero 16-character lowercase hex span ID. A span cannot appear without its
 trace. Trace sampling or missing traces cannot invalidate otherwise valid ledger
-evidence. OTel propagation and attribute emission are separate pending work.
+evidence. Opt-in OTel propagation and attribute emission are specified by the
+separate [telemetry contract](telemetry.md); this evidence wire shape is unchanged.
 
 Schema validation checks shape, enums, required fields, and formats (validators
 MUST enable date-time format checking). Publication/ingestion MUST additionally

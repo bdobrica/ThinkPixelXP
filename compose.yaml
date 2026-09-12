@@ -1,4 +1,14 @@
 services:
+  otel-collector:
+    image: otel/opentelemetry-collector:0.145.0
+    command: ["--config=/etc/otelcol/development.yaml"]
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./deploy/otel/development.yaml:/etc/otelcol/development.yaml:ro
+    mem_limit: 256m
+    restart: unless-stopped
   nats:
     image: nats:2.14.6-alpine
     command: ["-c", "/etc/nats/xp.conf"]

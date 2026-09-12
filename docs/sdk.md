@@ -8,6 +8,10 @@ durable local retention; see the [control-plane integration guide](control-plane
 They return v1 Assignment payloads; applications own event publication, actual
 exposure, pipeline execution, and Run authorization.
 
+The optional Go [OpenTelemetry adapter](telemetry.md) annotates execution spans,
+propagates scoped internal context and strips metadata at third-party HTTP
+boundaries. It does not change Decide, install global providers or emit evidence.
+
 ## Go
 
 The repository is a Go module (`thinkpixelxp`); the package is
