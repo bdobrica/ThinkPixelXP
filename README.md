@@ -2,19 +2,22 @@
 
 ThinkPixelXP is an experimentation and evaluation platform for AI systems.
 
-Current implementation: versioned semantic contracts and local deterministic
-assignment SDKs in Go (primary), Python, and Node.js. Services remain planned.
-Start with the [SDK guide](docs/sdk.md), [assignment specification](docs/contracts/assignment.md),
+Current implementation: versioned semantic contracts, local deterministic
+assignment SDKs in Go (primary), Python, and Node.js, and a Go 1.26.0 PostgreSQL
+control plane with audited publication and durable local Go SDK adapters.
+Start with the [control-plane run guide](docs/control-plane.md),
+[SDK guide](docs/sdk.md), [assignment specification](docs/contracts/assignment.md),
 [contract specification](docs/contracts/semantics.md),
 [compatibility policy](docs/contracts/compatibility.md), [ADR](docs/adr/0001-semantic-contracts.md),
 and [component boundary](ALIGNMENT.md).
 
-To validate contracts and SDKs (Python 3.10+, Go 1.24+, Node.js 22+, and Make):
+To validate contracts and SDKs (Python 3.10+, Go 1.26.0+, Node.js 22+, and Make):
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
 make verify PYTHON=.venv/bin/python
+make verify-postgres # isolated PostgreSQL integration tests; requires Docker
 ```
 
 Its purpose is to answer a deceptively simple question with enough evidence to make a production decision:

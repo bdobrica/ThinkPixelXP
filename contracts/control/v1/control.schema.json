@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:control:1.0.0",
+  "oneOf": [{"$ref": "#/$defs/DatasetMetadata"}, {"$ref": "#/$defs/OperationalChange"}],
+  "$defs": {
+    "DatasetMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "scope", "dataset_id", "dataset_version", "name", "snapshot", "published_at"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "scope": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"},
+        "dataset_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "dataset_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "name": {"type": "string", "minLength": 1},
+        "snapshot": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ArtifactReference"},
+        "published_at": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"}
+      }
+    },
+    "OperationalChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "experiment_version", "state", "traffic_basis_points"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "experiment_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "state": {"enum": ["paused", "running"]},
+        "traffic_basis_points": {"type": "integer", "minimum": 0, "maximum": 10000}
+      }
+    }
+  }
+}

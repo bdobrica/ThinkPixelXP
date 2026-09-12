@@ -100,8 +100,8 @@ assignments. Pins MUST contain at most one assignment per experiment, MUST NOT b
 replaced or removed while the workflow continues, and retain their iteration even
 after a config refresh. Other randomization scopes may be pinned to a workflow;
 their subject IDs retain their own meaning. The [local SDKs](../sdk.md) retain pins
-through an atomic store port; durable runtime persistence remains application
-integration work.
+through an atomic store port. The optional Go local-store adapter provides durable
+retention; applications configure its ownership and integration with the runtime.
 
 ## Evidence and execution purpose
 

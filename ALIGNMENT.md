@@ -12,6 +12,15 @@ assignment retention use explicit adapters. Decision calls make no remote lookup
 durable workflow retention belongs to the application/runtime's local store
 integration. The provided memory store is not an authoritative experiment ledger.
 
+The [control-plane API](docs/contracts/control-plane.md) owns XP's PostgreSQL
+registries, scoped reference validation, publication, operational state, and audit.
+Snapshot distribution authenticates callers through an explicit authorization port.
+Artifact resolution is scoped and digest-verified behind an adapter; it does not
+adopt Marketplace distribution responsibilities. Go polling and local durable
+storage adapters keep credentials outside agent state and keep remote database
+access off the decision path. Local caches and retained facts do not replace the
+future durable experiment ledger.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

@@ -267,21 +267,25 @@ Exit criteria:
 
 Goal: make assignment trustworthy without adding a production dependency.
 
-Local decision logic, an in-memory atomic assignment store, snapshot refresh,
-last-known-good behavior, and workflow pinning are implemented in the reference
-SDKs. They perform no network lookup on the decision path. Durable storage,
-authenticated distribution, and publication remain integration work.
+The local decision core and initial control plane are implemented. The Go 1.26.0
+service provides PostgreSQL registries, immutable publication with scoped reference
+and artifact checks, audited pause/resume/ramps, and transactional DecisionSnapshot
+publication. The primary Go SDK adds authenticated HTTP polling, ETag refresh,
+authenticated local bootstrap, and durable bbolt assignment/workflow retention.
+Decide performs no network lookup. See [ADR 0003](docs/adr/0003-control-plane.md),
+the [API contract](docs/contracts/control-plane.md), and [run guide](docs/control-plane.md).
 
-Remaining deliverables:
+The initial deployment uses explicit scoped service credentials and filesystem
+artifact resolution behind replaceable ports. Provisioning credentials, database
+roles, TLS, and retained artifacts remains operator setup. The bbolt adapter has
+one owning process with concurrent local clients; other process layouts need an
+application-owned local transactional adapter. Python/Node.js retain their existing
+snapshot/store integration ports.
 
-- experiment registry;
-- experiment version/iteration model;
-- config snapshot publisher using the DecisionSnapshot contract;
-- publication checks for immutable scoped references, unique IDs, allocation totals, and metric/randomization-unit agreement;
-- adapter-based artifact resolution and digest verification;
-- authenticated snapshot polling, ETag refresh, and persistent last-known-good bootstrap;
-- durable local assignment/workflow store adapters and ledger integration;
-- control-plane manual pause/resume and traffic-ramp operations using the SDK's implemented semantics.
+Next implementation work is Phase 2: publish retained assignment facts into the
+durable evidence ledger and implement ingestion/materialization. Dataset metadata
+is registered now; scenario construction and offline snapshot creation remain
+Phase 4 work.
 
 Exit criteria:
 

@@ -20,9 +20,11 @@ and structural conformance fixtures are available in the
 [verification evidence](docs/evidence/semantic-contracts-v1.md),
 and [schema](contracts/v1/semantic.schema.json). Local deterministic assignment is
 implemented in Go (primary), Python, and Node.js; see the [SDK guide](docs/sdk.md)
-and [assignment contract](docs/contracts/assignment.md). Next P0 work is the
-control plane and its publication/persistence integrations. Ledger and analysis
-enforcement remain pending below.
+and [assignment contract](docs/contracts/assignment.md). The Go 1.26.0 control plane
+now provides PostgreSQL registries, audited publication, snapshot distribution,
+and primary Go SDK persistence/polling adapters; see the
+[run guide](docs/control-plane.md). Next P0 work is the NATS JetStream evidence
+backbone and ledger integration. Analysis remains pending below.
 
 ## P0 — Deterministic assignment
 
@@ -41,31 +43,36 @@ enforcement remain pending below.
 - [x] Implement reference SDK (Go).
 - [x] Add independent Python and Node.js SDKs to validate cross-language determinism.
 
-SDK stores currently retain facts and pins in memory. Durable application-owned
-adapters are required for process restarts and multiple workers; the tests also
-cover recreating a client with a retained store. These checks do not complete the
-end-to-end MVP release checklist.
+The base SDKs provide in-memory stores. The primary Go SDK also has a durable
+local bbolt adapter, tested across close/reopen and concurrent clients. One process
+owns each database file; applications needing separate processes require another
+local adapter or explicit sharding. These checks do not complete the end-to-end
+MVP release checklist.
 
 ---
 
 ## P0 — Control plane
 
-- [ ] PostgreSQL schema for organizations/projects/environments.
-- [ ] PostgreSQL schema for experiments and immutable iterations.
-- [ ] PostgreSQL schema for pipeline manifests.
-- [ ] PostgreSQL schema for metric definitions.
-- [ ] PostgreSQL schema for evaluator definitions.
-- [ ] PostgreSQL schema for dataset metadata.
-- [ ] Implement experiment create/publish/pause/resume.
-- [ ] Implement immutable treatment publication.
-- [ ] Enforce scoped published references, unique component/variant IDs, allocation totals, and metric/randomization-unit agreement at publication.
-- [ ] Resolve immutable artifacts through adapters and verify their digests without exposing credentials.
-- [ ] Publish versioned config snapshots using the DecisionSnapshot contract.
-- [ ] Implement SDK config polling.
-- [ ] Implement ETag/version-based no-op refresh.
-- [ ] Persist and bootstrap last-known-good snapshots through an authenticated local cache adapter.
-- [ ] Integrate durable local assignment/workflow storage through the SDK's atomic store port.
-- [ ] Add audit records for experiment mutations.
+- [x] PostgreSQL schema for organizations/projects/environments.
+- [x] PostgreSQL schema for experiments and immutable iterations.
+- [x] PostgreSQL schema for pipeline manifests.
+- [x] PostgreSQL schema for metric definitions.
+- [x] PostgreSQL schema for evaluator definitions.
+- [x] PostgreSQL schema for dataset metadata.
+- [x] Implement experiment create/publish/pause/resume.
+- [x] Implement immutable treatment publication.
+- [x] Enforce scoped published references, unique component/variant IDs, allocation totals, and metric/randomization-unit agreement at publication.
+- [x] Resolve immutable artifacts through adapters and verify their digests without exposing credentials.
+- [x] Publish versioned config snapshots using the DecisionSnapshot contract.
+- [x] Implement primary Go SDK config polling.
+- [x] Implement ETag/version-based no-op refresh.
+- [x] Persist and bootstrap last-known-good snapshots through an authenticated local cache adapter.
+- [x] Integrate durable local assignment/workflow storage through the Go SDK's atomic store port.
+- [x] Add audit records for experiment mutations.
+
+The initial adapters use PostgreSQL, scoped filesystem artifacts, external service
+credentials, and local bbolt storage. Deployment credentials/artifact provisioning
+remain operator setup. Python/Node.js still use their existing snapshot/store ports.
 
 ---
 
@@ -203,8 +210,8 @@ end-to-end MVP release checklist.
 
 ## P1 — Dataset and scenario model
 
-- [ ] Implement dataset registry.
-- [ ] Implement immutable dataset snapshots.
+- [x] Implement the dataset metadata registry.
+- [ ] Implement dataset snapshot creation and artifact retention for offline runs.
 - [ ] Implement scenario schema.
 - [ ] Add input payload.
 - [ ] Add initial-state/fixture reference.
@@ -253,7 +260,7 @@ end-to-end MVP release checklist.
 ## P1 — Model judge
 
 - [ ] Define model-evaluator interface.
-- [ ] Publish and resolve immutable judge model, prompt, rubric, and output-schema artifacts using `EvaluatorDefinition`.
+- [ ] Integrate published `EvaluatorDefinition` artifacts into judge execution.
 - [ ] Run judge asynchronously.
 - [ ] Mark judge traffic `execution.purpose=evaluation`.
 - [ ] Exclude judge traffic from production experiment exposure by default.

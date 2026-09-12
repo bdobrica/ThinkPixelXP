@@ -1,0 +1,187 @@
+// Package contracts embeds and validates the published wire schemas offline.
+package contracts
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"errors"
+	"github.com/dlclark/regexp2"
+	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
+	"math/big"
+	"strconv"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+//go:embed v1/semantic.schema.json assignment/v1/snapshot.schema.json control/v1/control.schema.json
+var Files embed.FS
+
+const Semantic = "urn:thinkpixel:xp:contracts:1.0.0#/$defs/"
+const Control = "urn:thinkpixel:xp:control:1.0.0#/$defs/"
+
+var mu sync.Mutex
+var compiled = map[string]*jsonschema.Schema{}
+
+type offlineLoader struct{}
+
+func (offlineLoader) Load(string) (any, error) { return nil, errors.New("unregistered schema") }
+
+type schemaRegexp struct{ *regexp2.Regexp }
+
+func (r schemaRegexp) MatchString(s string) bool {
+	ok, err := r.Regexp.MatchString(s)
+	return err == nil && ok
+}
+func regexEngine(pattern string) (jsonschema.Regexp, error) {
+	r, err := regexp2.Compile(pattern, regexp2.ECMAScript)
+	if err != nil {
+		return nil, err
+	}
+	r.MatchTimeout = 100 * time.Millisecond
+	return schemaRegexp{r}, nil
+}
+func normalize(value any) any {
+	switch v := value.(type) {
+	case json.Number:
+		if n, ok := new(big.Rat).SetString(string(v)); ok && n.IsInt() {
+			return json.Number(n.Num().String())
+		}
+		return v
+	case map[string]any:
+		for k, child := range v {
+			v[k] = normalize(child)
+		}
+	case []any:
+		for i, child := range v {
+			v[i] = normalize(child)
+		}
+	}
+	return value
+}
+
+// Reject ambiguous member names and invalid Unicode before encoding/json can
+// replace an unpaired surrogate with U+FFFD or discard a duplicate field.
+func strictJSON(data []byte) bool {
+	if !utf8.Valid(data) {
+		return false
+	}
+	for i := 0; i < len(data); i++ {
+		if data[i] != '\\' {
+			continue
+		}
+		if i+1 >= len(data) {
+			return false
+		}
+		if data[i+1] != 'u' {
+			i++
+			continue
+		}
+		if i+6 > len(data) {
+			return false
+		}
+		n, err := strconv.ParseUint(string(data[i+2:i+6]), 16, 16)
+		if err != nil {
+			return false
+		}
+		if n >= 0xdc00 && n <= 0xdfff {
+			return false
+		}
+		if n >= 0xd800 && n <= 0xdbff {
+			if i+12 > len(data) || data[i+6] != '\\' || data[i+7] != 'u' {
+				return false
+			}
+			low, err := strconv.ParseUint(string(data[i+8:i+12]), 16, 16)
+			if err != nil || low < 0xdc00 || low > 0xdfff {
+				return false
+			}
+			i += 11
+		} else {
+			i += 5
+		}
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	var value func() bool
+	value = func() bool {
+		t, err := d.Token()
+		if err != nil {
+			return false
+		}
+		delimiter, ok := t.(json.Delim)
+		if !ok {
+			return true
+		}
+		if delimiter == '{' {
+			seen := map[string]bool{}
+			for d.More() {
+				key, err := d.Token()
+				name, ok := key.(string)
+				if err != nil || !ok || seen[name] {
+					return false
+				}
+				seen[name] = true
+				if !value() {
+					return false
+				}
+			}
+		} else if delimiter == '[' {
+			for d.More() {
+				if !value() {
+					return false
+				}
+			}
+		} else {
+			return false
+		}
+		_, err = d.Token()
+		return err == nil
+	}
+	return value()
+}
+
+// Validate returns a normalized JSON object. Errors contain no input payload.
+func Validate(schemaID string, data []byte) (map[string]any, error) {
+	if !strictJSON(data) {
+		return nil, errors.New("invalid document")
+	}
+	mu.Lock()
+	s, ok := compiled[schemaID]
+	if !ok {
+		c := jsonschema.NewCompiler()
+		c.DefaultDraft(jsonschema.Draft2020)
+		c.AssertFormat()
+		c.UseRegexpEngine(regexEngine)
+		c.UseLoader(offlineLoader{})
+		for _, path := range []string{"v1/semantic.schema.json", "assignment/v1/snapshot.schema.json", "control/v1/control.schema.json"} {
+			b, _ := Files.ReadFile(path)
+			var doc map[string]any
+			if json.Unmarshal(b, &doc) != nil {
+				mu.Unlock()
+				return nil, errors.New("invalid embedded schema")
+			}
+			if err := c.AddResource(doc["$id"].(string), doc); err != nil {
+				mu.Unlock()
+				return nil, errors.New("schema registration failed")
+			}
+		}
+		var err error
+		s, err = c.Compile(schemaID)
+		if err != nil {
+			mu.Unlock()
+			return nil, errors.New("schema compilation failed")
+		}
+		compiled[schemaID] = s
+	}
+	mu.Unlock()
+	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
+	if err != nil || s.Validate(value) != nil {
+		return nil, errors.New("invalid document")
+	}
+	normalized, ok := normalize(value).(map[string]any)
+	if !ok || normalized == nil {
+		return nil, errors.New("invalid document")
+	}
+	return normalized, nil
+}

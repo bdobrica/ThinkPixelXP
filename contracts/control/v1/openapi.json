@@ -1,0 +1,1247 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ThinkPixelXP Control Plane",
+    "version": "1.0.0"
+  },
+  "security": [
+    {
+      "Bearer": []
+    }
+  ],
+  "paths": {
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "put": {
+        "summary": "Create the authorized scope and initial empty snapshot",
+        "responses": {
+          "204": {
+            "description": "Committed, or an identical retry with no changes"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/experiments": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "post": {
+        "summary": "Publish Experiment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../v1/semantic.schema.json#/$defs/Experiment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Committed, or an identical retry with no changes"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/experiments/{entity_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        },
+        {
+          "$ref": "#/components/parameters/entity_id"
+        }
+      ],
+      "get": {
+        "summary": "Read published Experiment",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../v1/semantic.schema.json#/$defs/Experiment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/pipelines": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "post": {
+        "summary": "Publish PipelineManifest",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../v1/semantic.schema.json#/$defs/PipelineManifest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Committed, or an identical retry with no changes"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/pipelines/{entity_id}/{version}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        },
+        {
+          "$ref": "#/components/parameters/entity_id"
+        },
+        {
+          "$ref": "#/components/parameters/version"
+        }
+      ],
+      "get": {
+        "summary": "Read published PipelineManifest",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../v1/semantic.schema.json#/$defs/PipelineManifest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/iterations": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "post": {
+        "summary": "Publish ExperimentVersion",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../v1/semantic.schema.json#/$defs/ExperimentVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Committed, or an identical retry with no changes"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/iterations/{entity_id}/{version}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        },
+        {
+          "$ref": "#/components/parameters/entity_id"
+        },
+        {
+          "$ref": "#/components/parameters/version"
+        }
+      ],
+      "get": {
+        "summary": "Read published ExperimentVersion",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../v1/semantic.schema.json#/$defs/ExperimentVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/metrics": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "post": {
+        "summary": "Publish MetricDefinition",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../v1/semantic.schema.json#/$defs/MetricDefinition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Committed, or an identical retry with no changes"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/metrics/{entity_id}/{version}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        },
+        {
+          "$ref": "#/components/parameters/entity_id"
+        },
+        {
+          "$ref": "#/components/parameters/version"
+        }
+      ],
+      "get": {
+        "summary": "Read published MetricDefinition",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../v1/semantic.schema.json#/$defs/MetricDefinition"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/evaluators": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "post": {
+        "summary": "Publish EvaluatorDefinition",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../../v1/semantic.schema.json#/$defs/EvaluatorDefinition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Committed, or an identical retry with no changes"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/evaluators/{entity_id}/{version}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        },
+        {
+          "$ref": "#/components/parameters/entity_id"
+        },
+        {
+          "$ref": "#/components/parameters/version"
+        }
+      ],
+      "get": {
+        "summary": "Read published EvaluatorDefinition",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../v1/semantic.schema.json#/$defs/EvaluatorDefinition"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/datasets": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "post": {
+        "summary": "Publish DatasetMetadata",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./control.schema.json#/$defs/DatasetMetadata"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Committed, or an identical retry with no changes"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/datasets/{entity_id}/{version}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        },
+        {
+          "$ref": "#/components/parameters/entity_id"
+        },
+        {
+          "$ref": "#/components/parameters/version"
+        }
+      ],
+      "get": {
+        "summary": "Read published DatasetMetadata",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./control.schema.json#/$defs/DatasetMetadata"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/experiments/{entity_id}/state": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        },
+        {
+          "$ref": "#/components/parameters/entity_id"
+        }
+      ],
+      "put": {
+        "summary": "Pause, resume, or ramp the expected active iteration",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./control.schema.json#/$defs/OperationalChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Committed, or an identical retry with no changes"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/snapshot": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "get": {
+        "summary": "Read a retained decision snapshot",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../assignment/v1/snapshot.schema.json"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong quoted SHA-256 digest of the exact response bytes",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged snapshot; no body",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/snapshots/{snapshot_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        },
+        {
+          "$ref": "#/components/parameters/snapshot_id"
+        }
+      ],
+      "get": {
+        "summary": "Read a retained decision snapshot",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../assignment/v1/snapshot.schema.json"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong quoted SHA-256 digest of the exact response bytes",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged snapshot; no body",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/audit": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/organization_id"
+        },
+        {
+          "$ref": "#/components/parameters/project_id"
+        },
+        {
+          "$ref": "#/components/parameters/environment_id"
+        }
+      ],
+      "get": {
+        "summary": "Read ordered audit records for the scope",
+        "responses": {
+          "200": {
+            "description": "Scoped record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Audit"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Audit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "audit_id",
+          "actor_id",
+          "action",
+          "entity_id",
+          "version",
+          "occurred_at"
+        ],
+        "properties": {
+          "audit_id": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "experiment_id",
+              "experiment_version",
+              "state",
+              "traffic_basis_points"
+            ],
+            "properties": {
+              "experiment_id": {
+                "type": "string"
+              },
+              "experiment_version": {
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "paused",
+                  "running"
+                ]
+              },
+              "traffic_basis_points": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            }
+          },
+          "after": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "experiment_id",
+              "experiment_version",
+              "state",
+              "traffic_basis_points"
+            ],
+            "properties": {
+              "experiment_id": {
+                "type": "string"
+              },
+              "experiment_version": {
+                "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "paused",
+                  "running"
+                ]
+              },
+              "traffic_basis_points": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "organization_id": {
+        "name": "organization_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        }
+      },
+      "project_id": {
+        "name": "project_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        }
+      },
+      "environment_id": {
+        "name": "environment_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        }
+      },
+      "entity_id": {
+        "name": "entity_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        }
+      },
+      "version": {
+        "name": "version",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "snapshot_id": {
+        "name": "snapshot_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        }
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Invalid request"
+      },
+      "Error401": {
+        "description": "Missing or invalid credential"
+      },
+      "Error403": {
+        "description": "Credential does not grant the requested scope or action"
+      },
+      "Error404": {
+        "description": "Scope or reference not found"
+      },
+      "Error409": {
+        "description": "Version conflict or stale operational update"
+      },
+      "Error413": {
+        "description": "Request exceeds 1 MiB"
+      },
+      "Error415": {
+        "description": "JSON media type required"
+      },
+      "Error422": {
+        "description": "Artifact verification failed"
+      },
+      "Error500": {
+        "description": "Sanitized internal error"
+      }
+    }
+  }
+}

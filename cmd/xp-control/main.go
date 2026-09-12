@@ -1,0 +1,98 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	cp "thinkpixelxp/controlplane"
+	"thinkpixelxp/controlplane/postgres"
+	"time"
+)
+
+func run() error {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	connect, stop := context.WithTimeout(ctx, 10*time.Second)
+	repo, err := postgres.Open(connect, os.Getenv("XP_DATABASE_URL"))
+	stop()
+	if err != nil {
+		return errors.New("database connection failed")
+	}
+	defer repo.DB.Close()
+	if len(os.Args) == 2 && os.Args[1] == "migrate" {
+		if repo.Migrate(ctx) != nil {
+			return errors.New("migration failed")
+		}
+		return nil
+	}
+	if len(os.Args) != 1 {
+		return errors.New("usage: xp-control [migrate]")
+	}
+	data, err := os.ReadFile(os.Getenv("XP_CREDENTIALS_FILE"))
+	if err != nil {
+		return errors.New("credentials file unavailable")
+	}
+	var credentials []struct {
+		Token string `json:"token"`
+		cp.Principal
+	}
+	if json.Unmarshal(data, &credentials) != nil || len(credentials) == 0 {
+		return errors.New("invalid credentials file")
+	}
+	tokens := cp.Tokens{}
+	for _, c := range credentials {
+		if len(c.Token) < 32 || !cp.ValidID(c.ActorID) || !cp.ValidScope(c.Scope) {
+			return errors.New("invalid credential configuration")
+		}
+		key := sha256.Sum256([]byte(c.Token))
+		if _, ok := tokens[key]; ok {
+			return errors.New("duplicate credential")
+		}
+		tokens[key] = c.Principal
+	}
+	root := os.Getenv("XP_ARTIFACT_ROOT")
+	if root == "" {
+		return errors.New("artifact root required")
+	}
+	address := os.Getenv("XP_LISTEN")
+	if address == "" {
+		address = "127.0.0.1:8080"
+	}
+	server := &http.Server{Addr: address, Handler: cp.Handler{Service: &cp.Service{Repository: repo, Artifacts: cp.DirectoryArtifacts{Root: root}}, Auth: tokens}, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
+	go func() {
+		<-ctx.Done()
+		shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		_ = server.Shutdown(shutdown)
+	}()
+	if os.Getenv("XP_ALLOW_LOOPBACK_HTTP") == "1" {
+		host, _, e := net.SplitHostPort(address)
+		if e != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
+			return errors.New("development HTTP must bind a loopback IP")
+		}
+		err = server.ListenAndServe()
+	} else {
+		cert, key := os.Getenv("XP_TLS_CERT_FILE"), os.Getenv("XP_TLS_KEY_FILE")
+		if cert == "" || key == "" {
+			return errors.New("TLS certificate and key required")
+		}
+		err = server.ListenAndServeTLS(cert, key)
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return errors.New("server stopped unexpectedly")
+	}
+	return nil
+}
+func main() {
+	if err := run(); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}

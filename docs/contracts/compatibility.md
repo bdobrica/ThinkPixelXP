@@ -36,3 +36,10 @@ DecisionSnapshot is a separate opt-in contract with its own `1.0.0` release and
 `urn:thinkpixel:xp:assignment-snapshot:1.0.0` identity. Its schema references the
 unchanged semantic `1.0.0` definitions. No semantic wire migration is required;
 the [assignment contract](assignment.md) specifies algorithm compatibility.
+
+Control-plane API 1.0.0 adds independently versioned DatasetMetadata and
+OperationalChange definitions in `urn:thinkpixel:xp:control:1.0.0`. Its
+[OpenAPI surface](../../contracts/control/v1/openapi.json) references the unchanged
+semantic and assignment releases. The PostgreSQL migration creates new XP-owned
+tables; it does not rewrite historical wire payloads. Existing SDK snapshot readers
+remain compatible. See the [control-plane contract](control-plane.md).

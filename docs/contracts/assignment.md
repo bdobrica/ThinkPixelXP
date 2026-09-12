@@ -70,7 +70,9 @@ automatic expiry: during outages serving uses last-known-good configuration unti
 an explicit valid update arrives. A cold SDK returns `no_config` and leaves normal
 application serving to the caller. A cache is not authorization. Authentication,
 signature verification, polling, ETags, disk cache, and publication are adapter or
-control-plane work, not implemented by the reference SDKs.
+control-plane responsibilities. The [Go control-plane adapters](../control-plane.md)
+now provide authenticated polling, ETag refresh, HMAC-protected caching, and
+publication without changing this snapshot contract or the core decision engines.
 
 ## Decision and retention
 
