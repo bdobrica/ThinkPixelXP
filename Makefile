@@ -1,13 +1,17 @@
 PYTHON ?= python3
 GO ?= go
 
-.PHONY: verify verify-postgres verify-nats verify-ledger verify-otel verify-clickhouse vectors
+.PHONY: verify verify-postgres verify-nats verify-ledger verify-otel verify-clickhouse verify-statistics vectors
 verify:
 	$(PYTHON) scripts/generate_assignment_vectors.py --check
 	$(PYTHON) -m unittest discover -s tests -v
 	$(GO) test -race ./...
 	$(GO) vet ./...
-	test -z "$$(gofmt -l sdk/go tests/assignmentdriver contracts controlplane backbone ledger analytics cmd)"
+	test -z "$$(gofmt -l sdk/go tests/assignmentdriver contracts controlplane backbone ledger analytics statistics cmd)"
+
+verify-statistics:
+	$(PYTHON) scripts/generate_statistics_vectors.py --check
+	XP_STATISTICS_QUALIFY=1 $(GO) test -race -count=1 -v ./statistics
 
 verify-postgres:
 	bash scripts/test_postgres.sh

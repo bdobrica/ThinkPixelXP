@@ -1,0 +1,21 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "$id":"urn:thinkpixel:xp:analysis-plan:1.0.0",
+ "type":"object","additionalProperties":false,
+ "required":["schema_version","scope","analysis_id","experiment_id","experiment_version","control_variant","candidate_variant","registered_at","enrollment_start","enrollment_end","analysis_at","srm_alpha","min_per_variant"],
+ "properties":{
+  "schema_version":{"const":"1.0.0"},
+  "scope":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"},
+  "analysis_id":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+  "experiment_id":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+  "experiment_version":{"type":"integer","minimum":1,"maximum":2147483647},
+  "control_variant":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+  "candidate_variant":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+  "registered_at":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"},
+  "enrollment_start":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"},
+  "enrollment_end":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"},
+  "analysis_at":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"},
+  "srm_alpha":{"type":"number","minimum":0.000000000001,"maximum":0.05},
+  "min_per_variant":{"type":"integer","minimum":30,"maximum":10000000}
+ }
+}

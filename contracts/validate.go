@@ -9,13 +9,14 @@ import (
 	"github.com/dlclark/regexp2"
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
 	"math/big"
+	"regexp"
 	"strconv"
 	"sync"
 	"time"
 	"unicode/utf8"
 )
 
-//go:embed v1/semantic.schema.json assignment/v1/snapshot.schema.json control/v1/control.schema.json ledger/v1/*.schema.json telemetry/v1/*.schema.json
+//go:embed v1/semantic.schema.json assignment/v1/snapshot.schema.json control/v1/control.schema.json ledger/v1/*.schema.json telemetry/v1/*.schema.json statistics/v1/*.schema.json
 var Files embed.FS
 
 const Semantic = "urn:thinkpixel:xp:contracts:1.0.0#/$defs/"
@@ -28,9 +29,20 @@ type offlineLoader struct{}
 
 func (offlineLoader) Load(string) (any, error) { return nil, errors.New("unregistered schema") }
 
-type schemaRegexp struct{ *regexp2.Regexp }
+type schemaRegexp struct {
+	*regexp2.Regexp
+	positive *regexp.Regexp
+}
 
 func (r schemaRegexp) MatchString(s string) bool {
+	// These published ASCII patterns have a linear-time positive fast path.
+	// Dense projections repeat them thousands of times; a scheduler/timeout
+	// clock must not turn a valid short identifier into a schema mismatch.
+	// All negatives still use the ECMAScript engine, preserving its semantics
+	// (including anchor behavior). Other patterns, e.g. lookahead, are unchanged.
+	if r.positive != nil && r.positive.MatchString(s) {
+		return true
+	}
 	ok, err := r.Regexp.MatchString(s)
 	return err == nil && ok
 }
@@ -40,7 +52,12 @@ func regexEngine(pattern string) (jsonschema.Regexp, error) {
 		return nil, err
 	}
 	r.MatchTimeout = 100 * time.Millisecond
-	return schemaRegexp{r}, nil
+	var positive *regexp.Regexp
+	switch pattern {
+	case `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`, `Z$`, `^sha256:[0-9a-f]{64}$`, `^(0|-?[1-9][0-9]*)$`, `^[1-9][0-9]*$`:
+		positive = regexp.MustCompile(pattern)
+	}
+	return schemaRegexp{Regexp: r, positive: positive}, nil
 }
 func normalize(value any) any {
 	switch v := value.(type) {
@@ -154,7 +171,7 @@ func Validate(schemaID string, data []byte) (map[string]any, error) {
 		c.AssertFormat()
 		c.UseRegexpEngine(regexEngine)
 		c.UseLoader(offlineLoader{})
-		for _, path := range []string{"v1/semantic.schema.json", "assignment/v1/snapshot.schema.json", "control/v1/control.schema.json", "ledger/v1/projection.schema.json", "ledger/v1/source-mapping.schema.json", "telemetry/v1/context.schema.json"} {
+		for _, path := range []string{"v1/semantic.schema.json", "assignment/v1/snapshot.schema.json", "control/v1/control.schema.json", "ledger/v1/projection.schema.json", "ledger/v1/source-mapping.schema.json", "telemetry/v1/context.schema.json", "statistics/v1/plan.schema.json", "statistics/v1/result.schema.json"} {
 			b, _ := Files.ReadFile(path)
 			var doc map[string]any
 			if json.Unmarshal(b, &doc) != nil {

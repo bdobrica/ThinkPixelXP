@@ -78,3 +78,10 @@ migration is explicit and idempotent; current generations require completion
 markers and query-time deduplication. Rebuilds target a fresh analytical database
 or preserve the original durable ledger revision lineage. No migration rewrites
 raw evidence, workflow pins or original assignment decisions.
+
+Analysis-plan and analysis-result `1.0.0` add separate closed schemas under
+`contracts/statistics/v1/`; the [statistics contract](statistics.md) specifies their
+semantics and trusted closure port. Historical semantic, assignment, ledger and
+analytical releases are unchanged. No migration or historical event rewrite is
+required. Readers reject unknown releases/fields, retain explicit control/candidate
+ordering and distinguish estimate availability from decision-grade health.

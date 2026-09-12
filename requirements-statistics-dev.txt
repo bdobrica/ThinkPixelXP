@@ -1,0 +1,3 @@
+# Independent numerical fixture oracle; not a serving/runtime dependency.
+scipy==1.17.0
+statsmodels==0.14.6

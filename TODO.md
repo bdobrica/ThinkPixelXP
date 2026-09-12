@@ -31,8 +31,11 @@ the [ledger guide](docs/ledger.md). Opt-in Go OpenTelemetry integration now prov
 scoped span/context correlation, an external HTTP stripping boundary and a local
 Collector; see the [telemetry guide](docs/telemetry.md). ClickHouse now stores
 complete analytical generations with idempotent scoped queries and descriptive
-health counters; see the [analytical guide](docs/analytics.md). Next P0 work is
-statistical/experiment-health qualification. Incremental throughput and analytical
+health counters; see the [analytical guide](docs/analytics.md). Fixed-horizon primary
+metric statistics and separate SRM/experiment health now have a Go implementation,
+preview CLI and synthetic A/A qualification; see the [statistics guide](docs/statistics.md).
+Next P0 work is operational circuit breakers. Production preregistration/closure
+adapters, late-correction policy, incremental throughput and analytical
 retention/pagination remain explicit follow-up work.
 
 ## P0 — Deterministic assignment
@@ -207,20 +210,28 @@ throughput, distributed writers/replicas and operational deployment are not qual
 
 ## P0 — Statistics and experiment health
 
-- [ ] Implement Intent-to-Treat population selection.
-- [ ] Implement binary metric aggregation.
-- [ ] Implement continuous metric aggregation.
-- [ ] Implement absolute treatment difference.
-- [ ] Implement 95% confidence intervals.
-- [ ] Implement fixed-horizon analysis.
-- [ ] Implement SRM test.
-- [ ] Define SRM threshold/configuration.
-- [ ] Mark unexplained SRM as experiment-invalid / non-decision-grade.
-- [ ] Separate experiment health from treatment estimate.
-- [ ] Add minimum sample/insufficient-data state.
-- [ ] Add A/A experiment generator.
-- [ ] Add automated A/A qualification suite.
-- [ ] Add tests proving repeated spans do not count as repeated experimental units.
+- [x] Implement Intent-to-Treat population selection.
+- [x] Implement binary metric aggregation.
+- [x] Implement continuous metric aggregation.
+- [x] Implement absolute treatment difference.
+- [x] Implement 95% confidence intervals.
+- [x] Implement fixed-horizon analysis.
+- [x] Implement SRM test.
+- [x] Define SRM threshold/configuration.
+- [x] Mark unexplained SRM as experiment-invalid / non-decision-grade.
+- [x] Separate experiment health from treatment estimate.
+- [x] Add minimum sample/insufficient-data state.
+- [x] Add A/A experiment generator.
+- [x] Add automated A/A qualification suite.
+- [x] Add tests proving repeated spans do not count as repeated experimental units.
+
+Implemented as a bounded primary-metric Go analysis library over one trusted ledger
+generation, with separate plan/result schemas, preview CLI and synthetic qualification.
+See [ADR 0008](docs/adr/0008-fixed-horizon-statistics.md), the
+[contract](docs/contracts/statistics.md) and [verification evidence](docs/evidence/statistics-v1.md).
+The CLI cannot claim decision-grade closure. Deployment-owned immutable plan
+registration, evidence-completeness adapters and correction/retraction workflows
+remain integration work; this does not implement sequential stopping or guardrail inference.
 
 ---
 

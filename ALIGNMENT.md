@@ -60,6 +60,13 @@ provisional evidence quality, not statistical or Run approval. Independent expor
 failure leaves raw NATS custody and local reconciliation intact. Database credentials,
 scope ACLs, migration authority and retention remain operator-owned boundaries.
 
+The [statistics contract](docs/contracts/statistics.md) consumes one trusted scoped
+ledger generation and separates fixed-horizon treatment estimates from experiment
+health. A replaceable closure adapter attests immutable plan registration and
+evidence completeness; neither a trace, derived table nor wall clock supplies that
+authority. The preview CLI cannot self-approve closure. Statistical decision-grade
+status is not lifecycle, governance or Run authorization and never stops traffic.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

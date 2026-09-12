@@ -300,9 +300,9 @@ qualification. Single-owner adapters, runtime workflow documents, operator-manag
 capacity/retention, and explicit application submission boundaries are documented;
 production cluster/security verification and archival remain deployment work.
 
-Next work continues Phase 3: statistics,
-experiment-health qualification, and finalization/watermark policy. Do not present
-provisional rows as finalized or decision-grade results.
+The initial Phase 3 statistics/health implementation consumes these generations,
+but production finalization/watermark policy remains integration work. Do not
+present provisional rows as finalized or decision-grade results.
 
 Exit criteria:
 
@@ -336,21 +336,27 @@ See [ADR 0007](docs/adr/0007-clickhouse-analytics.md) and the
 [analytical guide](docs/analytics.md). The initial single-server adapter deliberately
 retains bounded full-scope reconciliation and complete-generation exports; it is
 not the planned incremental/high-throughput implementation. Health counters do not
-replace the pending statistical gates, and selected evidence links are not full
+replace statistical gates, and selected evidence links are not full
 OTel span storage. Production ACL/TLS deployment and retention remain operator work.
+
+The initial fixed-horizon statistics core now selects weight-one production ITT
+subjects, averages binary/continuous primary metrics, reports absolute differences
+and 95% Newcombe/Welch intervals, and separates SRM/missingness/minimum-sample health
+from the estimate. Versioned plans bind cohort/horizon and thresholds. Decision-grade
+reporting additionally requires a trusted preregistration/evidence-closure adapter;
+the local CLI supplies previews only. Synthetic A/A qualification uses the real Go
+SDK and ledger. See [ADR 0008](docs/adr/0008-fixed-horizon-statistics.md), the
+[statistics contract](docs/contracts/statistics.md) and [guide](docs/statistics.md).
 
 Remaining deliverables:
 
+- production immutable preregistration storage and authenticated closure/serving adapters;
+- source completeness, lateness and correction/retraction policy for finalized results;
 - incremental analytical reconciliation/export and production-throughput qualification;
-- analytical generation retention/compaction and high-volume query pagination;
-- binary metrics;
-- continuous metrics;
-- absolute treatment difference;
-- 95% confidence intervals;
-- fixed-horizon inference;
-- SRM health gate;
-- experiment-health model;
-- A/A qualification suite.
+- analytical generation retention/compaction and high-volume query pagination.
+
+The next ordered P0 implementation is operational circuit breakers, distinct from
+statistical stopping. No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
 

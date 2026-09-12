@@ -1,0 +1,60 @@
+# Statistics and experiment health v1 verification
+
+Date: 2026-09-12. Go 1.26.0 linux/amd64; Python 3.13 virtual environment.
+
+Implemented surface: [ADR 0008](../adr/0008-fixed-horizon-statistics.md),
+[statistics contract](../contracts/statistics.md), Go library, preview/A/A CLI,
+independent plan/result schemas and [run guide](../statistics.md).
+
+## Verification
+
+- `make verify PYTHON=.venv/bin/python` passed: 25 Python tests and historical
+  cross-SDK assignment vectors, all Go race tests, `go vet ./...` and formatting.
+- `make verify-statistics PYTHON=.venv/bin/python` passed: independent numerical
+  fixture regeneration check and the complete race-enabled statistics/A/A suite
+  (500.8 seconds). Both binary and continuous null calibrations passed their fixed
+  bounds after the input-isolation and ASCII-pattern fixes.
+- Focused `go test ./contracts ./statistics ./cmd/xp-statistics` passed.
+- Independent SciPy 1.17.0 and statsmodels 0.14.6 numerical vectors passed against
+  Go intervals at absolute tolerance 1e-9: unequal-variance means, a constant arm,
+  zero/all-one binary outcomes, unequal sizes and rare binary events. Fixture
+  regeneration is checked separately; the constant-arm SciPy warning is expected.
+- Deterministic A/A uses the actual Go SDK, identical published pipeline references,
+  independently generated outcomes and ordinary ledger reconciliation. Across 100
+  seeds × 400 subjects per metric: binary had six zero-excluding intervals and
+  average difference -0.003418; continuous had four and average difference 0.007383.
+  Neither had an SRM failure. The prespecified bounds were not changed after runs.
+- Tests exercise all four randomization units, explicit arm ordering, original ITT
+  assignment through exposure/deviation coverage, missing/zero/invalid measurements,
+  withheld assignments, SRM failure with an available estimate, minimum sample
+  states, purpose/scope isolation, half-open cohort boundaries beyond nanosecond
+  precision, closure digest/watermark rejection, cancellation and unavailable
+  numerical ranges. One hundred real exposure spans reconcile without increasing
+  the 400 assigned subjects or changing their estimate.
+- CLI tests generate a synthetic bundle, read schema-validated operator files,
+  return a non-decision-grade preview, reject scope mismatch/duplicate fields and
+  provide no closure self-assertion option. Unknown plan/result releases and an
+  available interval without bounds are rejected.
+- Regression review found and fixed caller-owned slice reuse during projection
+  normalization. Tests now assert unchanged input digest after analysis. A dense
+  race run also rejected the valid synthetic ID `seed-27` at an ASCII schema
+  pattern. Published ASCII patterns now have a linear-time positive path; negatives
+  retain the existing ECMAScript adapter and 100 ms budget. Compatibility cases
+  cover Unicode, line endings, length boundaries, digest/rational strings and
+  unchanged lookahead behavior. No diagnostic payload logging remains.
+
+## Limits
+
+This is bounded fixed-horizon primary-metric qualification, not a production power
+study or validation for arbitrary heavy tails, clustered dependence, missingness,
+multiple comparisons or sequential monitoring. The minimum sample setting is not
+a power guarantee. Observed-only estimates are diagnostic; unsupported numerical
+range or collapsed floating-point bounds do not become zero-width intervals.
+
+Production immutable registration, authenticated closure storage/serving, source
+completeness and lateness policy, correction/retraction workflows and throughput
+remain deployment work. No production closure adapter, live service deployment,
+new ClickHouse statistical query adapter, broker/database migration or live-provider
+check was performed for this change. Existing live integrations are skipped by
+ordinary Go tests unless their environment variables are provided. The CLI is
+preview-only and no statistical result authorizes a Run or stops traffic.

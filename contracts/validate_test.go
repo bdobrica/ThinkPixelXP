@@ -3,9 +3,46 @@ package contracts
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/dlclark/regexp2"
 	"os"
+	"strings"
 	"testing"
+	"time"
 )
+
+func TestASCIIPositivePathCompatibility(t *testing.T) {
+	patterns := []string{`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`, `Z$`, `^sha256:[0-9a-f]{64}$`, `^(0|-?[1-9][0-9]*)$`, `^[1-9][0-9]*$`, `^(?!0{32}$)[0-9a-f]{32}$`}
+	values := []string{"", "seed-27", "-1", "0", "01", "123456789", "Z", "2026-09-12T00:00:00Z", "sha256:" + strings.Repeat("a", 64), strings.Repeat("0", 32), strings.Repeat("a", 32), strings.Repeat("a", 128), strings.Repeat("a", 129), strings.Repeat("9", 4096), "a\x00", "é", "１２", "a\r", "a\n", "Z\r\n", "123\n", "a\u2028"}
+	for _, p := range patterns {
+		fast, err := regexEngine(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		original, err := regexp2.Compile(p, regexp2.ECMAScript)
+		if err != nil {
+			t.Fatal(err)
+		}
+		original.MatchTimeout = time.Second
+		for _, v := range values {
+			want, err := original.MatchString(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fast.MatchString(v) != want {
+				t.Fatalf("acceptance drift for pattern %q", p)
+			}
+		}
+	}
+	// Every positive ASCII identifier bypasses the clock-dependent engine.
+	r, err := regexEngine(patterns[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := r.(schemaRegexp)
+	if s.positive == nil || !s.positive.MatchString("seed-27") || !s.MatchString("seed-27") || s.MatchTimeout != 100*time.Millisecond {
+		t.Fatal("missing fast path or changed fallback budget")
+	}
+}
 
 func TestHistoricalDocuments(t *testing.T) {
 	for file, kind := range map[string]string{"pipeline": "PipelineManifest", "pipeline-candidate": "PipelineManifest", "experiment": "Experiment", "iteration": "ExperimentVersion", "metric": "MetricDefinition", "evaluator": "EvaluatorDefinition", "model-evaluator": "EvaluatorDefinition", "workflow": "WorkflowInstance", "assignment": "EventEnvelope", "exposure": "EventEnvelope", "outcome": "EventEnvelope", "feedback": "EventEnvelope", "evaluation": "EventEnvelope", "traced-exposure": "EventEnvelope"} {

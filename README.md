@@ -14,7 +14,9 @@ ThinkPixelXP is in active implementation. [`PLAN.md`](PLAN.md) defines implement
 
 The initial ClickHouse analytical layer is available with complete-generation
 materialization and scoped diagnostic queries. See the [analytical run guide](docs/analytics.md)
-for local setup and `make verify-clickhouse`; statistics remain pending.
+for local setup and `make verify-clickhouse`. Fixed-horizon ITT statistics, SRM health
+and synthetic A/A qualification are available; the [statistics guide](docs/statistics.md)
+explains preview usage and the trusted closure integration required for decision-grade results.
 
 The MVP is intentionally narrow: two immutable pipeline variants, deterministic assignment, explicit exposure, Intent-to-Treat analysis, offline and shadow evaluation, fixed-horizon online A/B analysis, SRM health checks, and resource/cost circuit breakers.
 
