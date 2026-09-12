@@ -22,7 +22,9 @@ Did assigning subjects to B improve the outcome we care about?
 
 Infrastructure choices are replaceable. Historical experiment semantics are not.
 
-Before implementing storage-specific behavior, define stable schemas and conformance tests for:
+The [v1 contract](contracts/v1/semantic.schema.json) provides schemas and structural
+conformance tests for the following entities. Storage and runtime implementations
+must enforce the accompanying [semantic rules](docs/contracts/semantics.md).
 
 ```text
 PipelineManifest
@@ -36,6 +38,7 @@ Outcome
 Feedback
 Evaluation
 MetricDefinition
+EvaluatorDefinition
 WorkflowInstance
 EventEnvelope
 TraceCorrelation
@@ -236,6 +239,9 @@ ThinkPixelXP adds only the attributes required to correlate execution with exper
 
 Goal: freeze the meanings that historical data will depend on.
 
+Status: the P0 semantic contracts section is complete. Phase 0 remains open until
+deterministic assignment is specified and validated across reference SDKs.
+
 The semantic foundation is specified by [ADR 0001](docs/adr/0001-semantic-contracts.md),
 the [v1 schemas](contracts/v1/semantic.schema.json), and the
 [semantic specification](docs/contracts/semantics.md). Structural conformance runs
@@ -243,8 +249,9 @@ with `make verify`; stateful enforcement remains part of subsequent implementati
 
 Remaining deliverables:
 
-- assignment hash specification;
-- cross-language assignment test vectors.
+- assignment hash input, salt derivation, bucket mapping, and separate enrollment/variant hashes;
+- manual enrollment-ramp semantics preserving existing treatment and workflow pins;
+- shared assignment conformance vectors, validated by two reference SDK implementations in Phase 1.
 
 Exit criteria:
 
@@ -263,6 +270,8 @@ Deliver:
 - experiment registry;
 - experiment version/iteration model;
 - config snapshot publisher;
+- publication checks for immutable scoped references, unique IDs, allocation totals, and metric/randomization-unit agreement;
+- adapter-based artifact resolution and digest verification;
 - locally cached config in SDK;
 - last-known-good behavior;
 - deterministic enrollment and A/B assignment;
@@ -288,10 +297,12 @@ Deliver:
 - NATS JetStream deployment/config;
 - durable streams;
 - subjects for assignment/exposure/outcome/feedback/evaluation;
-- stable `event_id`;
+- enforcement of the v1 envelope, stable `event_id`, and exact schema-version dispatch;
 - idempotent ingest/materialization consumer;
+- conflict rejection for reused event/assignment IDs and reconciliation of unresolved references;
 - assignment/exposure correlation;
-- trace correlation fields;
+- persistence of the v1 trace correlation fields;
+- enforcement of reference agreement and separate event/ingestion timestamps;
 - realized-treatment and fallback/protocol-deviation events;
 - delayed outcome ingestion.
 
@@ -346,7 +357,7 @@ Deliver:
 - resettable local sandbox;
 - deterministic evaluators;
 - trial/trajectory/outcome storage;
-- `REPLAY_DIVERGED` semantics for unsupported replay branches.
+- enforcement of the v1 `replay_diverged` (`REPLAY_DIVERGED`) result for unsupported replay branches.
 
 Exit criteria:
 
@@ -363,7 +374,7 @@ Goal: add semantic evaluation without treating the judge as ground truth.
 Deliver:
 
 - evaluator registry;
-- versioned judge prompt/model/rubric;
+- publication and resolution of judge prompt/model/rubric/output-schema artifacts using the v1 evaluator contract;
 - asynchronous evaluation workers;
 - evaluation traffic classified with `execution.purpose=evaluation`;
 - small human-labelled calibration dataset;

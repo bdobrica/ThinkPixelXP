@@ -11,7 +11,13 @@ Priority:
 
 ---
 
-Semantic contracts are defined in the [v1 specification](docs/contracts/semantics.md)
+## Current implementation status
+
+The P0 semantic contracts section is complete: definitions, compatibility policy,
+and structural conformance fixtures are available in the
+[v1 specification](docs/contracts/semantics.md),
+[compatibility policy](docs/contracts/compatibility.md),
+[verification evidence](docs/evidence/semantic-contracts-v1.md),
 and [schema](contracts/v1/semantic.schema.json). Remaining P0 work starts with
 deterministic assignment; runtime enforcement of the contracts belongs to the
 SDK, publication, ingestion, and analysis tasks below.
@@ -45,6 +51,8 @@ SDK, publication, ingestion, and analysis tasks below.
 - [ ] PostgreSQL schema for dataset metadata.
 - [ ] Implement experiment create/publish/pause/resume.
 - [ ] Implement immutable treatment publication.
+- [ ] Enforce scoped published references, unique component/variant IDs, allocation totals, and metric/randomization-unit agreement at publication.
+- [ ] Resolve immutable artifacts through adapters and verify their digests without exposing credentials.
 - [ ] Implement versioned config snapshots.
 - [ ] Implement SDK config polling.
 - [ ] Implement ETag/version-based no-op refresh.
@@ -68,6 +76,7 @@ SDK, publication, ingestion, and analysis tasks below.
 - [ ] Enforce the v1 event envelope and mandatory `event_id` at ingestion.
 - [ ] Implement publisher retry behavior.
 - [ ] Implement idempotent consumer behavior.
+- [ ] Reject conflicting content for an existing scoped event or assignment ID; retain unresolved references for reconciliation.
 - [ ] Define retention policy for durable experiment evidence.
 - [ ] Define bounded local spool behavior when NATS is unavailable.
 - [ ] Add integration tests for duplicate redelivery.
@@ -90,7 +99,8 @@ SDK, publication, ingestion, and analysis tasks below.
 - [ ] Correlate delayed outcome → subject/experiment.
 - [ ] Materialize one analysis record per configured analysis unit.
 - [ ] Prevent span/request amplification from changing sample weight.
-- [ ] Define event-time and ingestion-time semantics.
+- [ ] Implement the v1 event-time rules and store ingestion time separately.
+- [ ] Enforce assignment, workflow, execution-purpose, and metric-value agreement against resolved references.
 - [ ] Add deduplication tests.
 
 ---
@@ -235,9 +245,7 @@ SDK, publication, ingestion, and analysis tasks below.
 ## P1 — Model judge
 
 - [ ] Define model-evaluator interface.
-- [ ] Version judge model.
-- [ ] Version judge prompt.
-- [ ] Version rubric/output schema.
+- [ ] Publish and resolve immutable judge model, prompt, rubric, and output-schema artifacts using `EvaluatorDefinition`.
 - [ ] Run judge asynchronously.
 - [ ] Mark judge traffic `execution.purpose=evaluation`.
 - [ ] Exclude judge traffic from production experiment exposure by default.
