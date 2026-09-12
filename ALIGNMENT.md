@@ -82,6 +82,12 @@ and deletion requires a trusted retention lease coordinated with publication.
 Default services cannot delete. No raw inbox or operational state is transferred
 to object storage, and no network operation is added to deterministic assignment.
 
+The [dataset/scenario contract](docs/contracts/datasets.md) adds scoped immutable
+offline inputs with embedded verified fixture bytes. The existing registry owns
+publication; blob storage is not a dataset registry. Provenance and resource caps
+are data, not caller authentication or Run authority. Environment interpretation,
+trial execution and cap enforcement remain runtime/runner adapter responsibilities.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

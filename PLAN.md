@@ -365,7 +365,7 @@ Remaining deliverables:
 
 Operational circuit breakers are implemented separately from statistical stopping
 (Phase 7 below). Initial S3 abstraction / RustFS development storage is implemented.
-The next ordered work is P1 dataset snapshots and scenario modeling (Phase 4).
+The next ordered work is P1 offline runner orchestration (Phase 4).
 No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
@@ -382,11 +382,15 @@ Exit criteria:
 
 Goal: run complete pipeline variants against controlled scenarios.
 
-Deliver:
+Dataset registry and immutable scenario snapshots are available; see the
+[dataset guide](docs/datasets.md) and [ADR 0011](docs/adr/0011-dataset-scenario-snapshots.md).
+The bounded snapshot retains fixture bytes, input/expected data, per-trial caps,
+trial counts and provenance. Publication still uses the existing authenticated
+registry. Trial execution/cap enforcement and production retention coordination
+are not provided by preparing these inputs.
 
-- dataset registry;
-- immutable dataset snapshots;
-- scenario schema;
+Remaining deliverables:
+
 - repeated trials;
 - environment-adapter interface;
 - resettable local sandbox;

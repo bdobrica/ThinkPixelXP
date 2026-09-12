@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:datasets:1.0.0",
+  "$ref": "#/$defs/Snapshot",
+  "$defs": {
+    "Provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source_kind", "source_id", "source_revision", "prepared_by", "prepared_at"],
+      "properties": {
+        "source_kind": {"enum": ["synthetic", "curated", "redacted"]},
+        "source_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "source_revision": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "prepared_by": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "prepared_at": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"}
+      }
+    },
+    "Cost": {
+      "type": "object", "additionalProperties": false,
+      "required": ["currency", "micros"],
+      "properties": {
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "micros": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
+    "Scenario": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "scope", "scenario_id", "scenario_version", "input", "initial_state", "expected_state", "expected_outcomes", "max_turns", "max_tool_calls", "max_cost", "trial_count", "provenance"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "scope": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"},
+        "scenario_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "scenario_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "input": {"type": "object"},
+        "initial_state": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ArtifactReference"},
+        "expected_state": {"type": "object"},
+        "expected_outcomes": {"type": "object"},
+        "max_turns": {"type": "integer", "minimum": 0, "maximum": 1000000},
+        "max_tool_calls": {"type": "integer", "minimum": 0, "maximum": 1000000},
+        "max_cost": {"$ref": "#/$defs/Cost"},
+        "trial_count": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "provenance": {"$ref": "#/$defs/Provenance"}
+      }
+    },
+    "Fields": {
+      "type": "object",
+      "required": ["schema_version", "scope", "dataset_id", "dataset_version", "name", "created_at", "provenance", "scenarios"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "scope": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"},
+        "dataset_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "dataset_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "created_at": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"},
+        "provenance": {"$ref": "#/$defs/Provenance"},
+        "scenarios": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"$ref": "#/$defs/Scenario"}}
+      }
+    },
+    "Draft": {"$ref": "#/$defs/Fields", "unevaluatedProperties": false},
+    "Snapshot": {
+      "$ref": "#/$defs/Fields", "unevaluatedProperties": false,
+      "required": ["fixtures"],
+      "properties": {
+        "fixtures": {
+          "type": "array", "minItems": 1, "maxItems": 1000,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["digest", "bytes_base64"],
+            "properties": {
+              "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+              "bytes_base64": {"type": "string", "maxLength": 1398104}
+            }
+          }
+        }
+      }
+    }
+  }
+}

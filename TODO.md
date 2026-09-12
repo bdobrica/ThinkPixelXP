@@ -38,7 +38,8 @@ Operational circuit breakers now provide a durable Go exposure gate, resource
 reservations, scoped abort/event adapters and audited operator resume; see the
 [breaker guide](docs/breakers.md). Scoped immutable S3 storage and the local RustFS
 profile are available; see the [storage guide](docs/storage.md). The next ordered
-work is P1 dataset snapshot creation and scenario modeling.
+work is P1 offline runner orchestration; [dataset/scenario snapshots](docs/datasets.md)
+now retain the complete bounded fixture bundle and per-trial configuration.
 Production preregistration/closure
 adapters, late-correction policy, incremental throughput and analytical
 retention/pagination remain explicit follow-up work.
@@ -292,16 +293,20 @@ work; the optional external-backend gate is available, not a claim of AWS qualif
 ## P1 — Dataset and scenario model
 
 - [x] Implement the dataset metadata registry.
-- [ ] Implement dataset snapshot creation and artifact retention for offline runs.
-- [ ] Implement scenario schema.
-- [ ] Add input payload.
-- [ ] Add initial-state/fixture reference.
-- [ ] Add expected state/outcomes.
-- [ ] Add max turns.
-- [ ] Add max tool calls.
-- [ ] Add max cost.
-- [ ] Add trial count.
-- [ ] Track scenario/dataset provenance.
+- [x] Implement dataset snapshot creation and artifact retention for offline runs.
+- [x] Implement scenario schema.
+- [x] Add input payload.
+- [x] Add initial-state/fixture reference.
+- [x] Add expected state/outcomes.
+- [x] Add max turns.
+- [x] Add max tool calls.
+- [x] Add max cost.
+- [x] Add trial count.
+- [x] Track scenario/dataset provenance.
+
+Snapshots are bounded self-contained artifacts; production retention workers,
+large-dataset sharding and executing/enforcing trial configuration remain follow-up
+work. Preparing metadata does not publish a dataset or start an offline run.
 
 ---
 

@@ -99,3 +99,10 @@ Directory resolution remains the default; S3 is explicit opt-in. Migration copie
 exact bytes into each authorized scope and verifies availability before switching;
 digests and published references are not rewritten. A future key-layout change
 requires an explicit compatible resolver/migration, not silent prefix reassignment.
+
+Dataset/scenario `1.0.0` is a separate schema and snapshot media type under
+`contracts/datasets/v1/`; see the [dataset contract](datasets.md). Existing
+DatasetMetadata, ArtifactReference and control routes are unchanged. Old opaque
+snapshots remain valid registry artifacts; new consumers reject incompatible media
+types/releases. Adoption requires explicit preparation/publication of a new dataset
+version, not rewriting old references, fixtures or evidence.

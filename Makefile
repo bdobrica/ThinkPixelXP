@@ -7,7 +7,7 @@ verify:
 	$(PYTHON) -m unittest discover -s tests -v
 	$(GO) test -race ./...
 	$(GO) vet ./...
-	test -z "$$(gofmt -l sdk/go tests/assignmentdriver contracts controlplane backbone ledger analytics statistics breakers objectstore cmd)"
+	test -z "$$(gofmt -l sdk/go tests/assignmentdriver contracts controlplane backbone ledger analytics statistics breakers objectstore datasets cmd)"
 
 verify-storage:
 	bash scripts/test_storage.sh

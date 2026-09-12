@@ -40,3 +40,4 @@ done
 curl --silent --fail "$XP_S3_ENDPOINT/health/ready" >/dev/null
 go run ./cmd/xp-storage create-bucket
 XP_TEST_S3=1 go test -race -count=1 -v ./objectstore/...
+XP_TEST_DATASETS=1 go test -race -count=1 -v ./datasets

@@ -21,6 +21,8 @@ An opt-in [Go circuit-breaker gate](docs/breakers.md) now adds durable resource 
 variant exposure pauses, cancellation hooks and audited operator resume.
 The [storage guide](docs/storage.md) covers the scoped S3 adapter, opt-in RustFS
 development profile and `make verify-storage` compatibility gate.
+Immutable [dataset/scenario snapshots](docs/datasets.md) now retain controlled
+offline inputs, fixtures, expectations, trial limits and provenance.
 
 The MVP is intentionally narrow: two immutable pipeline variants, deterministic assignment, explicit exposure, Intent-to-Treat analysis, offline and shadow evaluation, fixed-horizon online A/B analysis, SRM health checks, and resource/cost circuit breakers.
 

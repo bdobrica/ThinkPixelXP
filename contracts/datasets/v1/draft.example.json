@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {"organization_id": "demo", "project_id": "experiment", "environment_id": "development"},
+  "dataset_id": "support-synthetic", "dataset_version": 1,
+  "name": "Synthetic support scenarios", "created_at": "2026-09-12T00:00:00Z",
+  "provenance": {"source_kind": "synthetic", "source_id": "support-fixtures", "source_revision": "v1", "prepared_by": "test-author", "prepared_at": "2026-09-12T00:00:00Z"},
+  "scenarios": [{
+    "schema_version": "1.0.0",
+    "scope": {"organization_id": "demo", "project_id": "experiment", "environment_id": "development"},
+    "scenario_id": "resolve-ticket", "scenario_version": 1,
+    "input": {"request": "Resolve synthetic ticket T-001"},
+    "initial_state": {"digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "media_type": "application/json"},
+    "expected_state": {"ticket_status": "resolved"},
+    "expected_outcomes": {"resolved": true},
+    "max_turns": 8, "max_tool_calls": 12,
+    "max_cost": {"currency": "USD", "micros": 250000}, "trial_count": 3,
+    "provenance": {"source_kind": "synthetic", "source_id": "support-fixtures", "source_revision": "v1", "prepared_by": "test-author", "prepared_at": "2026-09-12T00:00:00Z"}
+  }]
+}
