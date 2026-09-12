@@ -1,0 +1,32 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "ThinkPixelXP evidence ingestion", "version": "1.0.0"},
+  "security": [{"bearerAuth": []}],
+  "paths": {
+    "/v1/events": {
+      "post": {
+        "operationId": "enqueueEvidence",
+        "summary": "Durably enqueue one immutable v1 envelope in the configured scope",
+        "description": "Authentication binds scope and producer independently of the payload. The body is limited to 262144 UTF-8 bytes; numeric tokens to 4096 characters and decimal exponents to -4096 through 4096. A 202 response means local outbox persistence, not a JetStream acknowledgement or ledger validation. Exact JSON-value duplicates are no-ops. Retry with the same event ID and content.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "../../v1/semantic.schema.json#/$defs/EventEnvelope"}}}
+        },
+        "responses": {
+          "202": {"description": "Durably queued or previously accepted identical event; empty response"},
+          "400": {"description": "Invalid or unsupported envelope; empty response"},
+          "401": {"description": "No authorization adapter configured; empty response"},
+          "403": {"description": "Unauthorized credential, scope, or producer; empty response"},
+          "409": {"description": "Conflicting scoped event or assignment identity; empty response"},
+          "413": {"description": "Envelope exceeds the ingestion size limit; empty response"},
+          "415": {"description": "Content-Type must be application/json; empty response"},
+          "503": {
+            "description": "Local capacity exhausted or storage unavailable; evidence was not accepted",
+            "headers": {"Retry-After": {"schema": {"type": "string"}, "description": "Suggested delay in seconds; normally 1"}}
+          }
+        }
+      }
+    }
+  },
+  "components": {"securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}}}
+}

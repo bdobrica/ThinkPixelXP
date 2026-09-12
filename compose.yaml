@@ -1,0 +1,13 @@
+services:
+  nats:
+    image: nats:2.14.6-alpine
+    command: ["-c", "/etc/nats/xp.conf"]
+    ports:
+      - "127.0.0.1:4222:4222"
+    volumes:
+      - ./deploy/nats/development.conf:/etc/nats/xp.conf:ro
+      - xp-nats-data:/data
+    restart: unless-stopped
+
+volumes:
+  xp-nats-data:

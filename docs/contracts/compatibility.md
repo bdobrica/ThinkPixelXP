@@ -43,3 +43,12 @@ OperationalChange definitions in `urn:thinkpixel:xp:control:1.0.0`. Its
 semantic and assignment releases. The PostgreSQL migration creates new XP-owned
 tables; it does not rewrite historical wire payloads. Existing SDK snapshot readers
 remain compatible. See the [control-plane contract](control-plane.md).
+
+Evidence ingestion API 1.0.0 and the scoped JetStream subject binding introduce no
+new semantic payload fields. The [event OpenAPI](../../contracts/events/v1/openapi.json)
+references the original EventEnvelope release unchanged. Previously documented
+logical `xp.<kind>` channels had no deployed implementation here; their concrete
+versioned scoped subjects are specified in the [transport contract](event-backbone.md).
+Historical fixtures and SDK assignment contracts remain compatible. Raw records
+and local identity indexes must survive future storage migrations without
+rewriting original evidence.

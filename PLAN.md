@@ -177,6 +177,10 @@ xp.feedback
 xp.evaluation
 ```
 
+These logical channels now map to
+`xp.v1.<hex-org>.<hex-project>.<hex-environment>.<kind>` in one retained stream per
+scope. See the [transport contract](docs/contracts/event-backbone.md).
+
 Consumers must be idempotent based on stable `event_id`.
 
 Core NATS may be used for ephemeral notifications/config hints, but evidence that contributes to analysis must go through JetStream.
@@ -282,8 +286,9 @@ one owning process with concurrent local clients; other process layouts need an
 application-owned local transactional adapter. Python/Node.js retain their existing
 snapshot/store integration ports.
 
-Next implementation work is Phase 2: publish retained assignment facts into the
-durable evidence ledger and implement ingestion/materialization. Dataset metadata
+Next implementation work is Phase 2 ledger reconciliation/materialization on the
+implemented raw evidence backbone. Connect retained assignment facts to durable
+submission without losing failures at the application boundary. Dataset metadata
 is registered now; scenario construction and offline snapshot creation remain
 Phase 4 work.
 
@@ -299,19 +304,27 @@ Exit criteria:
 
 Goal: create the minimum event ledger needed for trustworthy analysis.
 
-Deliver:
+The NATS backbone is implemented: scoped durable streams, authenticated ingress,
+bounded crash-safe spooling/retry, exact v1 dispatch, immutable identity checks,
+durable consumer ACKs/quarantine, and raw out-of-order/delayed evidence retention.
+See [ADR 0004](docs/adr/0004-event-backbone.md) and the
+[run guide](docs/event-backbone.md). Local NATS is available through Compose.
 
-- NATS JetStream deployment/config;
-- durable streams;
-- subjects for assignment/exposure/outcome/feedback/evaluation;
-- enforcement of the v1 envelope, stable `event_id`, and exact schema-version dispatch;
-- idempotent ingest/materialization consumer;
-- conflict rejection for reused event/assignment IDs and reconciliation of unresolved references;
+Raw ingestion acceptance is not ledger approval. The initial inbox preserves
+unknown references for later reconciliation, without materializing analysis units.
+Single-owner adapters, operator-managed capacity/retention, and explicit application
+submission boundaries are documented; production cluster/security verification and
+archival remain deployment work.
+
+Remaining deliverables:
+
+- ledger materialization with atomic deduplication;
+- reconciliation of unresolved references from retained raw records;
 - assignment/exposure correlation;
 - persistence of the v1 trace correlation fields;
 - enforcement of reference agreement and separate event/ingestion timestamps;
 - realized-treatment and fallback/protocol-deviation events;
-- delayed outcome ingestion.
+- delayed outcome attribution and materialization.
 
 Exit criteria:
 

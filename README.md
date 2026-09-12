@@ -4,8 +4,10 @@ ThinkPixelXP is an experimentation and evaluation platform for AI systems.
 
 Current implementation: versioned semantic contracts, local deterministic
 assignment SDKs in Go (primary), Python, and Node.js, and a Go 1.26.0 PostgreSQL
-control plane with audited publication and durable local Go SDK adapters.
+control plane with audited publication and durable local Go SDK adapters, plus
+scoped JetStream evidence transport with retry spooling and an idempotent raw inbox.
 Start with the [control-plane run guide](docs/control-plane.md),
+[event backbone run guide](docs/event-backbone.md),
 [SDK guide](docs/sdk.md), [assignment specification](docs/contracts/assignment.md),
 [contract specification](docs/contracts/semantics.md),
 [compatibility policy](docs/contracts/compatibility.md), [ADR](docs/adr/0001-semantic-contracts.md),
@@ -18,6 +20,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
 make verify PYTHON=.venv/bin/python
 make verify-postgres # isolated PostgreSQL integration tests; requires Docker
+make verify-nats # isolated JetStream integration tests; requires Docker
 ```
 
 Its purpose is to answer a deceptively simple question with enough evidence to make a production decision:
@@ -327,7 +330,7 @@ ThinkPixelXP uses NATS JetStream for durable experiment/evidence events.
 
 The event model is designed for at-least-once delivery with stable `event_id` values and idempotent consumers.
 
-Core subjects should initially include:
+Logical evidence channels include:
 
 ```text
 xp.assignment
@@ -337,7 +340,10 @@ xp.feedback
 xp.evaluation
 ```
 
-Subject hierarchy can later include tenant/project/environment prefixes without changing the event schema.
+Concrete subjects use `xp.v1.<hex-org>.<hex-project>.<hex-environment>.<kind>`;
+see the [transport contract](docs/contracts/event-backbone.md). Start local NATS
+with `docker compose up -d nats`. Raw evidence still requires ledger reference
+validation and materialization before analysis.
 
 Core NATS may be used for ephemeral notifications where durability is not required, but experiment evidence is published through JetStream.
 

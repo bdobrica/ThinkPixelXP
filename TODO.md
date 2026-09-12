@@ -23,8 +23,10 @@ implemented in Go (primary), Python, and Node.js; see the [SDK guide](docs/sdk.m
 and [assignment contract](docs/contracts/assignment.md). The Go 1.26.0 control plane
 now provides PostgreSQL registries, audited publication, snapshot distribution,
 and primary Go SDK persistence/polling adapters; see the
-[run guide](docs/control-plane.md). Next P0 work is the NATS JetStream evidence
-backbone and ledger integration. Analysis remains pending below.
+[run guide](docs/control-plane.md). The scoped NATS JetStream backbone now provides
+durable publishing, bounded spooling, and an idempotent raw consumer inbox; see the
+[event run guide](docs/event-backbone.md). Next P0 work is ledger reference
+reconciliation and materialization. Analysis remains pending below.
 
 ## P0 — Deterministic assignment
 
@@ -78,25 +80,33 @@ remain operator setup. Python/Node.js still use their existing snapshot/store po
 
 ## P0 — NATS JetStream event backbone
 
-- [ ] Add NATS to local development stack.
-- [ ] Enable/configure JetStream.
-- [ ] Define durable stream(s) for XP evidence.
-- [ ] Define subject naming convention.
-- [ ] Create `xp.assignment`.
-- [ ] Create `xp.exposure`.
-- [ ] Create `xp.outcome`.
-- [ ] Create `xp.feedback`.
-- [ ] Create `xp.evaluation`.
-- [ ] Decide tenant/project/environment subject-prefix strategy.
-- [ ] Enforce the v1 event envelope and mandatory `event_id` at ingestion.
-- [ ] Implement publisher retry behavior.
-- [ ] Implement idempotent consumer behavior.
-- [ ] Reject conflicting content for an existing scoped event or assignment ID; retain unresolved references for reconciliation.
-- [ ] Define retention policy for durable experiment evidence.
-- [ ] Define bounded local spool behavior when NATS is unavailable.
-- [ ] Add integration tests for duplicate redelivery.
-- [ ] Add integration tests for out-of-order delivery.
-- [ ] Add integration tests for delayed outcomes.
+- [x] Add NATS to local development stack.
+- [x] Enable/configure JetStream.
+- [x] Define durable stream(s) for XP evidence.
+- [x] Define subject naming convention.
+- [x] Create `xp.assignment`.
+- [x] Create `xp.exposure`.
+- [x] Create `xp.outcome`.
+- [x] Create `xp.feedback`.
+- [x] Create `xp.evaluation`.
+- [x] Decide tenant/project/environment subject-prefix strategy.
+- [x] Enforce the v1 event envelope and mandatory `event_id` at ingestion.
+- [x] Implement publisher retry behavior.
+- [x] Implement idempotent consumer behavior.
+- [x] Reject conflicting content for an existing scoped event or assignment ID; retain unresolved references for reconciliation.
+- [x] Define retention policy for durable experiment evidence.
+- [x] Define bounded local spool behavior when NATS is unavailable.
+- [x] Add integration tests for duplicate redelivery.
+- [x] Add integration tests for out-of-order delivery.
+- [x] Add integration tests for delayed outcomes.
+
+The five logical channels use versioned hex-encoded scope prefixes; see the
+[transport contract](docs/contracts/event-backbone.md). Raw inbox records remain
+pending ledger validation, not analysis-ready facts. Initial bbolt adapters use
+single-owner scoped files; production TLS/NATS permissions, persistent volumes and
+three-node provisioning remain operator setup. Archival and automatic SDK emission
+are not implemented; preserve failed assignment submissions at the integration
+boundary until an atomic assignment/outbox adapter or reconciliation is supplied.
 
 ---
 

@@ -21,6 +21,18 @@ storage adapters keep credentials outside agent state and keep remote database
 access off the decision path. Local caches and retained facts do not replace the
 future durable experiment ledger.
 
+The [event backbone](docs/contracts/event-backbone.md) carries unchanged v1
+envelopes through scoped JetStream subjects. Ingress authorization is independent
+of payload scope/producer fields. Durable outbox, publisher and atomic inbox ports
+keep NATS and local storage replaceable. Raw inbox records preserve unresolved
+references and are not analysis-approved materializations. Only trusted ingress
+identities publish directly; runtime clients do not receive cross-scope JetStream
+management or pull authority. Single-owner identity stores do not imply shared
+multi-process uniqueness. Assignment retention and event enqueue are separate
+transactions unless an integration supplies a combined adapter; remote calls remain
+off Decide's path. XP evidence and its transport acknowledgements grant no Run
+authority and do not absorb runtime, gateway, memory or artifact responsibilities.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.
