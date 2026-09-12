@@ -31,3 +31,8 @@ source and provenance; it does not overwrite the original event.
 This is the first published contract, so there is no earlier wire format to
 migrate. `make verify` checks its schema and conformance fixtures. Future revisions
 must run these historical fixtures against their original release as well.
+
+DecisionSnapshot is a separate opt-in contract with its own `1.0.0` release and
+`urn:thinkpixel:xp:assignment-snapshot:1.0.0` identity. Its schema references the
+unchanged semantic `1.0.0` definitions. No semantic wire migration is required;
+the [assignment contract](assignment.md) specifies algorithm compatibility.

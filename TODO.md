@@ -18,26 +18,33 @@ and structural conformance fixtures are available in the
 [v1 specification](docs/contracts/semantics.md),
 [compatibility policy](docs/contracts/compatibility.md),
 [verification evidence](docs/evidence/semantic-contracts-v1.md),
-and [schema](contracts/v1/semantic.schema.json). Remaining P0 work starts with
-deterministic assignment; runtime enforcement of the contracts belongs to the
-SDK, publication, ingestion, and analysis tasks below.
+and [schema](contracts/v1/semantic.schema.json). Local deterministic assignment is
+implemented in Go (primary), Python, and Node.js; see the [SDK guide](docs/sdk.md)
+and [assignment contract](docs/contracts/assignment.md). Next P0 work is the
+control plane and its publication/persistence integrations. Ledger and analysis
+enforcement remain pending below.
 
 ## P0 — Deterministic assignment
 
-- [ ] Specify canonical hash input encoding.
-- [ ] Specify experiment salt derivation.
-- [ ] Specify bucket range and mapping.
-- [ ] Separate enrollment hash from variant-assignment hash.
-- [ ] Define manual traffic-ramp behavior.
-- [ ] Ensure ramps do not unexpectedly rebucket already enrolled subjects.
-- [ ] Support `request` randomization.
-- [ ] Support `user` randomization.
-- [ ] Support `session` randomization.
-- [ ] Support `workflow_instance` randomization/pinning.
-- [ ] Define last-known-good config behavior.
-- [ ] Create shared assignment conformance vectors.
-- [ ] Implement reference SDK.
-- [ ] Add a second SDK implementation to validate cross-language determinism.
+- [x] Specify canonical hash input encoding.
+- [x] Specify experiment salt derivation.
+- [x] Specify bucket range and mapping.
+- [x] Separate enrollment hash from variant-assignment hash.
+- [x] Define manual traffic-ramp behavior.
+- [x] Ensure ramps do not unexpectedly rebucket already enrolled subjects.
+- [x] Support `request` randomization.
+- [x] Support `user` randomization.
+- [x] Support `session` randomization.
+- [x] Support `workflow_instance` randomization/pinning.
+- [x] Define last-known-good config behavior.
+- [x] Create shared assignment conformance vectors.
+- [x] Implement reference SDK (Go).
+- [x] Add independent Python and Node.js SDKs to validate cross-language determinism.
+
+SDK stores currently retain facts and pins in memory. Durable application-owned
+adapters are required for process restarts and multiple workers; the tests also
+cover recreating a client with a retained store. These checks do not complete the
+end-to-end MVP release checklist.
 
 ---
 
@@ -53,10 +60,11 @@ SDK, publication, ingestion, and analysis tasks below.
 - [ ] Implement immutable treatment publication.
 - [ ] Enforce scoped published references, unique component/variant IDs, allocation totals, and metric/randomization-unit agreement at publication.
 - [ ] Resolve immutable artifacts through adapters and verify their digests without exposing credentials.
-- [ ] Implement versioned config snapshots.
+- [ ] Publish versioned config snapshots using the DecisionSnapshot contract.
 - [ ] Implement SDK config polling.
 - [ ] Implement ETag/version-based no-op refresh.
-- [ ] Implement last-known-good local cache.
+- [ ] Persist and bootstrap last-known-good snapshots through an authenticated local cache adapter.
+- [ ] Integrate durable local assignment/workflow storage through the SDK's atomic store port.
 - [ ] Add audit records for experiment mutations.
 
 ---

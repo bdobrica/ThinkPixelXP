@@ -79,7 +79,8 @@ Pause/resume, current-iteration pointers, and enrollment traffic percentage belo
 to future operational configuration, not the immutable iteration. This separates
 traffic ramps from A/B allocation weights. Existing assignments MUST NOT change
 variant due to an operational update. Hash encoding, salt, enrollment/ramp
-algorithms, and snapshot layout remain the next TODO section.
+algorithms, and snapshot layout are defined in the separately versioned
+[assignment contract](assignment.md).
 
 ## Subjects, assignments, and workflows
 
@@ -98,8 +99,9 @@ WorkflowInstance records stable creation identity and an append-only set of pinn
 assignments. Pins MUST contain at most one assignment per experiment, MUST NOT be
 replaced or removed while the workflow continues, and retain their iteration even
 after a config refresh. Other randomization scopes may be pinned to a workflow;
-their subject IDs retain their own meaning. Runtime persistence of these pins is
-future SDK/application work.
+their subject IDs retain their own meaning. The [local SDKs](../sdk.md) retain pins
+through an atomic store port; durable runtime persistence remains application
+integration work.
 
 ## Evidence and execution purpose
 

@@ -2,12 +2,14 @@
 
 ThinkPixelXP is an experimentation and evaluation platform for AI systems.
 
-Current implementation: versioned semantic contracts and conformance fixtures.
-Services and SDKs remain planned. Start with the [contract specification](docs/contracts/semantics.md),
+Current implementation: versioned semantic contracts and local deterministic
+assignment SDKs in Go (primary), Python, and Node.js. Services remain planned.
+Start with the [SDK guide](docs/sdk.md), [assignment specification](docs/contracts/assignment.md),
+[contract specification](docs/contracts/semantics.md),
 [compatibility policy](docs/contracts/compatibility.md), [ADR](docs/adr/0001-semantic-contracts.md),
 and [component boundary](ALIGNMENT.md).
 
-To validate the contracts (Python 3.10+ and Make):
+To validate contracts and SDKs (Python 3.10+, Go 1.24+, Node.js 22+, and Make):
 
 ```sh
 python3 -m venv .venv

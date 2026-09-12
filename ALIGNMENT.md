@@ -5,6 +5,13 @@ evaluation evidence, and experiment analysis. Its versioned integration surface 
 the [v1 schema](contracts/v1/semantic.schema.json) and
 [semantic specification](docs/contracts/semantics.md).
 
+The [assignment contract](docs/contracts/assignment.md) adds versioned operational
+snapshots and local Go, Python, and Node.js SDKs. Go is the primary reference
+integration. Snapshot loading, immutable eligibility evaluation, and atomic
+assignment retention use explicit adapters. Decision calls make no remote lookup;
+durable workflow retention belongs to the application/runtime's local store
+integration. The provided memory store is not an authoritative experiment ledger.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

@@ -1,0 +1,569 @@
+{
+  "algorithm": "xp-sha256-v1",
+  "cases": [
+    {
+      "name": "case-0-request",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "support-ab",
+        "experiment_version": 1
+      },
+      "subject": {
+        "unit": "request",
+        "subject_id": "subject-001"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 5000
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 5000
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000a737570706f72742d61620000000131",
+        "salt": "2b41d9032af04655caa2d350e0f2f87a11f077be9326994c922a0052e8729f13",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e74000000403262343164393033326166303436353563616132643335306530663266383761313166303737626539333236393934633932326130303532653837323966313300000007726571756573740000000b7375626a6563742d303031",
+        "enrollment_hash": "5740c4d734a7ac749b3bb6354d784856540e8383ebbcce579d57907917408343",
+        "enrollment_bucket": 3408,
+        "variant_input_hex": "0000000776617269616e74000000403262343164393033326166303436353563616132643335306530663266383761313166303737626539333236393934633932326130303532653837323966313300000007726571756573740000000b7375626a6563742d303031",
+        "variant_hash": "d2a80aba328b02efaf01b827cbe2514f6eb751183a67ac40e3fe158059d69abf",
+        "variant_bucket": 8228
+      },
+      "variant_id": "B"
+    },
+    {
+      "name": "case-1-user",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "support-ab",
+        "experiment_version": 1
+      },
+      "subject": {
+        "unit": "user",
+        "subject_id": "subject-001"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 5000
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 5000
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000a737570706f72742d61620000000131",
+        "salt": "2b41d9032af04655caa2d350e0f2f87a11f077be9326994c922a0052e8729f13",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e74000000403262343164393033326166303436353563616132643335306530663266383761313166303737626539333236393934633932326130303532653837323966313300000004757365720000000b7375626a6563742d303031",
+        "enrollment_hash": "1f972c3d45f91f2a63bbf060325efa162d0d50f39e9f600ce52427139a4c3ccc",
+        "enrollment_bucket": 1234,
+        "variant_input_hex": "0000000776617269616e74000000403262343164393033326166303436353563616132643335306530663266383761313166303737626539333236393934633932326130303532653837323966313300000004757365720000000b7375626a6563742d303031",
+        "variant_hash": "274b196d8d33e1a83e28a0ad07206543d08847c5dabd213e242f94f1dc15f119",
+        "variant_bucket": 1534
+      },
+      "variant_id": "A"
+    },
+    {
+      "name": "case-2-session",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "support-ab",
+        "experiment_version": 1
+      },
+      "subject": {
+        "unit": "session",
+        "subject_id": "subject-001"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 5000
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 5000
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000a737570706f72742d61620000000131",
+        "salt": "2b41d9032af04655caa2d350e0f2f87a11f077be9326994c922a0052e8729f13",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e7400000040326234316439303332616630343635356361613264333530653066326638376131316630373762653933323639393463393232613030353265383732396631330000000773657373696f6e0000000b7375626a6563742d303031",
+        "enrollment_hash": "2ca50b08ebe3e1cd40fd7358ba86f21b8011d3fb83141750ca570bba0b39f2d6",
+        "enrollment_bucket": 1743,
+        "variant_input_hex": "0000000776617269616e7400000040326234316439303332616630343635356361613264333530653066326638376131316630373762653933323639393463393232613030353265383732396631330000000773657373696f6e0000000b7375626a6563742d303031",
+        "variant_hash": "18124c712ab6899ff15c3644f4777f84b64a35f49ad657375956be0c5e3969b8",
+        "variant_bucket": 940
+      },
+      "variant_id": "A"
+    },
+    {
+      "name": "case-3-workflow_instance",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "support-ab",
+        "experiment_version": 1
+      },
+      "subject": {
+        "unit": "workflow_instance",
+        "subject_id": "subject-001"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 5000
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 5000
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000a737570706f72742d61620000000131",
+        "salt": "2b41d9032af04655caa2d350e0f2f87a11f077be9326994c922a0052e8729f13",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e74000000403262343164393033326166303436353563616132643335306530663266383761313166303737626539333236393934633932326130303532653837323966313300000011776f726b666c6f775f696e7374616e63650000000b7375626a6563742d303031",
+        "enrollment_hash": "c101fc8cc34c3d36b7625fa4f3c9f59277432350f51faa2db1729fc7131cabf1",
+        "enrollment_bucket": 7539,
+        "variant_input_hex": "0000000776617269616e74000000403262343164393033326166303436353563616132643335306530663266383761313166303737626539333236393934633932326130303532653837323966313300000011776f726b666c6f775f696e7374616e63650000000b7375626a6563742d303031",
+        "variant_hash": "80fb9ac6269a9740cc67e2cad90918069914aca581a07f64ef4cc036ed56523a",
+        "variant_bucket": 5038
+      },
+      "variant_id": "B"
+    },
+    {
+      "name": "case-4-request",
+      "scope": {
+        "organization_id": "other-org",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "support-ab",
+        "experiment_version": 1
+      },
+      "subject": {
+        "unit": "request",
+        "subject_id": "subject-001"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 9999
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 1
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000096f746865722d6f72670000000c70726f6a6563742d64656d6f00000004746573740000000a737570706f72742d61620000000131",
+        "salt": "7e6ed30cd8f2c951d05bac4a2897ffc9e924238341fb10c95a39a9bd347775ef",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e74000000403765366564333063643866326339353164303562616334613238393766666339653932343233383334316662313063393561333961396264333437373735656600000007726571756573740000000b7375626a6563742d303031",
+        "enrollment_hash": "a91479e998894c2912bdab74e654aa0ebb6f2b5c231c83a90cbd08f3be388afe",
+        "enrollment_bucket": 6604,
+        "variant_input_hex": "0000000776617269616e74000000403765366564333063643866326339353164303562616334613238393766666339653932343233383334316662313063393561333961396264333437373735656600000007726571756573740000000b7375626a6563742d303031",
+        "variant_hash": "e8a64b58938f3ce3e32cac350ce05de8c1500be799cd7a8edeb24bf271d1f2f9",
+        "variant_bucket": 9087
+      },
+      "variant_id": "B"
+    },
+    {
+      "name": "case-5-user",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "other-project",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "support-ab",
+        "experiment_version": 1
+      },
+      "subject": {
+        "unit": "user",
+        "subject_id": "subject-001"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 9999
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 1
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000d6f746865722d70726f6a65637400000004746573740000000a737570706f72742d61620000000131",
+        "salt": "d88078c99293be052df5129e5c375f579752d4a6373fc6f46cc40fd12f16f3f2",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e74000000406438383037386339393239336265303532646635313239653563333735663537393735326434613633373366633666343663633430666431326631366633663200000004757365720000000b7375626a6563742d303031",
+        "enrollment_hash": "2cf6ad55316136296f7f5c55096995c7ee0dd861aaee836f349dc597cbfd241c",
+        "enrollment_bucket": 1756,
+        "variant_input_hex": "0000000776617269616e74000000406438383037386339393239336265303532646635313239653563333735663537393735326434613633373366633666343663633430666431326631366633663200000004757365720000000b7375626a6563742d303031",
+        "variant_hash": "7b91d5a3582f4130d67f5b0fc27341c7691e7054a5004d994fe64c0b1a5917b6",
+        "variant_bucket": 4826
+      },
+      "variant_id": "B"
+    },
+    {
+      "name": "case-6-session",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "production"
+      },
+      "experiment": {
+        "experiment_id": "support-ab",
+        "experiment_version": 1
+      },
+      "subject": {
+        "unit": "session",
+        "subject_id": "subject-001"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 9999
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 1
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f0000000a70726f64756374696f6e0000000a737570706f72742d61620000000131",
+        "salt": "7564ddafca9ba698bf3938af2fe5d49852024c55cec6d9e9d2034196ffe465dc",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e7400000040373536346464616663613962613639386266333933386166326665356434393835323032346335356365633664396539643230333431393666666534363564630000000773657373696f6e0000000b7375626a6563742d303031",
+        "enrollment_hash": "7ba2eaa44f8e6d8d38e93657c7b4623beacbcdfa87b547e1a597d1709258b1c3",
+        "enrollment_bucket": 4829,
+        "variant_input_hex": "0000000776617269616e7400000040373536346464616663613962613639386266333933386166326665356434393835323032346335356365633664396539643230333431393666666534363564630000000773657373696f6e0000000b7375626a6563742d303031",
+        "variant_hash": "d277b8e8855bcfac5aa009014298aebaad4d8a8bdd59960f3385252b3504c243",
+        "variant_bucket": 8221
+      },
+      "variant_id": "B"
+    },
+    {
+      "name": "case-7-workflow_instance",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "support-ab",
+        "experiment_version": 2147483647
+      },
+      "subject": {
+        "unit": "workflow_instance",
+        "subject_id": "subject-001"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 9999
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 1
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000a737570706f72742d61620000000a32313437343833363437",
+        "salt": "fe0d216a524a5fa8142b90e3058df8eb0f8178ebc754c68c923cc453c9fb0792",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e74000000406665306432313661353234613566613831343262393065333035386466386562306638313738656263373534633638633932336363343533633966623037393200000011776f726b666c6f775f696e7374616e63650000000b7375626a6563742d303031",
+        "enrollment_hash": "fabfc6b222cb96f518347bae06e6b8e8a189444fa4f8429c49d7741c4d22319b",
+        "enrollment_bucket": 9794,
+        "variant_input_hex": "0000000776617269616e74000000406665306432313661353234613566613831343262393065333035386466386562306638313738656263373534633638633932336363343533633966623037393200000011776f726b666c6f775f696e7374616e63650000000b7375626a6563742d303031",
+        "variant_hash": "90effe375693b11a37a1a287934c39474cb8b24a2765127a0b993ed9a40ea97f",
+        "variant_bucket": 5661
+      },
+      "variant_id": "B"
+    },
+    {
+      "name": "case-8-request",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "exp:a.b_c-d",
+        "experiment_version": 2147483647
+      },
+      "subject": {
+        "unit": "request",
+        "subject_id": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 1
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 9999
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000b6578703a612e625f632d640000000a32313437343833363437",
+        "salt": "a35cbb6e1ac61cb039c5e5bd5bc6a5df020ad78a313ed0b8bb0163f0ec3e5448",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e7400000040613335636262366531616336316362303339633565356264356263366135646630323061643738613331336564306238626230313633663065633365353434380000000772657175657374000000805858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858",
+        "enrollment_hash": "1b1676d7702f1f4005ad3f7b6b099eb57f5bfb50b759705f17b18e238caff715",
+        "enrollment_bucket": 1058,
+        "variant_input_hex": "0000000776617269616e7400000040613335636262366531616336316362303339633565356264356263366135646630323061643738613331336564306238626230313633663065633365353434380000000772657175657374000000805858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858",
+        "variant_hash": "8a175b652f55af5f22be6980a27a9afe6e1a5315716f857f088efd857558dd47",
+        "variant_bucket": 5394
+      },
+      "variant_id": "A"
+    },
+    {
+      "name": "case-9-user",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "exp:a.b_c-d",
+        "experiment_version": 2147483647
+      },
+      "subject": {
+        "unit": "user",
+        "subject_id": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 1
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 9999
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000b6578703a612e625f632d640000000a32313437343833363437",
+        "salt": "a35cbb6e1ac61cb039c5e5bd5bc6a5df020ad78a313ed0b8bb0163f0ec3e5448",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e7400000040613335636262366531616336316362303339633565356264356263366135646630323061643738613331336564306238626230313633663065633365353434380000000475736572000000805858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858",
+        "enrollment_hash": "7457064487673b6beacca0fb28f5f706c6d2b1afba98f2e1f2c05b776155e34c",
+        "enrollment_bucket": 4544,
+        "variant_input_hex": "0000000776617269616e7400000040613335636262366531616336316362303339633565356264356263366135646630323061643738613331336564306238626230313633663065633365353434380000000475736572000000805858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858",
+        "variant_hash": "cd18127770991bd160307e010ecb760fde99a36d1c491d272f0bf0ce700f7178",
+        "variant_bucket": 8011
+      },
+      "variant_id": "A"
+    },
+    {
+      "name": "case-10-session",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "exp:a.b_c-d",
+        "experiment_version": 2147483647
+      },
+      "subject": {
+        "unit": "session",
+        "subject_id": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 1
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 9999
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000b6578703a612e625f632d640000000a32313437343833363437",
+        "salt": "a35cbb6e1ac61cb039c5e5bd5bc6a5df020ad78a313ed0b8bb0163f0ec3e5448",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e7400000040613335636262366531616336316362303339633565356264356263366135646630323061643738613331336564306238626230313633663065633365353434380000000773657373696f6e000000805858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858",
+        "enrollment_hash": "d2ad8c525b402e26e5f8631c8d57dd02ad2f0698e81141efe30aa714f556bd18",
+        "enrollment_bucket": 8229,
+        "variant_input_hex": "0000000776617269616e7400000040613335636262366531616336316362303339633565356264356263366135646630323061643738613331336564306238626230313633663065633365353434380000000773657373696f6e000000805858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858",
+        "variant_hash": "e51d938316d0beb3e0438b9beced8b97a88fc0eaf5a2a91bfc909ee73422661c",
+        "variant_bucket": 8949
+      },
+      "variant_id": "A"
+    },
+    {
+      "name": "case-11-workflow_instance",
+      "scope": {
+        "organization_id": "org-demo",
+        "project_id": "project-demo",
+        "environment_id": "test"
+      },
+      "experiment": {
+        "experiment_id": "exp:a.b_c-d",
+        "experiment_version": 2147483647
+      },
+      "subject": {
+        "unit": "workflow_instance",
+        "subject_id": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 1
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 9999
+        }
+      ],
+      "expected": {
+        "salt_input_hex": "0000001b7468696e6b706978656c2e78702e61737369676e6d656e742e7631000000086f72672d64656d6f0000000c70726f6a6563742d64656d6f00000004746573740000000b6578703a612e625f632d640000000a32313437343833363437",
+        "salt": "a35cbb6e1ac61cb039c5e5bd5bc6a5df020ad78a313ed0b8bb0163f0ec3e5448",
+        "enrollment_input_hex": "0000000a656e726f6c6c6d656e74000000406133356362623665316163363163623033396335653562643562633661356466303230616437386133313365643062386262303136336630656333653534343800000011776f726b666c6f775f696e7374616e6365000000805858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858",
+        "enrollment_hash": "ed83cb77e9db9f8c2560bd84fea592f03d3d6b558b2a028f636e0e2ace1522f2",
+        "enrollment_bucket": 9277,
+        "variant_input_hex": "0000000776617269616e74000000406133356362623665316163363163623033396335653562643562633661356466303230616437386133313365643062386262303136336630656333653534343800000011776f726b666c6f775f696e7374616e6365000000805858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858",
+        "variant_hash": "318bf8bbd388cd9e52b394d3a21dccd6106d2b0acb15e88bd56ed140a10af9ea",
+        "variant_bucket": 1935
+      },
+      "variant_id": "A"
+    }
+  ]
+}

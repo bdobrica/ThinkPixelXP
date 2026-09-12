@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:assignment-snapshot:1.0.0",
+  "title": "DecisionSnapshot 1.0.0",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "algorithm": {
+      "const": "xp-sha256-v1"
+    },
+    "scope": {
+      "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"
+    },
+    "snapshot_id": {
+      "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "experiments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DecisionExperiment"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "algorithm",
+    "scope",
+    "snapshot_id",
+    "revision",
+    "experiments"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "DecisionExperiment": {
+      "type": "object",
+      "properties": {
+        "experiment_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "experiment_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "randomization_unit": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/RandomizationUnit"
+        },
+        "eligibility": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ArtifactReference"
+        },
+        "variants": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Variant"
+          }
+        },
+        "state": {
+          "enum": [
+            "running",
+            "paused"
+          ]
+        },
+        "traffic_basis_points": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "experiment_id",
+        "experiment_version",
+        "randomization_unit",
+        "eligibility",
+        "variants",
+        "state",
+        "traffic_basis_points"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

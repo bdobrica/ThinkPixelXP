@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "algorithm": "xp-sha256-v1",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "snapshot_id": "snapshot-1",
+  "revision": 1,
+  "experiments": [
+    {
+      "experiment_id": "support-ab",
+      "experiment_version": 1,
+      "randomization_unit": "user",
+      "eligibility": {
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_type": "application/json"
+      },
+      "variants": [
+        {
+          "variant_id": "B",
+          "name": "Candidate",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 2
+          },
+          "allocation_weight": 5000
+        },
+        {
+          "variant_id": "A",
+          "name": "Control",
+          "pipeline": {
+            "pipeline_id": "support",
+            "pipeline_version": 1
+          },
+          "allocation_weight": 5000
+        }
+      ],
+      "state": "running",
+      "traffic_basis_points": 10000
+    }
+  ]
+}

@@ -239,19 +239,21 @@ ThinkPixelXP adds only the attributes required to correlate execution with exper
 
 Goal: freeze the meanings that historical data will depend on.
 
-Status: the P0 semantic contracts section is complete. Phase 0 remains open until
-deterministic assignment is specified and validated across reference SDKs.
+Status: semantic contracts and deterministic assignment are specified and validated
+across local Go, Python, and Node.js reference SDKs. Go is the primary integration
+SDK. Phase 0 contract/reference deliverables are complete; deployed artifact
+reconstruction and durable evidence remain later-phase integration work.
 
 The semantic foundation is specified by [ADR 0001](docs/adr/0001-semantic-contracts.md),
 the [v1 schemas](contracts/v1/semantic.schema.json), and the
 [semantic specification](docs/contracts/semantics.md). Structural conformance runs
 with `make verify`; stateful enforcement remains part of subsequent implementation.
 
-Remaining deliverables:
-
-- assignment hash input, salt derivation, bucket mapping, and separate enrollment/variant hashes;
-- manual enrollment-ramp semantics preserving existing treatment and workflow pins;
-- shared assignment conformance vectors, validated by two reference SDK implementations in Phase 1.
+The [assignment contract](docs/contracts/assignment.md),
+[ADR 0002](docs/adr/0002-deterministic-assignment.md), and [SDK guide](docs/sdk.md)
+define hashing, enrollment ramps, retained assignment facts, workflow pins, and
+last-known-good snapshots. Shared vectors and lifecycle tests run against all three
+implementations under `make verify`.
 
 Exit criteria:
 
@@ -265,20 +267,21 @@ Exit criteria:
 
 Goal: make assignment trustworthy without adding a production dependency.
 
-Deliver:
+Local decision logic, an in-memory atomic assignment store, snapshot refresh,
+last-known-good behavior, and workflow pinning are implemented in the reference
+SDKs. They perform no network lookup on the decision path. Durable storage,
+authenticated distribution, and publication remain integration work.
+
+Remaining deliverables:
 
 - experiment registry;
 - experiment version/iteration model;
-- config snapshot publisher;
+- config snapshot publisher using the DecisionSnapshot contract;
 - publication checks for immutable scoped references, unique IDs, allocation totals, and metric/randomization-unit agreement;
 - adapter-based artifact resolution and digest verification;
-- locally cached config in SDK;
-- last-known-good behavior;
-- deterministic enrollment and A/B assignment;
-- request/user/session/workflow scopes;
-- workflow pinning;
-- manual pause/resume;
-- manual traffic ramping without changing existing subject treatment.
+- authenticated snapshot polling, ETag refresh, and persistent last-known-good bootstrap;
+- durable local assignment/workflow store adapters and ledger integration;
+- control-plane manual pause/resume and traffic-ramp operations using the SDK's implemented semantics.
 
 Exit criteria:
 
