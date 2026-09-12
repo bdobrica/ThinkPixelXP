@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "evaluator_id": "model-check",
+  "evaluator_version": 1,
+  "name": "Final state",
+  "kind": "model",
+  "implementation": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_type": "application/json",
+    "locator": "fixture:synthetic-config"
+  },
+  "configuration": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_type": "application/json",
+    "locator": "fixture:synthetic-config"
+  },
+  "output_schema": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_type": "application/json",
+    "locator": "fixture:synthetic-config"
+  },
+  "published_at": "2026-09-12T10:00:00Z",
+  "judge_model": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_type": "application/json",
+    "locator": "fixture:synthetic-config"
+  },
+  "judge_prompt": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_type": "application/json",
+    "locator": "fixture:synthetic-config"
+  },
+  "rubric": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_type": "application/json",
+    "locator": "fixture:synthetic-config"
+  }
+}

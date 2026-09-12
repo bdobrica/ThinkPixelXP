@@ -1,0 +1,33 @@
+# Schema compatibility and versioning
+
+The initial wire release is `1.0.0`, identified by
+`urn:thinkpixel:xp:contracts:1.0.0`. The file path `contracts/v1/` groups the major
+version; `$id` and `schema_version` identify the exact release. Embedded definitions
+inherit the version of their containing document/envelope. A fragment such as
+`#/$defs/Assignment` identifies an embedded type, not another wire release.
+
+Consumers MUST dispatch on the exact supported `schema_version` and reject or
+quarantine unsupported versions without coercion. Objects are closed; unknown
+fields and unknown enum values are invalid. Optional fields are omitted, not null.
+Consequently even adding an optional field or enum member is not silently
+compatible with an older strict reader.
+
+- Patch releases may clarify prose or correct tooling without changing accepted
+  instances or meaning.
+- Minor releases may introduce explicitly negotiated optional capabilities in a
+  new schema release. Readers must opt in; publishers retain the old format for
+  old readers. Historical release schemas and fixtures remain available unchanged.
+- Removing or renaming fields, adding required fields, changing types, identity,
+  units, attribution, immutability, or historical interpretation requires a new
+  major version and an explicit migration/dual-read plan. Architectural changes
+  require a superseding ADR.
+
+Schema release versions are distinct from entity versions and configuration
+snapshot IDs. Every future release must include old/new valid and invalid fixtures,
+reader/writer compatibility tests, documentation, and any migration instructions.
+Never reinterpret stored evidence with a newer schema. A migration preserves its
+source and provenance; it does not overwrite the original event.
+
+This is the first published contract, so there is no earlier wire format to
+migrate. `make verify` checks its schema and conformance fixtures. Future revisions
+must run these historical fixtures against their original release as well.

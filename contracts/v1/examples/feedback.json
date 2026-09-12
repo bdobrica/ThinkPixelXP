@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "event_id": "event-feedback",
+  "occurred_at": "2026-09-12T10:00:00Z",
+  "producer_id": "fixture-producer",
+  "event_type": "feedback",
+  "execution_purpose": "production",
+  "payload": {
+    "assignment_id": "assignment-001",
+    "dimension": "helpful",
+    "kind": "thumb",
+    "value": 1
+  }
+}

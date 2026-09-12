@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "pipeline_id": "support",
+  "pipeline_version": 2,
+  "name": "Support agent",
+  "components": [
+    {
+      "component_id": "runtime",
+      "role": "runtime",
+      "artifact": {
+        "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "media_type": "application/json",
+        "locator": "fixture:synthetic-config"
+      }
+    }
+  ],
+  "published_at": "2026-09-12T10:00:00Z"
+}

@@ -1,0 +1,1091 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:contracts:1.0.0",
+  "title": "ThinkPixelXP semantic contracts v1.0.0",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/PipelineManifest"
+    },
+    {
+      "$ref": "#/$defs/Experiment"
+    },
+    {
+      "$ref": "#/$defs/ExperimentVersion"
+    },
+    {
+      "$ref": "#/$defs/WorkflowInstance"
+    },
+    {
+      "$ref": "#/$defs/MetricDefinition"
+    },
+    {
+      "$ref": "#/$defs/EvaluatorDefinition"
+    },
+    {
+      "$ref": "#/$defs/EventEnvelope"
+    }
+  ],
+  "$defs": {
+    "ID": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "Scope": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "project_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "environment_id": {
+          "$ref": "#/$defs/ID"
+        }
+      },
+      "required": [
+        "organization_id",
+        "project_id",
+        "environment_id"
+      ],
+      "additionalProperties": false
+    },
+    "ExecutionPurpose": {
+      "enum": [
+        "production",
+        "shadow",
+        "offline",
+        "evaluation",
+        "replay"
+      ]
+    },
+    "RandomizationUnit": {
+      "enum": [
+        "request",
+        "user",
+        "session",
+        "workflow_instance"
+      ]
+    },
+    "ArtifactReference": {
+      "type": "object",
+      "properties": {
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "locator": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "digest",
+        "media_type"
+      ],
+      "additionalProperties": false
+    },
+    "PipelineReference": {
+      "type": "object",
+      "properties": {
+        "pipeline_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "pipeline_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "pipeline_id",
+        "pipeline_version"
+      ],
+      "additionalProperties": false
+    },
+    "MetricReference": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "metric_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "metric_id",
+        "metric_version"
+      ],
+      "additionalProperties": false
+    },
+    "EvaluatorReference": {
+      "type": "object",
+      "properties": {
+        "evaluator_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "evaluator_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "evaluator_id",
+        "evaluator_version"
+      ],
+      "additionalProperties": false
+    },
+    "Subject": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "$ref": "#/$defs/RandomizationUnit"
+        },
+        "subject_id": {
+          "$ref": "#/$defs/ID"
+        }
+      },
+      "required": [
+        "unit",
+        "subject_id"
+      ],
+      "additionalProperties": false
+    },
+    "TraceCorrelation": {
+      "type": "object",
+      "properties": {
+        "trace_id": {
+          "type": "string",
+          "pattern": "^(?!0{32}$)[0-9a-f]{32}$"
+        },
+        "span_id": {
+          "type": "string",
+          "pattern": "^(?!0{16}$)[0-9a-f]{16}$"
+        }
+      },
+      "required": [
+        "trace_id"
+      ],
+      "additionalProperties": false
+    },
+    "Component": {
+      "type": "object",
+      "properties": {
+        "component_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "role": {
+          "enum": [
+            "runtime",
+            "memory",
+            "model",
+            "prompt",
+            "tool",
+            "guardrail",
+            "policy",
+            "application"
+          ]
+        },
+        "artifact": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "configuration": {
+          "$ref": "#/$defs/ArtifactReference"
+        }
+      },
+      "required": [
+        "component_id",
+        "role",
+        "artifact"
+      ],
+      "additionalProperties": false
+    },
+    "PipelineManifest": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "pipeline_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "pipeline_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "minItems": 1
+        },
+        "published_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "pipeline_id",
+        "pipeline_version",
+        "name",
+        "components",
+        "published_at"
+      ],
+      "additionalProperties": false
+    },
+    "Variant": {
+      "type": "object",
+      "properties": {
+        "variant_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pipeline": {
+          "$ref": "#/$defs/PipelineReference"
+        },
+        "allocation_weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "variant_id",
+        "name",
+        "pipeline",
+        "allocation_weight"
+      ],
+      "additionalProperties": false
+    },
+    "Experiment": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "experiment_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "experiment_id",
+        "name",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "ExperimentVersion": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "experiment_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "experiment_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "randomization_unit": {
+          "$ref": "#/$defs/RandomizationUnit"
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Variant"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "eligibility": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "primary_metric": {
+          "$ref": "#/$defs/MetricReference"
+        },
+        "guardrail_metrics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MetricReference"
+          },
+          "minItems": 0
+        },
+        "published_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "experiment_id",
+        "experiment_version",
+        "randomization_unit",
+        "variants",
+        "eligibility",
+        "primary_metric",
+        "guardrail_metrics",
+        "published_at"
+      ],
+      "additionalProperties": false
+    },
+    "Assignment": {
+      "type": "object",
+      "properties": {
+        "assignment_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "experiment_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "experiment_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "variant_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "pipeline": {
+          "$ref": "#/$defs/PipelineReference"
+        },
+        "config_snapshot_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "assigned_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "assignment_id",
+        "experiment_id",
+        "experiment_version",
+        "variant_id",
+        "subject",
+        "pipeline",
+        "config_snapshot_id",
+        "assigned_at"
+      ],
+      "additionalProperties": false
+    },
+    "WorkflowInstance": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "workflow_instance_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "pinned_assignments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Assignment"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "workflow_instance_id",
+        "created_at",
+        "pinned_assignments"
+      ],
+      "additionalProperties": false
+    },
+    "ProtocolDeviation": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "fallback",
+            "component_mismatch",
+            "configuration_mismatch",
+            "execution_aborted",
+            "other"
+          ]
+        },
+        "reason_code": {
+          "$ref": "#/$defs/ID"
+        },
+        "component_id": {
+          "$ref": "#/$defs/ID"
+        }
+      },
+      "required": [
+        "code",
+        "reason_code"
+      ],
+      "additionalProperties": false
+    },
+    "RealizedTreatment": {
+      "type": "object",
+      "properties": {
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "minItems": 0
+        },
+        "model_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol_deviations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProtocolDeviation"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "components",
+        "protocol_deviations"
+      ],
+      "additionalProperties": false
+    },
+    "Exposure": {
+      "type": "object",
+      "properties": {
+        "assignment_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "execution_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "exposure_point": {
+          "$ref": "#/$defs/ID"
+        },
+        "realized_treatment": {
+          "$ref": "#/$defs/RealizedTreatment"
+        }
+      },
+      "required": [
+        "assignment_id",
+        "execution_id",
+        "exposure_point",
+        "realized_treatment"
+      ],
+      "additionalProperties": false
+    },
+    "Outcome": {
+      "type": "object",
+      "properties": {
+        "assignment_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "metric": {
+          "$ref": "#/$defs/MetricReference"
+        },
+        "value": {
+          "type": [
+            "number",
+            "boolean"
+          ]
+        },
+        "execution_id": {
+          "$ref": "#/$defs/ID"
+        }
+      },
+      "required": [
+        "assignment_id",
+        "metric",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Feedback": {
+      "type": "object",
+      "properties": {
+        "assignment_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "dimension": {
+          "$ref": "#/$defs/ID"
+        },
+        "kind": {
+          "enum": [
+            "thumb",
+            "numeric"
+          ]
+        },
+        "value": {
+          "type": "number"
+        },
+        "execution_id": {
+          "$ref": "#/$defs/ID"
+        }
+      },
+      "required": [
+        "assignment_id",
+        "dimension",
+        "kind",
+        "value"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "thumb"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "enum": [
+                  -1,
+                  1
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "EvaluationTarget": {
+      "type": "object",
+      "dependentRequired": {
+        "scenario_id": ["dataset", "trial_index"],
+        "dataset": ["scenario_id", "trial_index"],
+        "trial_index": ["scenario_id", "dataset"]
+      },
+      "properties": {
+        "execution_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "execution_purpose": {
+          "$ref": "#/$defs/ExecutionPurpose"
+        },
+        "pipeline": {
+          "$ref": "#/$defs/PipelineReference"
+        },
+        "assignment_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "scenario_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "dataset": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "trial_index": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "execution_id",
+        "execution_purpose",
+        "pipeline"
+      ],
+      "additionalProperties": false
+    },
+    "Evaluation": {
+      "type": "object",
+      "properties": {
+        "evaluation_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "evaluator": {
+          "$ref": "#/$defs/EvaluatorReference"
+        },
+        "target": {
+          "$ref": "#/$defs/EvaluationTarget"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "failed",
+            "replay_diverged"
+          ]
+        },
+        "score": {
+          "type": [
+            "number",
+            "boolean"
+          ]
+        },
+        "failure_code": {
+          "$ref": "#/$defs/ID"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArtifactReference"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "evaluation_id",
+        "evaluator",
+        "target",
+        "status",
+        "artifacts"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "score"
+            ],
+            "not": {
+              "required": [
+                "failure_code"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "failure_code"
+            ],
+            "not": {
+              "required": [
+                "score"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "MetricDefinition": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "metric_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "metric_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "binary",
+            "continuous"
+          ]
+        },
+        "analysis_unit": {
+          "$ref": "#/$defs/RandomizationUnit"
+        },
+        "source": {
+          "enum": [
+            "outcome",
+            "feedback",
+            "evaluation"
+          ]
+        },
+        "source_key": {
+          "$ref": "#/$defs/ID"
+        },
+        "source_configuration": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "evaluator": {
+          "$ref": "#/$defs/EvaluatorReference"
+        },
+        "aggregation": {
+          "enum": [
+            "any",
+            "sum",
+            "mean",
+            "last"
+          ]
+        },
+        "direction": {
+          "enum": [
+            "increase",
+            "decrease"
+          ]
+        },
+        "window_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "missing_value_policy": {
+          "enum": [
+            "zero",
+            "missing"
+          ]
+        },
+        "published_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "metric_id",
+        "metric_version",
+        "name",
+        "kind",
+        "analysis_unit",
+        "source",
+        "source_key",
+        "aggregation",
+        "direction",
+        "window_seconds",
+        "missing_value_policy",
+        "published_at"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"source": {"const": "evaluation"}}},
+          "then": {"required": ["evaluator"]},
+          "else": {"not": {"required": ["evaluator"]}}
+        },
+        {
+          "if": {"properties": {"source": {"enum": ["feedback", "evaluation"]}}},
+          "then": {"required": ["source_configuration"]},
+          "else": {"not": {"required": ["source_configuration"]}}
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "binary"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "aggregation": {
+                "enum": [
+                  "any",
+                  "last"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "aggregation": {
+                "enum": [
+                  "sum",
+                  "mean",
+                  "last"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "EvaluatorDefinition": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "evaluator_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "evaluator_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "deterministic",
+            "model"
+          ]
+        },
+        "implementation": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "configuration": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "output_schema": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "judge_model": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "judge_prompt": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "rubric": {
+          "$ref": "#/$defs/ArtifactReference"
+        },
+        "published_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "evaluator_id",
+        "evaluator_version",
+        "name",
+        "kind",
+        "implementation",
+        "configuration",
+        "output_schema",
+        "published_at"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "model"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "judge_model",
+              "judge_prompt",
+              "rubric"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "judge_model"
+                  ]
+                },
+                {
+                  "required": [
+                    "judge_prompt"
+                  ]
+                },
+                {
+                  "required": [
+                    "rubric"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "EventEnvelope": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "event_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "event_type": {
+          "enum": [
+            "assignment",
+            "exposure",
+            "outcome",
+            "feedback",
+            "evaluation"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "producer_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "execution_purpose": {
+          "$ref": "#/$defs/ExecutionPurpose"
+        },
+        "workflow_instance_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "trace": {
+          "$ref": "#/$defs/TraceCorrelation"
+        },
+        "payload": {}
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "scope",
+        "event_type",
+        "occurred_at",
+        "producer_id",
+        "execution_purpose",
+        "payload"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "assignment"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/Assignment"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "exposure"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/Exposure"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "outcome"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/Outcome"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "feedback"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/Feedback"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "evaluation"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/Evaluation"
+              },
+              "execution_purpose": {
+                "const": "evaluation"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

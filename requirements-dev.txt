@@ -1,0 +1,4 @@
+# Development only: validate Draft 2020-12 schemas and conformance fixtures.
+jsonschema==4.26.0
+# jsonschema otherwise silently skips date-time validation without this extra.
+rfc3339-validator==0.1.4

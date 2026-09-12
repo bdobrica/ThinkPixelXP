@@ -1,0 +1,384 @@
+# ThinkPixelXP — TODO
+
+This file tracks implementation work for the MVP defined in `PLAN.md`.
+
+Priority:
+
+- **P0** — required for a trustworthy MVP core
+- **P1** — required for the complete offline → shadow → online MVP lifecycle
+- **P2** — hardening and usability
+- **Later** — intentionally outside MVP
+
+---
+
+Semantic contracts are defined in the [v1 specification](docs/contracts/semantics.md)
+and [schema](contracts/v1/semantic.schema.json). Remaining P0 work starts with
+deterministic assignment; runtime enforcement of the contracts belongs to the
+SDK, publication, ingestion, and analysis tasks below.
+
+## P0 — Deterministic assignment
+
+- [ ] Specify canonical hash input encoding.
+- [ ] Specify experiment salt derivation.
+- [ ] Specify bucket range and mapping.
+- [ ] Separate enrollment hash from variant-assignment hash.
+- [ ] Define manual traffic-ramp behavior.
+- [ ] Ensure ramps do not unexpectedly rebucket already enrolled subjects.
+- [ ] Support `request` randomization.
+- [ ] Support `user` randomization.
+- [ ] Support `session` randomization.
+- [ ] Support `workflow_instance` randomization/pinning.
+- [ ] Define last-known-good config behavior.
+- [ ] Create shared assignment conformance vectors.
+- [ ] Implement reference SDK.
+- [ ] Add a second SDK implementation to validate cross-language determinism.
+
+---
+
+## P0 — Control plane
+
+- [ ] PostgreSQL schema for organizations/projects/environments.
+- [ ] PostgreSQL schema for experiments and immutable iterations.
+- [ ] PostgreSQL schema for pipeline manifests.
+- [ ] PostgreSQL schema for metric definitions.
+- [ ] PostgreSQL schema for evaluator definitions.
+- [ ] PostgreSQL schema for dataset metadata.
+- [ ] Implement experiment create/publish/pause/resume.
+- [ ] Implement immutable treatment publication.
+- [ ] Implement versioned config snapshots.
+- [ ] Implement SDK config polling.
+- [ ] Implement ETag/version-based no-op refresh.
+- [ ] Implement last-known-good local cache.
+- [ ] Add audit records for experiment mutations.
+
+---
+
+## P0 — NATS JetStream event backbone
+
+- [ ] Add NATS to local development stack.
+- [ ] Enable/configure JetStream.
+- [ ] Define durable stream(s) for XP evidence.
+- [ ] Define subject naming convention.
+- [ ] Create `xp.assignment`.
+- [ ] Create `xp.exposure`.
+- [ ] Create `xp.outcome`.
+- [ ] Create `xp.feedback`.
+- [ ] Create `xp.evaluation`.
+- [ ] Decide tenant/project/environment subject-prefix strategy.
+- [ ] Enforce the v1 event envelope and mandatory `event_id` at ingestion.
+- [ ] Implement publisher retry behavior.
+- [ ] Implement idempotent consumer behavior.
+- [ ] Define retention policy for durable experiment evidence.
+- [ ] Define bounded local spool behavior when NATS is unavailable.
+- [ ] Add integration tests for duplicate redelivery.
+- [ ] Add integration tests for out-of-order delivery.
+- [ ] Add integration tests for delayed outcomes.
+
+---
+
+## P0 — Experiment ledger and materialization
+
+- [ ] Persist assignment facts.
+- [ ] Persist exposure facts.
+- [ ] Persist outcomes.
+- [ ] Persist feedback.
+- [ ] Persist evaluations.
+- [ ] Preserve assigned variant when realized treatment falls back.
+- [ ] Track fallback/protocol deviation.
+- [ ] Correlate event → assignment.
+- [ ] Correlate event → trace/span.
+- [ ] Correlate delayed outcome → subject/experiment.
+- [ ] Materialize one analysis record per configured analysis unit.
+- [ ] Prevent span/request amplification from changing sample weight.
+- [ ] Define event-time and ingestion-time semantics.
+- [ ] Add deduplication tests.
+
+---
+
+## P0 — OpenTelemetry integration
+
+- [ ] Define XP semantic attribute namespace.
+- [ ] Emit `experiment.id`.
+- [ ] Emit `experiment.version`.
+- [ ] Emit `experiment.variant`.
+- [ ] Emit `experiment.assignment_id`.
+- [ ] Emit `pipeline.id`.
+- [ ] Emit `pipeline.version`.
+- [ ] Emit `execution.purpose`.
+- [ ] Propagate workflow identity.
+- [ ] Define experiment-context propagation format.
+- [ ] Strip internal experiment context before third-party calls by default.
+- [ ] Add OpenTelemetry Collector to local stack.
+- [ ] Validate trace → assignment drill-down.
+
+---
+
+## P0 — ClickHouse analytical layer
+
+- [ ] Add ClickHouse to local development stack.
+- [ ] Define raw/materialized XP event tables.
+- [ ] Define analysis-unit table.
+- [ ] Define operational metric tables.
+- [ ] Define selected trace metadata table.
+- [ ] Implement materialization consumer from NATS.
+- [ ] Add idempotent inserts/deduplication strategy.
+- [ ] Add experiment-health materialization.
+- [ ] Add query path for trace drill-down.
+
+---
+
+## P0 — Statistics and experiment health
+
+- [ ] Implement Intent-to-Treat population selection.
+- [ ] Implement binary metric aggregation.
+- [ ] Implement continuous metric aggregation.
+- [ ] Implement absolute treatment difference.
+- [ ] Implement 95% confidence intervals.
+- [ ] Implement fixed-horizon analysis.
+- [ ] Implement SRM test.
+- [ ] Define SRM threshold/configuration.
+- [ ] Mark unexplained SRM as experiment-invalid / non-decision-grade.
+- [ ] Separate experiment health from treatment estimate.
+- [ ] Add minimum sample/insufficient-data state.
+- [ ] Add A/A experiment generator.
+- [ ] Add automated A/A qualification suite.
+- [ ] Add tests proving repeated spans do not count as repeated experimental units.
+
+---
+
+## P0 — Operational circuit breakers
+
+- [ ] Add `max_cost_per_execution`.
+- [ ] Add `max_tokens_per_execution`.
+- [ ] Add `max_agent_turns`.
+- [ ] Add `max_tool_calls`.
+- [ ] Add `max_variant_spend_per_hour`.
+- [ ] Emit guardrail/circuit-breaker events.
+- [ ] Support execution abort.
+- [ ] Support automatic variant exposure pause.
+- [ ] Require explicit operator resume.
+- [ ] Audit automatic pause/resume actions.
+- [ ] Distinguish operational trip from statistical stopping.
+
+---
+
+## P0 — S3 abstraction / RustFS development storage
+
+- [ ] Define narrow object-storage interface.
+- [ ] Add RustFS to local development stack.
+- [ ] Configure development bucket(s).
+- [ ] Implement S3 client against RustFS.
+- [ ] Support `PutObject`.
+- [ ] Support `GetObject`.
+- [ ] Support `HeadObject`.
+- [ ] Support `DeleteObject`.
+- [ ] Support prefix/list operations required by datasets/artifacts.
+- [ ] Support presigned access if needed by UI/runner.
+- [ ] Do not use RustFS-specific APIs in core domain code.
+- [ ] Add compatibility tests against RustFS.
+- [ ] Add optional compatibility test against AWS S3 or another S3 backend.
+- [ ] Define object-key naming by org/project/environment.
+- [ ] Define retention hooks.
+- [ ] Define tenant isolation policy.
+
+---
+
+## P1 — Dataset and scenario model
+
+- [ ] Implement dataset registry.
+- [ ] Implement immutable dataset snapshots.
+- [ ] Implement scenario schema.
+- [ ] Add input payload.
+- [ ] Add initial-state/fixture reference.
+- [ ] Add expected state/outcomes.
+- [ ] Add max turns.
+- [ ] Add max tool calls.
+- [ ] Add max cost.
+- [ ] Add trial count.
+- [ ] Track scenario/dataset provenance.
+
+---
+
+## P1 — Offline runner
+
+- [ ] Implement runner orchestration.
+- [ ] Define `EnvironmentAdapter`.
+- [ ] Implement `prepare()`.
+- [ ] Implement `reset()`.
+- [ ] Implement `endpoint_config()`.
+- [ ] Implement `capture_state()`.
+- [ ] Implement `destroy()`.
+- [ ] Implement fixture-backed development sandbox.
+- [ ] Execute pipeline A/B against the same scenario snapshot.
+- [ ] Support repeated stochastic trials.
+- [ ] Emit normal OTel traces.
+- [ ] Emit normal XP evaluation events.
+- [ ] Mark `execution.purpose=offline`.
+- [ ] Define replay mode.
+- [ ] Implement `REPLAY_DIVERGED` when candidate leaves recorded interaction coverage.
+- [ ] Never fabricate replay tool responses.
+
+---
+
+## P1 — Deterministic evaluators
+
+- [ ] Define deterministic evaluator interface.
+- [ ] Support final-state assertions.
+- [ ] Support JSON/schema validation.
+- [ ] Support tool-call assertions.
+- [ ] Support budget/latency assertions.
+- [ ] Record evaluator version/provenance.
+- [ ] Store large evaluation artifacts in S3/RustFS.
+
+---
+
+## P1 — Model judge
+
+- [ ] Define model-evaluator interface.
+- [ ] Version judge model.
+- [ ] Version judge prompt.
+- [ ] Version rubric/output schema.
+- [ ] Run judge asynchronously.
+- [ ] Mark judge traffic `execution.purpose=evaluation`.
+- [ ] Exclude judge traffic from production experiment exposure by default.
+- [ ] Create human-labelled calibration dataset.
+- [ ] Report judge/human agreement.
+- [ ] Report basic false-positive/false-negative counts.
+- [ ] Preserve historical judge provenance.
+
+---
+
+## P1 — Shadow execution
+
+- [ ] Define shadow execution API.
+- [ ] Clone/copy eligible production inputs.
+- [ ] Run candidate asynchronously.
+- [ ] Suppress candidate user output.
+- [ ] Define side-effect policy.
+- [ ] Redirect writes to isolated sandbox by default.
+- [ ] Emit `execution.purpose=shadow`.
+- [ ] Record shadow cost.
+- [ ] Record shadow latency.
+- [ ] Record fallback/tool/guardrail behavior.
+- [ ] Allow trace comparison serving vs shadow.
+- [ ] Make clear in UI that shadow results are not causal user effects.
+
+---
+
+## P1 — Feedback
+
+- [ ] Add thumbs-up/down API.
+- [ ] Add numeric score API.
+- [ ] Correlate feedback to trace.
+- [ ] Correlate trace to assignment.
+- [ ] Preserve feedback timestamp.
+- [ ] Allow application-defined feedback dimensions.
+- [ ] Report feedback response rate separately from conditional score.
+
+---
+
+## P1 — UI
+
+- [ ] Experiments list.
+- [ ] Experiment definition/immutable iteration view.
+- [ ] Health panel: SRM / exposure coverage / metric freshness.
+- [ ] Primary metric A/B result.
+- [ ] Guardrail metrics.
+- [ ] Operational cost/latency/error panel.
+- [ ] Circuit-breaker state.
+- [ ] Offline A/B comparison.
+- [ ] Shadow comparison.
+- [ ] Trace drill-down by experiment/variant/outcome.
+- [ ] Assignment/exposure counts.
+- [ ] Audit history.
+
+---
+
+## P2 — Content/payload storage
+
+- [ ] Define `ContentBlock`.
+- [ ] Define `ContextManifest`.
+- [ ] Add content-addressed storage for repeated static context.
+- [ ] Scope content identity to tenant/encryption domain.
+- [ ] Avoid global cross-tenant deduplication.
+- [ ] Store large prompt/tool/retrieval payloads in RustFS/S3.
+- [ ] Keep object references/digests in hot analytical tables.
+- [ ] Add configurable content-capture policy.
+- [ ] Add PII/secret redaction hook.
+
+---
+
+## P2 — Enterprise hardening
+
+- [ ] OIDC.
+- [ ] RBAC.
+- [ ] Service accounts.
+- [ ] Scoped API keys.
+- [ ] Audit log.
+- [ ] Configurable retention.
+- [ ] Data deletion workflow.
+- [ ] TLS defaults.
+- [ ] Org/project/environment isolation tests.
+- [ ] Quotas.
+- [ ] Kubernetes manifests / Helm chart.
+- [ ] Backup/restore docs.
+- [ ] Observability for ThinkPixelXP itself.
+
+---
+
+## P2 — Reference ThinkPixel integrations
+
+- [ ] ThinkPixelAR experiment context integration.
+- [ ] ThinkPixelAR `workflow_instance` integration.
+- [ ] ThinkPixelAR offline runner adapter.
+- [ ] ThinkPixelMEM exposure events.
+- [ ] ThinkPixelMEM component/version metadata.
+- [ ] ThinkPixelLLMGW model/token/cost/latency spans.
+- [ ] ThinkPixelLLMGW realized model + fallback reporting.
+- [ ] ThinkPixel Marketplace immutable artifact references.
+- [ ] Marketplace evaluator artifact support.
+
+---
+
+## Later — deliberately deferred
+
+- [ ] CUPED / pre-period variance reduction.
+- [ ] Sequential inference.
+- [ ] Persistent/global holdouts.
+- [ ] Mutually exclusive experiment layers.
+- [ ] Factorial experiments.
+- [ ] Cluster-randomized estimators.
+- [ ] Adaptive allocation / bandits.
+- [ ] Automated ramps.
+- [ ] Warehouse-native metric DSL.
+- [ ] General snapshot/fork state virtualization.
+- [ ] Evaluator ensemble governance.
+- [ ] Automated evaluator drift alarms.
+- [ ] Automated failure clustering.
+- [ ] Multi-agent handover diagnostics.
+- [ ] Counterfactual component contribution analysis.
+- [ ] Full human annotation product.
+
+---
+
+## MVP release checklist
+
+The MVP is not defined by services being deployed. It is defined by the following end-to-end path working:
+
+- [ ] Pipeline A and B are immutable and reconstructable.
+- [ ] Both pipelines run against the same offline scenarios.
+- [ ] B can run in shadow against production-like input without affecting users.
+- [ ] Production subjects are assigned locally and deterministically.
+- [ ] Long-running workflows retain pinned assignment.
+- [ ] Assignment and exposure are recorded separately.
+- [ ] Fallbacks retain original ITT assignment.
+- [ ] Delayed outcomes can be ingested.
+- [ ] Experiment evidence survives NATS redelivery without double counting.
+- [ ] A/A qualification passes.
+- [ ] SRM is enforced as a health gate.
+- [ ] Binary and continuous fixed-horizon treatment estimates are reported.
+- [ ] Resource circuit breakers can pause a pathological variant.
+- [ ] Results can drill into correlated traces.
+- [ ] Development environment runs with PostgreSQL + NATS JetStream + ClickHouse + RustFS + OpenTelemetry Collector.
+
+When every item above is true, tag the first MVP.

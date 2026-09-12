@@ -1,0 +1,613 @@
+# ThinkPixelXP — PLAN
+
+## 1. Objective
+
+Build the smallest experimentation and evaluation platform that can compare two complete AI pipelines offline, in shadow execution, and through randomized production traffic while preserving enough evidence to reconstruct and trust the result.
+
+The implementation should optimize first for semantic correctness and reproducibility, then for scale and feature breadth.
+
+The MVP is complete when the platform can answer:
+
+```text
+What exactly did we run?
+What happened when we ran it?
+Did assigning subjects to B improve the outcome we care about?
+```
+
+---
+
+## 2. Architectural principles
+
+### 2.1 Contract-first development
+
+Infrastructure choices are replaceable. Historical experiment semantics are not.
+
+Before implementing storage-specific behavior, define stable schemas and conformance tests for:
+
+```text
+PipelineManifest
+Experiment
+ExperimentVersion / Iteration
+Variant
+Subject
+Assignment
+Exposure
+Outcome
+Feedback
+Evaluation
+MetricDefinition
+WorkflowInstance
+EventEnvelope
+TraceCorrelation
+ExecutionPurpose
+```
+
+### 2.2 Immutable treatment identity
+
+Published variants resolve to immutable pipeline manifests.
+
+Treatment-changing edits create a new experiment iteration.
+
+Operational state such as `paused`, `running`, or traffic percentage can change without redefining treatment identity.
+
+### 2.3 Local deterministic assignment
+
+No synchronous control-plane lookup is required for a production decision.
+
+The SDK evaluates assignment from a locally cached, versioned configuration snapshot.
+
+Assignment behavior must be deterministic across SDK implementations. Hash input encoding, salt construction, bucket mapping, and ramp behavior must be specified precisely and validated with shared test vectors.
+
+### 2.4 Assignment != exposure != realized treatment
+
+The platform records all three separately.
+
+The MVP uses Intent-to-Treat as the primary online estimator.
+
+Exposure and realized treatment are retained for experiment health, diagnostics, and future triggered-analysis work.
+
+### 2.5 Trace != experiment ledger
+
+OpenTelemetry explains execution.
+
+The ThinkPixelXP event ledger contains durable experiment evidence.
+
+`trace_id` correlates systems but does not replace `event_id`, `assignment_id`, or subject identity.
+
+### 2.6 Offline, shadow, and online share identity but not interpretation
+
+The same `PipelineManifest`, evaluator definitions, trace conventions, and evidence schemas can be reused.
+
+Their statistical meaning remains distinct.
+
+---
+
+## 3. MVP architecture
+
+```text
+                         +--------------------------+
+                         |     UI / REST API        |
+                         +------------+-------------+
+                                      |
+                         +------------v-------------+
+                         |      Control Service     |
+                         |--------------------------|
+                         | Experiment Registry      |
+                         | Pipeline Registry        |
+                         | Dataset Registry         |
+                         | Evaluator Registry       |
+                         | Metric Registry          |
+                         | Config Publisher         |
+                         +------------+-------------+
+                                      |
+                                 PostgreSQL
+                                      |
+                              config snapshots
+                                      |
+                                      v
+                               Decision SDK
+                                      |
+                                      v
+                              AI application
+                           /       |        \
+                        Agent    Memory    Gateway
+                           \       |        /
+                            \-- OTel + XP -/
+                                      |
+                               Ingest / Collector
+                                      |
+                               NATS JetStream
+                     +----------------+----------------+
+                     |                |                |
+                     v                v                v
+                ClickHouse         Workers          S3 API
+                                                       |
+                                              RustFS in development
+```
+
+Offline:
+
+```text
+Dataset + PipelineManifest + Evaluators
+                   |
+                   v
+             Offline Runner
+                   |
+           Environment Adapter
+                   |
+          Resettable Sandbox
+                   |
+              AI Pipeline
+                   |
+             OTel + XP events
+```
+
+---
+
+## 4. Technology choices
+
+### PostgreSQL
+
+Use for control-plane metadata and strongly consistent configuration state.
+
+Do not use PostgreSQL as the high-volume trace or evidence analytics engine.
+
+### NATS JetStream
+
+Use as the durable event backbone.
+
+Why:
+
+- decouples ingestion from analysis/evaluation consumers;
+- supports durable streams and replay;
+- allows independent worker scaling;
+- maps naturally to at-least-once event processing;
+- keeps the MVP operationally smaller than a heavier streaming stack.
+
+Initial durable subjects:
+
+```text
+xp.assignment
+xp.exposure
+xp.outcome
+xp.feedback
+xp.evaluation
+```
+
+Consumers must be idempotent based on stable `event_id`.
+
+Core NATS may be used for ephemeral notifications/config hints, but evidence that contributes to analysis must go through JetStream.
+
+### ClickHouse
+
+Use for:
+
+- experiment facts;
+- analysis-unit materializations;
+- operational metrics;
+- trace metadata;
+- result queries;
+- UI drill-down.
+
+Raw experiment evidence remains reconstructable from the ledger/object-storage path.
+
+### S3 abstraction
+
+All blob/object use goes through a narrow S3 adapter.
+
+Development backend: **RustFS**.
+
+Production backend: any tested S3-compatible or AWS S3 deployment.
+
+Do not depend on implementation-specific behavior unless promoted into an explicit platform requirement.
+
+Initial required operations:
+
+```text
+PutObject
+GetObject
+HeadObject
+DeleteObject
+ListObjectsV2 / prefix listing
+presigned GET/PUT where useful
+```
+
+Potential uses:
+
+```text
+datasets
+scenario fixtures
+large trace payloads
+evaluation artifacts
+content-addressed blocks
+```
+
+### OpenTelemetry
+
+Use standard trace/context propagation.
+
+ThinkPixelXP adds only the attributes required to correlate execution with experimental evidence.
+
+---
+
+## 5. Delivery phases
+
+## Phase 0 — semantic foundation
+
+Goal: freeze the meanings that historical data will depend on.
+
+The semantic foundation is specified by [ADR 0001](docs/adr/0001-semantic-contracts.md),
+the [v1 schemas](contracts/v1/semantic.schema.json), and the
+[semantic specification](docs/contracts/semantics.md). Structural conformance runs
+with `make verify`; stateful enforcement remains part of subsequent implementation.
+
+Remaining deliverables:
+
+- assignment hash specification;
+- cross-language assignment test vectors.
+
+Exit criteria:
+
+- schemas can express all examples in the article/blueprint;
+- the same subject maps to the same treatment in every reference SDK;
+- experiment history is reconstructable without mutable labels.
+
+---
+
+## Phase 1 — online decision core
+
+Goal: make assignment trustworthy without adding a production dependency.
+
+Deliver:
+
+- experiment registry;
+- experiment version/iteration model;
+- config snapshot publisher;
+- locally cached config in SDK;
+- last-known-good behavior;
+- deterministic enrollment and A/B assignment;
+- request/user/session/workflow scopes;
+- workflow pinning;
+- manual pause/resume;
+- manual traffic ramping without changing existing subject treatment.
+
+Exit criteria:
+
+- production requests require no control-plane lookup;
+- SDK works while control plane is unavailable;
+- ramping does not rebucket already-enrolled subjects unintentionally.
+
+---
+
+## Phase 2 — durable experiment evidence
+
+Goal: create the minimum event ledger needed for trustworthy analysis.
+
+Deliver:
+
+- NATS JetStream deployment/config;
+- durable streams;
+- subjects for assignment/exposure/outcome/feedback/evaluation;
+- stable `event_id`;
+- idempotent ingest/materialization consumer;
+- assignment/exposure correlation;
+- trace correlation fields;
+- realized-treatment and fallback/protocol-deviation events;
+- delayed outcome ingestion.
+
+Exit criteria:
+
+- duplicate event delivery does not double-count;
+- delayed outcomes can be attached after a trace has ended;
+- loss of ClickHouse does not redefine experiment truth.
+
+---
+
+## Phase 3 — telemetry and analysis
+
+Goal: run a conventional A/B experiment correctly before adding AI-specific sophistication.
+
+Deliver:
+
+- OpenTelemetry integration;
+- standard XP span attributes;
+- ClickHouse schema;
+- analysis-unit materialization;
+- binary metrics;
+- continuous metrics;
+- absolute treatment difference;
+- 95% confidence intervals;
+- fixed-horizon inference;
+- SRM health gate;
+- experiment-health model;
+- A/A qualification suite.
+
+Primary estimator: Intent-to-Treat.
+
+Exit criteria:
+
+- A/A experiments behave as expected;
+- SRM invalidates decision-grade reporting;
+- multiple spans/requests cannot accidentally become independent samples when the metric is user/workflow scoped.
+
+---
+
+## Phase 4 — offline evaluation
+
+Goal: run complete pipeline variants against controlled scenarios.
+
+Deliver:
+
+- dataset registry;
+- immutable dataset snapshots;
+- scenario schema;
+- repeated trials;
+- environment-adapter interface;
+- resettable local sandbox;
+- deterministic evaluators;
+- trial/trajectory/outcome storage;
+- `REPLAY_DIVERGED` semantics for unsupported replay branches.
+
+Exit criteria:
+
+- A and B begin from equivalent controlled state;
+- different valid trajectories can branch without fabricated tool responses;
+- deterministic outcome checks can inspect final environment state.
+
+---
+
+## Phase 5 — model-based evaluation
+
+Goal: add semantic evaluation without treating the judge as ground truth.
+
+Deliver:
+
+- evaluator registry;
+- versioned judge prompt/model/rubric;
+- asynchronous evaluation workers;
+- evaluation traffic classified with `execution.purpose=evaluation`;
+- small human-labelled calibration dataset;
+- agreement/confusion metrics.
+
+Exit criteria:
+
+- every score can be traced to an evaluator version;
+- judge traffic cannot enter the production experiment being judged;
+- a judge change cannot silently rewrite historical score meaning.
+
+---
+
+## Phase 6 — shadow execution
+
+Goal: validate candidate runtime behavior on production-like inputs before user exposure.
+
+Deliver:
+
+- shadow routing;
+- asynchronous candidate execution;
+- output suppression;
+- side-effect disable/redirect policy;
+- shadow cost and latency reporting;
+- trace comparison against serving path;
+- explicit `execution.purpose=shadow`.
+
+Exit criteria:
+
+- shadow output cannot affect the user;
+- shadow side effects cannot mutate production business state by default;
+- candidate operational behavior is visible before online exposure.
+
+---
+
+## Phase 7 — operational guardrails
+
+Goal: prevent agent failures that are economically or operationally harmful even when requests technically succeed.
+
+Deliver:
+
+```text
+max cost / execution
+max tokens / execution
+max agent turns
+max tool calls
+max variant spend / hour
+```
+
+Also:
+
+- execution abort;
+- variant exposure pause;
+- guardrail event;
+- operator audit record;
+- manual resume.
+
+Exit criteria:
+
+- a pathological loop can be stopped before the experiment's statistical stopping point;
+- circuit breakers are clearly separated from experiment conclusions.
+
+---
+
+## Phase 8 — product/UI and hardening
+
+Deliver:
+
+- experiment definition view;
+- experiment health/result view;
+- operational telemetry;
+- offline A/B comparison;
+- shadow comparison;
+- trace drill-down;
+- audit history;
+- org/project/environment identity;
+- deployment packaging;
+- Docker Compose development environment;
+- Kubernetes/Helm path.
+
+Local stack:
+
+```text
+PostgreSQL
+NATS + JetStream
+ClickHouse
+RustFS
+OpenTelemetry Collector
+```
+
+---
+
+## 6. Deferred capabilities
+
+Do not implement these until the MVP contracts and A/A behavior are stable:
+
+```text
+CUPED / pre-period variance reduction
+sequential inference
+persistent holdouts
+experiment layers
+cluster-randomized inference
+adaptive allocation / bandits
+warehouse-native metric DSL
+general state-tree virtualization
+automatic failure clustering
+multi-agent component attribution
+full human annotation workflow
+automated experiment ramping
+```
+
+They should be considered when designing schemas, but not allowed to expand the MVP.
+
+---
+
+## 7. Scale and failure model
+
+Target initial architecture: hundreds of application requests per second with potentially much larger telemetry amplification.
+
+Failure rules:
+
+```text
+control API down
+    -> serving continues from last valid config
+
+NATS temporarily unavailable
+    -> bounded local spool for high-integrity evidence
+
+ClickHouse down
+    -> analysis becomes stale; serving continues
+
+RustFS/object store down
+    -> large payload capture may degrade; assignment/serving continues
+
+evaluation workers down
+    -> evaluations queue; production serving continues
+
+offline runner down
+    -> offline evaluation stops; production serving continues
+
+statistics unavailable
+    -> no new decision-grade result; assignment continues
+```
+
+Assignment, exposure, outcome, feedback, and evaluation events have higher evidence-integrity requirements than optional diagnostic trace payloads.
+
+---
+
+## 8. Security and tenancy baseline
+
+Bake these dimensions into persistent identities:
+
+```text
+organization_id
+project_id
+environment_id
+```
+
+MVP baseline:
+
+- service identities/API keys;
+- RBAC;
+- audit events for experiment mutations;
+- TLS in non-local deployments;
+- configurable prompt/output capture;
+- secret/PII redaction hooks;
+- tenant-scoped object prefixes/buckets;
+- no cross-tenant content-addressed deduplication by default.
+
+---
+
+## 9. Reference integrations
+
+ThinkPixel is the first integration target, not a protocol requirement.
+
+```text
+ThinkPixelAR
+    agent-runtime spans
+    workflow_instance
+    offline/evaluator execution
+
+ThinkPixelMEM
+    retrieval/memory exposure
+    memory component identity
+
+ThinkPixelLLMGW
+    model identity
+    tokens/cost/latency/fallbacks
+
+ThinkPixel Marketplace
+    immutable component/evaluator artifact references
+```
+
+Third-party frameworks must be able to participate through:
+
+```text
+Decision SDK / protocol
+XP event schema
+OpenTelemetry
+PipelineManifest references
+```
+
+---
+
+## 10. MVP acceptance test
+
+Create two immutable support-agent pipelines.
+
+Offline:
+
+```text
+500 scenarios
+x A/B
+x 3 trials
+```
+
+Measure task-state correctness, policy checks, judge score, cost, tool calls, and latency.
+
+Shadow:
+
+Run B on copied production inputs with side effects isolated.
+
+Online:
+
+```text
+randomization unit: user
+traffic: small manual ramp
+allocation: 50/50
+primary metric: task resolution
+guardrails: cost, latency, errors
+```
+
+The MVP passes when ThinkPixelXP can:
+
+- reproduce A and B from their manifests;
+- preserve stable assignment;
+- pin long-running workflows;
+- record assignment separately from exposure;
+- retain ITT assignment through fallbacks;
+- ingest delayed outcomes;
+- pass A/A and SRM checks;
+- compute fixed-horizon treatment effects;
+- stop pathological spend/loop behavior;
+- show offline, shadow, and online evidence;
+- drill from aggregate results into traces.
+
+That is the first release worth trusting.

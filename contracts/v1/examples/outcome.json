@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "event_id": "event-outcome",
+  "occurred_at": "2026-09-13T09:00:00Z",
+  "producer_id": "fixture-producer",
+  "event_type": "outcome",
+  "execution_purpose": "production",
+  "payload": {
+    "assignment_id": "assignment-001",
+    "metric": {
+      "metric_id": "resolution",
+      "metric_version": 1
+    },
+    "value": true
+  }
+}

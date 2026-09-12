@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "experiment_id": "support-ab",
+  "experiment_version": 1,
+  "randomization_unit": "user",
+  "variants": [
+    {
+      "variant_id": "A",
+      "name": "Control",
+      "pipeline": {
+        "pipeline_id": "support",
+        "pipeline_version": 1
+      },
+      "allocation_weight": 5000
+    },
+    {
+      "variant_id": "B",
+      "name": "Candidate",
+      "pipeline": {
+        "pipeline_id": "support",
+        "pipeline_version": 2
+      },
+      "allocation_weight": 5000
+    }
+  ],
+  "eligibility": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_type": "application/json",
+    "locator": "fixture:synthetic-config"
+  },
+  "primary_metric": {
+    "metric_id": "resolution",
+    "metric_version": 1
+  },
+  "guardrail_metrics": [],
+  "published_at": "2026-09-12T10:00:00Z"
+}

@@ -1,0 +1,26 @@
+# ThinkPixelXP component boundary
+
+ThinkPixelXP owns experiment and measurement definitions, assignment evidence,
+evaluation evidence, and experiment analysis. Its versioned integration surface is
+the [v1 schema](contracts/v1/semantic.schema.json) and
+[semantic specification](docs/contracts/semantics.md).
+
+Agent execution and Run authorization remain with the runtime; memory/retrieval
+remain with the memory service; provider routing and credentials remain with the
+gateway; artifact distribution remains with replaceable artifact resolvers.
+ThinkPixelAR, ThinkPixelMEM, ThinkPixelLLMGW, and Marketplace are reference
+integrations, not required protocol participants.
+
+Integrations exchange scoped IDs, immutable artifact references, evidence events,
+and optional trace correlation through public contracts. They do not read another
+component's database or import its internal types. Workflow IDs originate with
+the application/runtime and are carried unchanged by XP.
+
+Assignment, manifests, evaluation scores, guardrails, and experiment context do
+not grant or expand Run authority. Runtime authorization still applies to every
+execution and side effect. Credentials stay outside manifests and evidence.
+Artifact locators do not authorize retrieval; adapters enforce caller scope and
+verify bytes against digests. Scope fields are routing/identity data, not proof of
+authorization. Caches, traces, indexes, and analytical projections do not override
+the experiment ledger. Tenant-scoped references never authorize cross-tenant
+artifact deduplication or access.

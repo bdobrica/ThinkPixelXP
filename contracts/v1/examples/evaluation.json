@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "event_id": "event-evaluation",
+  "occurred_at": "2026-09-12T10:00:00Z",
+  "producer_id": "fixture-producer",
+  "event_type": "evaluation",
+  "execution_purpose": "evaluation",
+  "payload": {
+    "evaluation_id": "evaluation-001",
+    "evaluator": {
+      "evaluator_id": "state-check",
+      "evaluator_version": 1
+    },
+    "target": {
+      "execution_id": "offline-execution-001",
+      "execution_purpose": "offline",
+      "pipeline": {
+        "pipeline_id": "support",
+        "pipeline_version": 1
+      },
+      "scenario_id": "scenario-001",
+      "dataset": {
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_type": "application/json",
+        "locator": "fixture:synthetic-config"
+      },
+      "trial_index": 0
+    },
+    "status": "completed",
+    "score": true,
+    "artifacts": []
+  }
+}

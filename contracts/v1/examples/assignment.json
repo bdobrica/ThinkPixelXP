@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "event_id": "event-assignment",
+  "occurred_at": "2026-09-12T10:00:00Z",
+  "producer_id": "fixture-producer",
+  "event_type": "assignment",
+  "execution_purpose": "production",
+  "payload": {
+    "assignment_id": "assignment-001",
+    "experiment_id": "support-ab",
+    "experiment_version": 1,
+    "variant_id": "A",
+    "subject": {
+      "unit": "user",
+      "subject_id": "user-001"
+    },
+    "pipeline": {
+      "pipeline_id": "support",
+      "pipeline_version": 1
+    },
+    "config_snapshot_id": "snapshot-001",
+    "assigned_at": "2026-09-12T10:00:00Z"
+  }
+}

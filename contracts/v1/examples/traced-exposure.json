@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "event_id": "event-exposure-traced",
+  "occurred_at": "2026-09-12T10:00:00Z",
+  "producer_id": "fixture-producer",
+  "event_type": "exposure",
+  "execution_purpose": "production",
+  "payload": {
+    "assignment_id": "assignment-001",
+    "execution_id": "execution-001",
+    "exposure_point": "memory.retrieval.started",
+    "realized_treatment": {
+      "components": [
+        {
+          "component_id": "runtime",
+          "role": "runtime",
+          "artifact": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "media_type": "application/json",
+            "locator": "fixture:synthetic-config"
+          }
+        }
+      ],
+      "model_id": "example/model-revision-1",
+      "protocol_deviations": [
+        {
+          "code": "fallback",
+          "reason_code": "provider_unavailable"
+        }
+      ]
+    }
+  },
+  "trace": {
+    "trace_id": "11111111111111111111111111111111",
+    "span_id": "2222222222222222"
+  }
+}

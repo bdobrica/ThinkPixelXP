@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "scope": {
+    "organization_id": "org-demo",
+    "project_id": "project-demo",
+    "environment_id": "test"
+  },
+  "metric_id": "resolution",
+  "metric_version": 1,
+  "name": "Resolution",
+  "kind": "binary",
+  "analysis_unit": "user",
+  "source": "outcome",
+  "source_key": "resolution",
+  "aggregation": "any",
+  "direction": "increase",
+  "window_seconds": 86400,
+  "missing_value_policy": "zero",
+  "published_at": "2026-09-12T10:00:00Z"
+}
