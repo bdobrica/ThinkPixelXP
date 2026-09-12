@@ -193,8 +193,16 @@ GetObject
 HeadObject
 DeleteObject
 ListObjectsV2 / prefix listing
-presigned GET/PUT where useful
+short-lived presigned GET (signed PUT has no current consumer and bypasses upload verification)
 ```
+
+The initial scoped Go port, immutable S3 adapter, artifact resolver wiring and
+RustFS development profile are implemented; see [the storage guide](docs/storage.md)
+and [ADR 0010](docs/adr/0010-scoped-object-storage.md). Directory resolution remains
+the default. Deletion requires an external retention/publication-coordination
+lease and is disabled in service configuration. Production IAM/retention adapters,
+multipart/streaming datasets and qualification of additional backends remain work;
+the optional external S3 compatibility gate is available.
 
 Potential uses:
 
@@ -356,8 +364,9 @@ Remaining deliverables:
 - analytical generation retention/compaction and high-volume query pagination.
 
 Operational circuit breakers are implemented separately from statistical stopping
-(Phase 7 below). The next ordered P0 implementation is S3 abstraction / RustFS
-development storage. No statistics result grants lifecycle or Run authority.
+(Phase 7 below). Initial S3 abstraction / RustFS development storage is implemented.
+The next ordered work is P1 dataset snapshots and scenario modeling (Phase 4).
+No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
 

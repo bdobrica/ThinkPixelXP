@@ -14,7 +14,10 @@ durable consumer, and `XP_EVENT_STORE` raw inbox. Add:
 - `XP_DATABASE_URL`: XP's control-plane database, using a read-only runtime role
   permitted to resolve published definitions and historical snapshots.
 - `XP_ARTIFACT_ROOT`: the trusted scoped artifact directory used by the control
-  plane; access is read-only and measurement artifact bytes are digest-verified.
+  plane in default directory mode; access is read-only and measurement artifact
+  bytes are digest-verified. Alternatively set `XP_ARTIFACT_BACKEND=s3` and the
+  [storage configuration](storage.md). Missing keys remain pending references;
+  S3 backend failures retain the previous projection, with no directory fallback.
 - `XP_WORKFLOW_ROOT` when workflow evidence is used: trusted runtime-provided
   WorkflowInstance wire records, not access to a runtime database.
 

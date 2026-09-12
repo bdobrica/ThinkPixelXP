@@ -68,7 +68,10 @@ func (a ArtifactReader) Read(ctx context.Context, scope xp.Scope, ref xp.Artifac
 	}
 	f, err := a.Resolver.Open(ctx, scope, ref)
 	if err != nil {
-		return nil, ledger.ErrMissing
+		if errors.Is(err, cp.ErrArtifact) || errors.Is(err, os.ErrNotExist) {
+			return nil, ledger.ErrMissing
+		}
+		return nil, ledger.ErrStorage
 	}
 	b, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
 	closeErr := f.Close()

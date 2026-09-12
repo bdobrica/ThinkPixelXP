@@ -15,6 +15,7 @@ import (
 	"thinkpixelxp/controlplane/postgres"
 	"thinkpixelxp/ledger"
 	"thinkpixelxp/ledger/controladapter"
+	"thinkpixelxp/objectstore/artifacts"
 	"time"
 )
 
@@ -26,8 +27,9 @@ func consume(ctx context.Context, c jetstream.Consumer, inbox *backbone.Store, r
 		}
 		return natsjs.RunConsumer(ctx, c, inbox, report)
 	}
-	if os.Getenv("XP_ARTIFACT_ROOT") == "" {
-		return ledger.ErrReference
+	resolver, err := artifacts.FromEnvironment()
+	if err != nil {
+		return ledger.ErrStorage
 	}
 	count, size := int64(10000), int64(64<<20)
 	for name, target := range map[string]*int64{"XP_LEDGER_MAX_RECORDS": &count, "XP_LEDGER_MAX_BYTES": &size} {
@@ -52,7 +54,7 @@ func consume(ctx context.Context, c jetstream.Consumer, inbox *backbone.Store, r
 	}
 	defer project.Close()
 	service := &cp.Service{Repository: repo}
-	engine := &ledger.Engine{Source: inbox, Repository: project, Registry: controladapter.Registry{Service: service, Workflows: controladapter.WorkflowFiles{Root: os.Getenv("XP_WORKFLOW_ROOT")}}, Artifacts: controladapter.ArtifactReader{Resolver: cp.DirectoryArtifacts{Root: os.Getenv("XP_ARTIFACT_ROOT")}}, MaxRecords: int(count), MaxBytes: size}
+	engine := &ledger.Engine{Source: inbox, Repository: project, Registry: controladapter.Registry{Service: service, Workflows: controladapter.WorkflowFiles{Root: os.Getenv("XP_WORKFLOW_ROOT")}}, Artifacts: controladapter.ArtifactReader{Resolver: resolver}, MaxRecords: int(count), MaxBytes: size}
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup

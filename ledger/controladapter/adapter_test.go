@@ -4,12 +4,29 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/ledger"
 	xp "thinkpixelxp/sdk/go/assignment"
 )
+
+type unavailableArtifact struct{ err error }
+
+func (r unavailableArtifact) Open(context.Context, xp.Scope, xp.ArtifactReference) (io.ReadCloser, error) {
+	return nil, r.err
+}
+
+func TestArtifactAvailabilityClassification(t *testing.T) {
+	for _, tc := range []struct{ err, want error }{{cp.ErrArtifact, ledger.ErrMissing}, {os.ErrNotExist, ledger.ErrMissing}, {errors.New("backend unavailable"), ledger.ErrStorage}, {context.DeadlineExceeded, ledger.ErrStorage}} {
+		a := ArtifactReader{Resolver: unavailableArtifact{err: tc.err}}
+		if _, err := a.Read(context.Background(), xp.Scope{}, xp.ArtifactReference{}); err != tc.want {
+			t.Fatal(err)
+		}
+	}
+}
 
 func TestWorkflowFilesScopeAndPathBoundary(t *testing.T) {
 	scope := xp.Scope{OrganizationID: "org.with.dots", ProjectID: "project", EnvironmentID: "test"}

@@ -1,13 +1,19 @@
 PYTHON ?= python3
 GO ?= go
 
-.PHONY: verify verify-postgres verify-nats verify-ledger verify-otel verify-clickhouse verify-statistics vectors
+.PHONY: verify verify-postgres verify-nats verify-ledger verify-otel verify-clickhouse verify-statistics verify-storage verify-storage-external vectors
 verify:
 	$(PYTHON) scripts/generate_assignment_vectors.py --check
 	$(PYTHON) -m unittest discover -s tests -v
 	$(GO) test -race ./...
 	$(GO) vet ./...
-	test -z "$$(gofmt -l sdk/go tests/assignmentdriver contracts controlplane backbone ledger analytics statistics breakers cmd)"
+	test -z "$$(gofmt -l sdk/go tests/assignmentdriver contracts controlplane backbone ledger analytics statistics breakers objectstore cmd)"
+
+verify-storage:
+	bash scripts/test_storage.sh
+
+verify-storage-external:
+	XP_TEST_S3=1 $(GO) test -race -count=1 -run TestCompatibility -v ./objectstore/s3
 
 verify-statistics:
 	$(PYTHON) scripts/generate_statistics_vectors.py --check

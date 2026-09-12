@@ -13,6 +13,7 @@ import (
 	"syscall"
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/controlplane/postgres"
+	"thinkpixelxp/objectstore/artifacts"
 	"time"
 )
 
@@ -57,15 +58,15 @@ func run() error {
 		}
 		tokens[key] = c.Principal
 	}
-	root := os.Getenv("XP_ARTIFACT_ROOT")
-	if root == "" {
-		return errors.New("artifact root required")
+	resolver, err := artifacts.FromEnvironment()
+	if err != nil {
+		return errors.New("artifact backend configuration invalid")
 	}
 	address := os.Getenv("XP_LISTEN")
 	if address == "" {
 		address = "127.0.0.1:8080"
 	}
-	server := &http.Server{Addr: address, Handler: cp.Handler{Service: &cp.Service{Repository: repo, Artifacts: cp.DirectoryArtifacts{Root: root}}, Auth: tokens}, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
+	server := &http.Server{Addr: address, Handler: cp.Handler{Service: &cp.Service{Repository: repo, Artifacts: resolver}, Auth: tokens}, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	go func() {
 		<-ctx.Done()
 		shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)

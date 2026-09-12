@@ -36,7 +36,9 @@ metric statistics and separate SRM/experiment health now have a Go implementatio
 preview CLI and synthetic A/A qualification; see the [statistics guide](docs/statistics.md).
 Operational circuit breakers now provide a durable Go exposure gate, resource
 reservations, scoped abort/event adapters and audited operator resume; see the
-[breaker guide](docs/breakers.md). Next P0 work is S3 abstraction / RustFS storage.
+[breaker guide](docs/breakers.md). Scoped immutable S3 storage and the local RustFS
+profile are available; see the [storage guide](docs/storage.md). The next ordered
+work is P1 dataset snapshot creation and scenario modeling.
 Production preregistration/closure
 adapters, late-correction policy, incremental throughput and analytical
 retention/pagination remain explicit follow-up work.
@@ -264,22 +266,26 @@ migrations remain follow-up work. Snapshot state changes never clear a gate latc
 
 ## P0 — S3 abstraction / RustFS development storage
 
-- [ ] Define narrow object-storage interface.
-- [ ] Add RustFS to local development stack.
-- [ ] Configure development bucket(s).
-- [ ] Implement S3 client against RustFS.
-- [ ] Support `PutObject`.
-- [ ] Support `GetObject`.
-- [ ] Support `HeadObject`.
-- [ ] Support `DeleteObject`.
-- [ ] Support prefix/list operations required by datasets/artifacts.
-- [ ] Support presigned access if needed by UI/runner.
-- [ ] Do not use RustFS-specific APIs in core domain code.
-- [ ] Add compatibility tests against RustFS.
-- [ ] Add optional compatibility test against AWS S3 or another S3 backend.
-- [ ] Define object-key naming by org/project/environment.
-- [ ] Define retention hooks.
-- [ ] Define tenant isolation policy.
+- [x] Define narrow object-storage interface.
+- [x] Add RustFS to local development stack.
+- [x] Configure development bucket(s).
+- [x] Implement S3 client against RustFS.
+- [x] Support `PutObject`.
+- [x] Support `GetObject`.
+- [x] Support `HeadObject`.
+- [x] Support `DeleteObject` (retention-gated; disabled by default).
+- [x] Support prefix/list operations required by datasets/artifacts.
+- [x] Support presigned access if needed by UI/runner (short-lived GET; no current signed-PUT consumer).
+- [x] Do not use RustFS-specific APIs in core domain code.
+- [x] Add compatibility tests against RustFS.
+- [x] Add optional compatibility test against AWS S3 or another S3 backend.
+- [x] Define object-key naming by org/project/environment.
+- [x] Define retention hooks.
+- [x] Define tenant isolation policy.
+
+Production retention/reference coordination, scoped IAM qualification, multipart
+datasets and backend-specific durability/retention certification remain follow-up
+work; the optional external-backend gate is available, not a claim of AWS qualification.
 
 ---
 

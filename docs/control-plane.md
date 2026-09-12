@@ -13,7 +13,8 @@ The executable reads these environment variables:
 | --- | --- |
 | `XP_DATABASE_URL` | PostgreSQL connection string; use a runtime role and TLS outside local development. |
 | `XP_CREDENTIALS_FILE` | Protected external JSON file containing scoped service credentials. |
-| `XP_ARTIFACT_ROOT` | Trusted artifact directory, organized by organization/project/environment/digest hex. |
+| `XP_ARTIFACT_BACKEND` | `directory` (default) or opt-in `s3`; see the [storage guide](storage.md). |
+| `XP_ARTIFACT_ROOT` | Required for directory mode: trusted organization/project/environment/digest-hex hierarchy. |
 | `XP_LISTEN` | Bind address; defaults to `127.0.0.1:8080`. |
 | `XP_TLS_CERT_FILE`, `XP_TLS_KEY_FILE` | TLS serving certificate and private-key paths. |
 | `XP_ALLOW_LOOPBACK_HTTP=1` | Explicit local-development exception; binding must be a loopback IP. |
@@ -30,7 +31,10 @@ Artifact filenames are lowercase SHA-256 hex without the `sha256:` prefix:
 `XP_ARTIFACT_ROOT/{organization_id}/{project_id}/{environment_id}/{digest_hex}`.
 The directory hierarchy must be trusted and not tenant-writable. Files must contain
 the exact immutable bytes named by the reference. Configure retention outside the
-request path. This adapter does not upload artifacts or implement S3.
+request path. This directory adapter does not upload artifacts. The optional
+[S3 adapter](storage.md) uses the same artifact port, ignores locators, and verifies
+scoped immutable bytes; `xp-storage put` uploads before publication. Backend errors
+do not trigger fallback to a different storage path.
 
 ## Migrate and start
 

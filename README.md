@@ -19,6 +19,8 @@ and synthetic A/A qualification are available; the [statistics guide](docs/stati
 explains preview usage and the trusted closure integration required for decision-grade results.
 An opt-in [Go circuit-breaker gate](docs/breakers.md) now adds durable resource caps,
 variant exposure pauses, cancellation hooks and audited operator resume.
+The [storage guide](docs/storage.md) covers the scoped S3 adapter, opt-in RustFS
+development profile and `make verify-storage` compatibility gate.
 
 The MVP is intentionally narrow: two immutable pipeline variants, deterministic assignment, explicit exposure, Intent-to-Treat analysis, offline and shadow evaluation, fixed-horizon online A/B analysis, SRM health checks, and resource/cost circuit breakers.
 

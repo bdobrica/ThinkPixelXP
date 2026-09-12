@@ -1,4 +1,24 @@
 services:
+  rustfs:
+    image: rustfs/rustfs:1.0.0-rc.5
+    profiles: ["storage"]
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY_FILE: /run/secrets/rustfs_access_key
+      RUSTFS_SECRET_KEY_FILE: /run/secrets/rustfs_secret_key
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+    secrets: [rustfs_access_key, rustfs_secret_key]
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - xp-rustfs-data:/data
+    tmpfs:
+      - /logs:uid=10001,gid=10001,mode=0700
+    mem_limit: 1g
+    restart: unless-stopped
   clickhouse:
     image: clickhouse/clickhouse-server:25.8.8.26
     environment:
@@ -32,5 +52,12 @@ services:
     restart: unless-stopped
 
 volumes:
+  xp-rustfs-data:
   xp-clickhouse-data:
   xp-nats-data:
+
+secrets:
+  rustfs_access_key:
+    file: ${XP_RUSTFS_SECRETS_DIR:-./.local/rustfs}/server_access_key
+  rustfs_secret_key:
+    file: ${XP_RUSTFS_SECRETS_DIR:-./.local/rustfs}/server_secret_key

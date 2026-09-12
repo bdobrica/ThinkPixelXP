@@ -92,3 +92,10 @@ do not extend the closed semantic v1 event union or change snapshots/control API
 Historical evidence needs no migration and existing SDKs keep their assignment
 behavior. Gate state is new authoritative operational state, not an analytical
 projection; future policy/storage migration must preserve spend, pause and receipts.
+
+The [object-storage adapter contract](storage.md) adds a versioned `v1/` physical
+key layout without changing ArtifactReference, semantic evidence or API payloads.
+Directory resolution remains the default; S3 is explicit opt-in. Migration copies
+exact bytes into each authorized scope and verifies availability before switching;
+digests and published references are not rewritten. A future key-layout change
+requires an explicit compatible resolver/migration, not silent prefix reassignment.

@@ -74,6 +74,14 @@ bound and cancel execution, and independently enforce Run authorization. Operati
 events use a separate scoped stream, not statistical evidence. Neither delivery
 nor a resume grants execution authority or changes assignment/pipeline identity.
 
+The [object-storage contract](docs/contracts/storage.md) adds tenant-scoped,
+content-addressed S3 access behind a replaceable Go port. Artifact locators remain
+non-authoritative; uploads and reads verify exact-byte digests. Backend credentials
+and scoped IAM stay operator-owned, signed GETs are short-lived bearer secrets,
+and deletion requires a trusted retention lease coordinated with publication.
+Default services cannot delete. No raw inbox or operational state is transferred
+to object storage, and no network operation is added to deterministic assignment.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.
