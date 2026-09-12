@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:ledger-projection:1.0.0",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "scope": {
+      "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Fact"
+      }
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Unit"
+      }
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Reference"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "scope",
+    "revision",
+    "source_digest",
+    "facts",
+    "units",
+    "references"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Rational": {
+      "type": "object",
+      "properties": {
+        "numerator": {
+          "type": "string",
+          "pattern": "^(0|-?[1-9][0-9]*)$"
+        },
+        "denominator": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator"
+      ],
+      "additionalProperties": false
+    },
+    "Measurement": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "metric_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "state": {
+          "enum": [
+            "observed",
+            "zero",
+            "missing",
+            "pending",
+            "invalid"
+          ]
+        },
+        "boolean": {
+          "type": "boolean"
+        },
+        "number": {
+          "$ref": "#/$defs/Rational"
+        },
+        "event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "metric_id",
+        "metric_version",
+        "state",
+        "event_ids"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "observed",
+                  "zero"
+                ]
+              }
+            }
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "boolean"
+                ],
+                "not": {
+                  "required": [
+                    "number"
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "number"
+                ],
+                "not": {
+                  "required": [
+                    "boolean"
+                  ]
+                }
+              }
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "required": [
+                    "number"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "Fact": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "kind": {
+          "enum": [
+            "assignment",
+            "exposure",
+            "outcome",
+            "feedback",
+            "evaluation"
+          ]
+        },
+        "state": {
+          "enum": [
+            "valid",
+            "pending",
+            "rejected"
+          ]
+        },
+        "reason": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "envelope": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/EventEnvelope"
+        },
+        "received_at": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"
+        },
+        "assignment_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "experiment_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "experiment_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "subject": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Subject"
+        },
+        "variant_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        }
+      },
+      "required": [
+        "event_id",
+        "kind",
+        "state",
+        "envelope",
+        "received_at"
+      ],
+      "additionalProperties": false
+    },
+    "Unit": {
+      "type": "object",
+      "properties": {
+        "experiment_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "experiment_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "subject": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Subject"
+        },
+        "assignment_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "variant_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "assigned_at": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"
+        },
+        "weight": {
+          "const": 1
+        },
+        "exposure_event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+          },
+          "uniqueItems": true
+        },
+        "deviation_event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+          },
+          "uniqueItems": true
+        },
+        "measurements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Measurement"
+          }
+        }
+      },
+      "required": [
+        "experiment_id",
+        "experiment_version",
+        "subject",
+        "assignment_id",
+        "variant_id",
+        "assigned_at",
+        "weight",
+        "exposure_event_ids",
+        "deviation_event_ids",
+        "measurements"
+      ],
+      "additionalProperties": false
+    },
+    "Reference": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "iterations",
+            "pipelines",
+            "metrics",
+            "evaluators",
+            "snapshots",
+            "workflows",
+            "artifacts"
+          ]
+        },
+        "id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "body_base64": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "version",
+        "body_base64"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

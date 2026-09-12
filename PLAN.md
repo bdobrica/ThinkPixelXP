@@ -286,9 +286,9 @@ one owning process with concurrent local clients; other process layouts need an
 application-owned local transactional adapter. Python/Node.js retain their existing
 snapshot/store integration ports.
 
-Next implementation work is Phase 2 ledger reconciliation/materialization on the
-implemented raw evidence backbone. Connect retained assignment facts to durable
-submission without losing failures at the application boundary. Dataset metadata
+The initial Phase 2 ledger now reconciles/materializes the raw evidence backbone.
+Integrations still must connect retained assignment facts to durable submission
+without losing failures at the application boundary. Dataset metadata
 is registered now; scenario construction and offline snapshot creation remain
 Phase 4 work.
 
@@ -310,21 +310,22 @@ durable consumer ACKs/quarantine, and raw out-of-order/delayed evidence retentio
 See [ADR 0004](docs/adr/0004-event-backbone.md) and the
 [run guide](docs/event-backbone.md). Local NATS is available through Compose.
 
-Raw ingestion acceptance is not ledger approval. The initial inbox preserves
-unknown references for later reconciliation, without materializing analysis units.
-Single-owner adapters, operator-managed capacity/retention, and explicit application
-submission boundaries are documented; production cluster/security verification and
-archival remain deployment work.
+Raw ingestion acceptance is not ledger approval. The implemented ledger reconciles
+scoped publication/snapshot, assignment, workflow, purpose and measurement references;
+retains pending/rejected facts; and atomically materializes provisional weight-one
+subjects with trace/fallback provenance and exact event-time metric aggregation.
+See [ADR 0005](docs/adr/0005-ledger-materialization.md), the
+[ledger contract](docs/contracts/ledger.md), and [run guide](docs/ledger.md).
 
-Remaining deliverables:
+Initial Phase 2 reference deliverables are complete with bounded full-scope bbolt
+reconciliation (10,000 facts / 64 MiB defaults). This is not production throughput
+qualification. Single-owner adapters, runtime workflow documents, operator-managed
+capacity/retention, and explicit application submission boundaries are documented;
+production cluster/security verification and archival remain deployment work.
 
-- ledger materialization with atomic deduplication;
-- reconciliation of unresolved references from retained raw records;
-- assignment/exposure correlation;
-- persistence of the v1 trace correlation fields;
-- enforcement of reference agreement and separate event/ingestion timestamps;
-- realized-treatment and fallback/protocol-deviation events;
-- delayed outcome attribution and materialization.
+Next work is Phase 3: OpenTelemetry, incremental ClickHouse projection, statistics,
+experiment-health qualification, and finalization/watermark policy. Do not present
+provisional rows as finalized or decision-grade results.
 
 Exit criteria:
 

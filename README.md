@@ -6,8 +6,10 @@ Current implementation: versioned semantic contracts, local deterministic
 assignment SDKs in Go (primary), Python, and Node.js, and a Go 1.26.0 PostgreSQL
 control plane with audited publication and durable local Go SDK adapters, plus
 scoped JetStream evidence transport with retry spooling and an idempotent raw inbox.
+The ledger adds reference reconciliation and provisional analysis-unit projections.
 Start with the [control-plane run guide](docs/control-plane.md),
 [event backbone run guide](docs/event-backbone.md),
+[ledger guide](docs/ledger.md),
 [SDK guide](docs/sdk.md), [assignment specification](docs/contracts/assignment.md),
 [contract specification](docs/contracts/semantics.md),
 [compatibility policy](docs/contracts/compatibility.md), [ADR](docs/adr/0001-semantic-contracts.md),
@@ -21,6 +23,7 @@ python3 -m venv .venv
 make verify PYTHON=.venv/bin/python
 make verify-postgres # isolated PostgreSQL integration tests; requires Docker
 make verify-nats # isolated JetStream integration tests; requires Docker
+make verify-ledger # published registry → JetStream → ledger integration; requires Docker
 ```
 
 Its purpose is to answer a deceptively simple question with enough evidence to make a production decision:
@@ -342,8 +345,8 @@ xp.evaluation
 
 Concrete subjects use `xp.v1.<hex-org>.<hex-project>.<hex-environment>.<kind>`;
 see the [transport contract](docs/contracts/event-backbone.md). Start local NATS
-with `docker compose up -d nats`. Raw evidence still requires ledger reference
-validation and materialization before analysis.
+with `docker compose up -d nats`. Enable ledger reconciliation separately; raw
+receipt alone is not analysis approval. Statistical qualification remains pending.
 
 Core NATS may be used for ephemeral notifications where durability is not required, but experiment evidence is published through JetStream.
 

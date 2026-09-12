@@ -52,3 +52,12 @@ versioned scoped subjects are specified in the [transport contract](event-backbo
 Historical fixtures and SDK assignment contracts remain compatible. Raw records
 and local identity indexes must survive future storage migrations without
 rewriting original evidence.
+
+Ledger projection and source-mapping artifacts each add an independent `1.0.0`
+release under `contracts/ledger/v1/`. Their [contract](ledger.md) leaves semantic,
+snapshot and transport releases unchanged. Raw inbox files need no migration;
+projection files are separate, version-bound derived state. Continuous aggregates
+use exact rational numerator/denominator strings, not a change to numeric evidence
+payloads. Consumers must explicitly opt into this representation. Future
+incremental/analytical adapters must preserve historical reference, event-time and
+sample-weight meaning rather than reinterpret raw evidence.

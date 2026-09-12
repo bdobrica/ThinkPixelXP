@@ -51,8 +51,8 @@ rationals, and preserves string/array order and types. It does not normalize
 timestamps, identifiers or Unicode strings. Original bytes remain stored. An
 assignment ID also binds the assignment payload and execution purpose independently
 of its event ID. Another event ID cannot overwrite that assignment. Matching
-assignment facts in separate events remain separate transport records; the future
-ledger must materialize a single assignment effect.
+assignment facts in separate events remain separate transport records; the
+[ledger](ledger.md) materializes a single assignment effect.
 
 One scope has one owning ingress identity store in this initial adapter. Scaling
 ingress needs single-owner routing or a shared atomic identity implementation,
@@ -111,11 +111,11 @@ Missing assignments/definitions do not cause a fabricated reference or dropped
 outcome. `Store.Get` and paginated `Scan` expose retained envelopes for subsequent
 reconciliation. Their lexical event-ID order is NOT event-time order.
 
-All raw records remain pending ledger validation: no inbox record is automatically
-analysis-ready, even when the referenced assignment has arrived. Published
-iteration/pipeline, workflow, purpose and metric/evaluator agreement, reference
-reconciliation, event-time windows, aggregation, and analysis records belong to
-the next ledger implementation. Poison or conflicting deliveries enter durable
+No inbox record is automatically analysis-ready, even when the referenced assignment
+has arrived. The separate [ledger reconciler](ledger.md) now validates published
+iteration/pipeline, workflow, purpose and metric/evaluator agreement and persists
+provisional analysis-unit projections with exact event-time aggregation. Raw receipt
+and semantic approval remain separate. Poison or conflicting deliveries enter durable
 quarantine before ACK; if quarantine cannot commit, they remain unacknowledged.
 
 ## Compatibility

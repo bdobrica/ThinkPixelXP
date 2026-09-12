@@ -91,7 +91,7 @@ func run() error {
 		if e != nil {
 			return backbone.ErrUnavailable
 		}
-		return natsjs.RunConsumer(ctx, c, store, report)
+		return consume(ctx, c, store, report)
 	}
 	data, err := os.ReadFile(os.Getenv("XP_CREDENTIALS_FILE"))
 	if err != nil {

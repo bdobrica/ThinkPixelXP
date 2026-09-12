@@ -19,7 +19,7 @@ Artifact resolution is scoped and digest-verified behind an adapter; it does not
 adopt Marketplace distribution responsibilities. Go polling and local durable
 storage adapters keep credentials outside agent state and keep remote database
 access off the decision path. Local caches and retained facts do not replace the
-future durable experiment ledger.
+durable raw evidence ledger.
 
 The [event backbone](docs/contracts/event-backbone.md) carries unchanged v1
 envelopes through scoped JetStream subjects. Ingress authorization is independent
@@ -32,6 +32,17 @@ multi-process uniqueness. Assignment retention and event enqueue are separate
 transactions unless an integration supplies a combined adapter; remote calls remain
 off Decide's path. XP evidence and its transport acknowledgements grant no Run
 authority and do not absorb runtime, gateway, memory or artifact responsibilities.
+
+The [ledger reconciler](docs/contracts/ledger.md) validates retained evidence and
+produces versioned, rebuildable analysis-unit projections behind source, registry,
+artifact and transactional storage ports. The initial control adapter reads only
+XP-owned publications through the service API; runtime workflows arrive as public
+WorkflowInstance wire records through a separately scoped adapter. XP never creates
+runtime pins from evidence or imports runtime implementation types. Missing
+references cannot be replaced with inferred identities. Cached immutable references
+are replay inputs, not new publication authority. Projections preserve assigned
+treatment through fallback and keep one weight per randomized subject; neither
+validation nor a metric value grants Run authority or statistical approval.
 
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the

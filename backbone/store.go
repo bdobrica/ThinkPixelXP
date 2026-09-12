@@ -74,6 +74,37 @@ func Open(path string, scope xp.Scope, role string, limits Limits) (*Store, erro
 func (s *Store) Close() error    { return s.db.Close() }
 func (s *Store) Scope() xp.Scope { return s.scope }
 
+// Snapshot copies a consistent raw inbox view. It fails instead of returning a
+// truncated population when a materializer's resource bounds are exceeded.
+func (s *Store) Snapshot(ctx context.Context, maxRecords int, maxBytes int64) ([]Record, error) {
+	if s.role != "inbox" || maxRecords < 1 || maxBytes < 1 {
+		return nil, ErrInvalid
+	}
+	out := []Record{}
+	err := s.db.View(func(tx *bolt.Tx) error {
+		var size int64
+		return tx.Bucket([]byte("records")).ForEach(func(_, b []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			size += int64(len(b))
+			if len(out) >= maxRecords || size > maxBytes {
+				return ErrFull
+			}
+			var r Record
+			if err := json.Unmarshal(b, &r); err != nil {
+				return err
+			}
+			out = append(out, r)
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, storageError(err)
+	}
+	return out, nil
+}
+
 type usage struct {
 	Bytes               int64
 	Records, Identities int
@@ -106,7 +137,7 @@ func (s *Store) Enqueue(ctx context.Context, body []byte) error {
 }
 
 // Accept atomically commits raw evidence and immutable identity indexes before
-// acknowledgement. All records still require the future ledger's reference checks.
+// acknowledgement. Records require separate ledger reference checks before analysis.
 func (s *Store) Accept(ctx context.Context, subject string, body []byte) error {
 	if s.role != "inbox" {
 		return ErrInvalid

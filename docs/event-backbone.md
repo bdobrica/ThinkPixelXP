@@ -4,6 +4,10 @@ Requires Go 1.26.0, Docker Compose for local NATS, and durable application-owned
 storage. See the [transport contract](contracts/event-backbone.md) for authority,
 delivery, limits and reference-validation boundaries.
 
+To add reference validation and provisional analysis-unit projections to the same
+consumer process, follow the optional [ledger setup](ledger.md). Raw-only consumers
+and their existing inbox files remain compatible.
+
 ## Local NATS
 
 ```sh

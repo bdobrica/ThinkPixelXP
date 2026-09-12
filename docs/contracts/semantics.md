@@ -200,3 +200,8 @@ check the scoped references, uniqueness, sums, workflow and purpose agreement,
 artifact digests, immutability, and metric-dependent value constraints above.
 These checks require resolved state and are not claimed to be enforced by JSON
 Schema alone. Neither schema validation nor evaluator success grants Run authority.
+
+The [ledger implementation](ledger.md) now enforces scoped reference agreement,
+separate receipt/event times and provisional analysis-unit materialization over
+retained raw evidence. Its bounded initial adapter does not implement finalization,
+statistical estimators, or decision-grade experiment-health approval.

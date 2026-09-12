@@ -25,8 +25,10 @@ now provides PostgreSQL registries, audited publication, snapshot distribution,
 and primary Go SDK persistence/polling adapters; see the
 [run guide](docs/control-plane.md). The scoped NATS JetStream backbone now provides
 durable publishing, bounded spooling, and an idempotent raw consumer inbox; see the
-[event run guide](docs/event-backbone.md). Next P0 work is ledger reference
-reconciliation and materialization. Analysis remains pending below.
+[event run guide](docs/event-backbone.md). The ledger now reconciles references and
+persists provisional weight-one analysis units in a bounded local projection; see
+the [ledger guide](docs/ledger.md). Next P0 work is OpenTelemetry integration,
+ClickHouse materialization, and statistical/experiment-health qualification.
 
 ## P0 — Deterministic assignment
 
@@ -101,9 +103,9 @@ remain operator setup. Python/Node.js still use their existing snapshot/store po
 - [x] Add integration tests for delayed outcomes.
 
 The five logical channels use versioned hex-encoded scope prefixes; see the
-[transport contract](docs/contracts/event-backbone.md). Raw inbox records remain
-pending ledger validation, not analysis-ready facts. Initial bbolt adapters use
-single-owner scoped files; production TLS/NATS permissions, persistent volumes and
+[transport contract](docs/contracts/event-backbone.md). Raw receipt alone does not
+approve a fact for analysis; the separate ledger reconciles it. Initial bbolt
+adapters use single-owner scoped files; production TLS/NATS permissions, persistent volumes and
 three-node provisioning remain operator setup. Archival and automatic SDK emission
 are not implemented; preserve failed assignment submissions at the integration
 boundary until an atomic assignment/outbox adapter or reconciliation is supplied.
@@ -112,21 +114,31 @@ boundary until an atomic assignment/outbox adapter or reconciliation is supplied
 
 ## P0 — Experiment ledger and materialization
 
-- [ ] Persist assignment facts.
-- [ ] Persist exposure facts.
-- [ ] Persist outcomes.
-- [ ] Persist feedback.
-- [ ] Persist evaluations.
-- [ ] Preserve assigned variant when realized treatment falls back.
-- [ ] Track fallback/protocol deviation.
-- [ ] Correlate event → assignment.
-- [ ] Correlate event → trace/span.
-- [ ] Correlate delayed outcome → subject/experiment.
-- [ ] Materialize one analysis record per configured analysis unit.
-- [ ] Prevent span/request amplification from changing sample weight.
-- [ ] Implement the v1 event-time rules and store ingestion time separately.
-- [ ] Enforce assignment, workflow, execution-purpose, and metric-value agreement against resolved references.
-- [ ] Add deduplication tests.
+- [x] Persist assignment facts.
+- [x] Persist exposure facts.
+- [x] Persist outcomes.
+- [x] Persist feedback.
+- [x] Persist evaluations.
+- [x] Preserve assigned variant when realized treatment falls back.
+- [x] Track fallback/protocol deviation.
+- [x] Correlate event → assignment.
+- [x] Correlate event → trace/span.
+- [x] Correlate delayed outcome → subject/experiment.
+- [x] Materialize one analysis record per configured analysis unit.
+- [x] Prevent span/request amplification from changing sample weight.
+- [x] Implement the v1 event-time rules and store ingestion time separately.
+- [x] Enforce assignment, workflow, execution-purpose, and metric-value agreement against resolved references.
+- [x] Add deduplication tests.
+
+The initial reconciler persists atomic bbolt projections from a consistent raw
+inbox view. Missing references remain pending; invalid evidence remains inspectable.
+See the [ledger contract](docs/contracts/ledger.md) for exact windows, rational
+values, explicit source mappings and withheld identity conflicts. Default full-scope
+bounds are 10,000 facts / 64 MiB; larger retained populations require an explicit
+capacity change or the pending incremental analytical adapter. Runtime workflow
+documents, registry/artifact access and durable volumes remain operator/integration
+setup. Rows are provisional: ClickHouse, watermarks/finalization, statistics and
+decision-grade experiment health remain below.
 
 ---
 
