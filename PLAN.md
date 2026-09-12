@@ -87,62 +87,39 @@ Their statistical meaning remains distinct.
 
 ## 3. MVP architecture
 
-```text
-                         +--------------------------+
-                         |     UI / REST API        |
-                         +------------+-------------+
-                                      |
-                         +------------v-------------+
-                         |      Control Service     |
-                         |--------------------------|
-                         | Experiment Registry      |
-                         | Pipeline Registry        |
-                         | Dataset Registry         |
-                         | Evaluator Registry       |
-                         | Metric Registry          |
-                         | Config Publisher         |
-                         +------------+-------------+
-                                      |
-                                 PostgreSQL
-                                      |
-                              config snapshots
-                                      |
-                                      v
-                               Decision SDK
-                                      |
-                                      v
-                              AI application
-                           /       |        \
-                        Agent    Memory    Gateway
-                           \       |        /
-                            \-- OTel + XP -/
-                                      |
-                               Ingest / Collector
-                                      |
-                               NATS JetStream
-                     +----------------+----------------+
-                     |                |                |
-                     v                v                v
-                ClickHouse         Workers          S3 API
-                                                       |
-                                              RustFS in development
+```mermaid
+flowchart TD
+    UI["UI / REST API"] --> CONTROL["Control Service<br/>Experiment Registry<br/>Pipeline Registry<br/>Dataset Registry<br/>Evaluator Registry<br/>Metric Registry<br/>Config Publisher"]
+    CONTROL --> PG[(PostgreSQL)]
+    PG -->|config snapshots| SDK["Decision SDK"]
+    SDK --> APP["AI application"]
+
+    APP --> AGENT[Agent]
+    APP --> MEMORY[Memory]
+    APP --> GATEWAY[Gateway]
+
+    AGENT --> EVENTS["OTel + XP"]
+    MEMORY --> EVENTS
+    GATEWAY --> EVENTS
+
+    EVENTS --> INGEST["Ingest / Collector"]
+    INGEST --> NATS["NATS JetStream"]
+
+    NATS --> CH[(ClickHouse)]
+    NATS --> WORKERS[Workers]
+    NATS --> S3["S3 API"]
+    S3 --> RUSTFS["RustFS in development"]
 ```
 
 Offline:
 
-```text
-Dataset + PipelineManifest + Evaluators
-                   |
-                   v
-             Offline Runner
-                   |
-           Environment Adapter
-                   |
-          Resettable Sandbox
-                   |
-              AI Pipeline
-                   |
-             OTel + XP events
+```mermaid
+flowchart TD
+    INPUTS["Dataset + PipelineManifest + Evaluators"] --> RUNNER["Offline Runner"]
+    RUNNER --> ADAPTER["Environment Adapter"]
+    ADAPTER --> SANDBOX["Resettable Sandbox"]
+    SANDBOX --> PIPELINE["AI Pipeline"]
+    PIPELINE --> EVENTS["OTel + XP events"]
 ```
 
 ---
@@ -526,27 +503,15 @@ Target initial architecture: hundreds of application requests per second with po
 
 Failure rules:
 
-```text
-control API down
-    -> serving continues from last valid config
-
-NATS temporarily unavailable
-    -> bounded local spool for high-integrity evidence
-
-ClickHouse down
-    -> analysis becomes stale; serving continues
-
-RustFS/object store down
-    -> large payload capture may degrade; assignment/serving continues
-
-evaluation workers down
-    -> evaluations queue; production serving continues
-
-offline runner down
-    -> offline evaluation stops; production serving continues
-
-statistics unavailable
-    -> no new decision-grade result; assignment continues
+```mermaid
+flowchart LR
+    CONTROL_DOWN["control API down"] --> CONTROL_EFFECT["serving continues from last valid config"]
+    NATS_DOWN["NATS temporarily unavailable"] --> NATS_EFFECT["bounded local spool for high-integrity evidence"]
+    CH_DOWN["ClickHouse down"] --> CH_EFFECT["analysis becomes stale; serving continues"]
+    STORE_DOWN["RustFS/object store down"] --> STORE_EFFECT["large payload capture may degrade; assignment/serving continues"]
+    EVAL_DOWN["evaluation workers down"] --> EVAL_EFFECT["evaluations queue; production serving continues"]
+    OFFLINE_DOWN["offline runner down"] --> OFFLINE_EFFECT["offline evaluation stops; production serving continues"]
+    STATS_DOWN["statistics unavailable"] --> STATS_EFFECT["no new decision-grade result; assignment continues"]
 ```
 
 Assignment, exposure, outcome, feedback, and evaluation events have higher evidence-integrity requirements than optional diagnostic trace payloads.
