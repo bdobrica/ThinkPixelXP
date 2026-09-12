@@ -85,3 +85,10 @@ semantics and trusted closure port. Historical semantic, assignment, ledger and
 analytical releases are unchanged. No migration or historical event rewrite is
 required. Readers reject unknown releases/fields, retain explicit control/candidate
 ordering and distinguish estimate availability from decision-grade health.
+
+Operational breaker Policy/Event `1.0.0` is an independent opt-in release under
+`contracts/breakers/v1/`. Its [contract](breakers.md) and separate JetStream subjects
+do not extend the closed semantic v1 event union or change snapshots/control APIs.
+Historical evidence needs no migration and existing SDKs keep their assignment
+behavior. Gate state is new authoritative operational state, not an analytical
+projection; future policy/storage migration must preserve spend, pause and receipts.

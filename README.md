@@ -17,6 +17,8 @@ materialization and scoped diagnostic queries. See the [analytical run guide](do
 for local setup and `make verify-clickhouse`. Fixed-horizon ITT statistics, SRM health
 and synthetic A/A qualification are available; the [statistics guide](docs/statistics.md)
 explains preview usage and the trusted closure integration required for decision-grade results.
+An opt-in [Go circuit-breaker gate](docs/breakers.md) now adds durable resource caps,
+variant exposure pauses, cancellation hooks and audited operator resume.
 
 The MVP is intentionally narrow: two immutable pipeline variants, deterministic assignment, explicit exposure, Intent-to-Treat analysis, offline and shadow evaluation, fixed-horizon online A/B analysis, SRM health checks, and resource/cost circuit breakers.
 

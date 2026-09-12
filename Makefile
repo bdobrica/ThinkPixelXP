@@ -7,7 +7,7 @@ verify:
 	$(PYTHON) -m unittest discover -s tests -v
 	$(GO) test -race ./...
 	$(GO) vet ./...
-	test -z "$$(gofmt -l sdk/go tests/assignmentdriver contracts controlplane backbone ledger analytics statistics cmd)"
+	test -z "$$(gofmt -l sdk/go tests/assignmentdriver contracts controlplane backbone ledger analytics statistics breakers cmd)"
 
 verify-statistics:
 	$(PYTHON) scripts/generate_statistics_vectors.py --check

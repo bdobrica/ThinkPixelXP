@@ -67,6 +67,13 @@ evidence completeness; neither a trace, derived table nor wall clock supplies th
 authority. The preview CLI cannot self-approve closure. Statistical decision-grade
 status is not lifecycle, governance or Run authorization and never stops traffic.
 
+The [operational breaker contract](docs/contracts/breakers.md) adds an opt-in,
+deny-only exposure gate with one durable reservation/pause authority per scoped
+variant and explicit operator resume. Runtime adapters verify assignment ownership,
+bound and cancel execution, and independently enforce Run authorization. Operational
+events use a separate scoped stream, not statistical evidence. Neither delivery
+nor a resume grants execution authority or changes assignment/pipeline identity.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

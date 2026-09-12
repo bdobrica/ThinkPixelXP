@@ -34,7 +34,10 @@ complete analytical generations with idempotent scoped queries and descriptive
 health counters; see the [analytical guide](docs/analytics.md). Fixed-horizon primary
 metric statistics and separate SRM/experiment health now have a Go implementation,
 preview CLI and synthetic A/A qualification; see the [statistics guide](docs/statistics.md).
-Next P0 work is operational circuit breakers. Production preregistration/closure
+Operational circuit breakers now provide a durable Go exposure gate, resource
+reservations, scoped abort/event adapters and audited operator resume; see the
+[breaker guide](docs/breakers.md). Next P0 work is S3 abstraction / RustFS storage.
+Production preregistration/closure
 adapters, late-correction policy, incremental throughput and analytical
 retention/pagination remain explicit follow-up work.
 
@@ -237,17 +240,25 @@ remain integration work; this does not implement sequential stopping or guardrai
 
 ## P0 — Operational circuit breakers
 
-- [ ] Add `max_cost_per_execution`.
-- [ ] Add `max_tokens_per_execution`.
-- [ ] Add `max_agent_turns`.
-- [ ] Add `max_tool_calls`.
-- [ ] Add `max_variant_spend_per_hour`.
-- [ ] Emit guardrail/circuit-breaker events.
-- [ ] Support execution abort.
-- [ ] Support automatic variant exposure pause.
-- [ ] Require explicit operator resume.
-- [ ] Audit automatic pause/resume actions.
-- [ ] Distinguish operational trip from statistical stopping.
+- [x] Add `max_cost_per_execution`.
+- [x] Add `max_tokens_per_execution`.
+- [x] Add `max_agent_turns`.
+- [x] Add `max_tool_calls`.
+- [x] Add `max_variant_spend_per_hour`.
+- [x] Emit guardrail/circuit-breaker events.
+- [x] Support execution abort.
+- [x] Support automatic variant exposure pause.
+- [x] Require explicit operator resume.
+- [x] Audit automatic pause/resume actions.
+- [x] Distinguish operational trip from statistical stopping.
+
+Implemented as an opt-in single-owner Go exposure gate, not a global runtime kill
+switch. See [ADR 0009](docs/adr/0009-operational-circuit-breakers.md), the
+[contract](docs/contracts/breakers.md) and [verification evidence](docs/evidence/breakers-v1.md).
+Deployments still integrate authenticated assignment/operator checks, conservative
+provider bounds, runtime cancellation, common-owner routing and operational stream
+ACLs/consumers. Distributed accounting, billing reconciliation and policy/retention
+migrations remain follow-up work. Snapshot state changes never clear a gate latch.
 
 ---
 

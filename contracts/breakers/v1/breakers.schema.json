@@ -1,0 +1,35 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "$id":"urn:thinkpixel:xp:breakers:1.0.0",
+ "$defs":{
+  "ID":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+  "Limit":{"type":"integer","minimum":0,"maximum":9007199254740991},
+  "Version":{"type":"integer","minimum":1,"maximum":2147483647},
+  "Policy":{
+   "type":"object","additionalProperties":false,
+   "required":["schema_version","scope","policy_id","experiment_id","experiment_version","variant_id","currency","max_cost_per_execution","max_tokens_per_execution","max_agent_turns","max_tool_calls","max_variant_spend_per_hour"],
+   "properties":{
+    "schema_version":{"const":"1.0.0"},"scope":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"},
+    "policy_id":{"$ref":"#/$defs/ID"},"experiment_id":{"$ref":"#/$defs/ID"},"experiment_version":{"$ref":"#/$defs/Version"},"variant_id":{"$ref":"#/$defs/ID"},
+    "currency":{"type":"string","pattern":"^[A-Z]{3}$"},
+    "max_cost_per_execution":{"$ref":"#/$defs/Limit"},"max_tokens_per_execution":{"$ref":"#/$defs/Limit"},"max_agent_turns":{"$ref":"#/$defs/Limit"},"max_tool_calls":{"$ref":"#/$defs/Limit"},"max_variant_spend_per_hour":{"$ref":"#/$defs/Limit"}
+   }
+  },
+  "Event":{
+   "type":"object","additionalProperties":false,
+   "required":["schema_version","scope","event_id","policy_id","experiment_id","experiment_version","variant_id","action","reason","actor_id","occurred_at"],
+   "properties":{
+    "schema_version":{"const":"1.0.0"},"scope":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"},
+    "event_id":{"$ref":"#/$defs/ID"},"policy_id":{"$ref":"#/$defs/ID"},"experiment_id":{"$ref":"#/$defs/ID"},"experiment_version":{"$ref":"#/$defs/Version"},"variant_id":{"$ref":"#/$defs/ID"},
+    "action":{"enum":["trip","pause","resume"]},
+    "reason":{"enum":["max_cost_per_execution","max_tokens_per_execution","max_agent_turns","max_tool_calls","max_variant_spend_per_hour","operator_resume"]},
+    "actor_id":{"$ref":"#/$defs/ID"},"execution_id":{"$ref":"#/$defs/ID"},"assignment_id":{"$ref":"#/$defs/ID"},
+    "occurred_at":{"$ref":"urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"}
+   },
+   "allOf":[
+    {"if":{"properties":{"action":{"const":"trip"}}},"then":{"required":["execution_id","assignment_id"]},"else":{"not":{"anyOf":[{"required":["execution_id"]},{"required":["assignment_id"]}]}}},
+    {"if":{"properties":{"action":{"const":"resume"}}},"then":{"properties":{"reason":{"const":"operator_resume"}}},"else":{"properties":{"reason":{"not":{"const":"operator_resume"}}}}}
+   ]
+  }
+ }
+}

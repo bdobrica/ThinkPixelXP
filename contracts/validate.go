@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed v1/semantic.schema.json assignment/v1/snapshot.schema.json control/v1/control.schema.json ledger/v1/*.schema.json telemetry/v1/*.schema.json statistics/v1/*.schema.json
+//go:embed v1/semantic.schema.json assignment/v1/snapshot.schema.json control/v1/control.schema.json ledger/v1/*.schema.json telemetry/v1/*.schema.json statistics/v1/*.schema.json breakers/v1/*.schema.json
 var Files embed.FS
 
 const Semantic = "urn:thinkpixel:xp:contracts:1.0.0#/$defs/"
@@ -171,7 +171,7 @@ func Validate(schemaID string, data []byte) (map[string]any, error) {
 		c.AssertFormat()
 		c.UseRegexpEngine(regexEngine)
 		c.UseLoader(offlineLoader{})
-		for _, path := range []string{"v1/semantic.schema.json", "assignment/v1/snapshot.schema.json", "control/v1/control.schema.json", "ledger/v1/projection.schema.json", "ledger/v1/source-mapping.schema.json", "telemetry/v1/context.schema.json", "statistics/v1/plan.schema.json", "statistics/v1/result.schema.json"} {
+		for _, path := range []string{"v1/semantic.schema.json", "assignment/v1/snapshot.schema.json", "control/v1/control.schema.json", "ledger/v1/projection.schema.json", "ledger/v1/source-mapping.schema.json", "telemetry/v1/context.schema.json", "statistics/v1/plan.schema.json", "statistics/v1/result.schema.json", "breakers/v1/breakers.schema.json"} {
 			b, _ := Files.ReadFile(path)
 			var doc map[string]any
 			if json.Unmarshal(b, &doc) != nil {

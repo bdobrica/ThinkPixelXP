@@ -355,8 +355,9 @@ Remaining deliverables:
 - incremental analytical reconciliation/export and production-throughput qualification;
 - analytical generation retention/compaction and high-volume query pagination.
 
-The next ordered P0 implementation is operational circuit breakers, distinct from
-statistical stopping. No statistics result grants lifecycle or Run authority.
+Operational circuit breakers are implemented separately from statistical stopping
+(Phase 7 below). The next ordered P0 implementation is S3 abstraction / RustFS
+development storage. No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
 
@@ -439,23 +440,23 @@ Exit criteria:
 
 Goal: prevent agent failures that are economically or operationally harmful even when requests technically succeed.
 
-Deliver:
+The initial Go gate now implements cost/token/turn/tool limits per execution and
+rolling-hour variant spend limits using conservative pre-effect reservations.
+Bounded single-owner bbolt transactions retain budgets, idempotency receipts,
+execution aborts, latched exposure pauses and ordered audit/outbox events. A runtime
+context adapter supports cooperative cancellation; a scoped JetStream publisher
+uses a separate operational stream. Resume requires an authenticated operator and
+the current trip identity, and never resets budgets or aborted execution state.
+Assignment/ITT and statistical stopping remain unchanged. See
+[ADR 0009](docs/adr/0009-operational-circuit-breakers.md), the
+[contract](docs/contracts/breakers.md) and [integration guide](docs/breakers.md).
 
-```text
-max cost / execution
-max tokens / execution
-max agent turns
-max tool calls
-max variant spend / hour
-```
-
-Also:
-
-- execution abort;
-- variant exposure pause;
-- guardrail event;
-- operator audit record;
-- manual resume.
+Remaining integration work: authenticate production assignment/execution ownership
+and operator roles, enforce provider resource bounds and cancellation, route all
+protected workers to one accounting authority, and provision operational stream
+ACLs/consumers. Distributed reservation coordination, policy migration, retention,
+billing reconciliation and remote process termination are not supplied by this
+reference implementation. No circuit breaker result grants Run authority.
 
 Exit criteria:
 

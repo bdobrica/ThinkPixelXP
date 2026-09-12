@@ -15,4 +15,4 @@ if [[ ! "$test_port" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 XP_TEST_NATS_URL="nats://127.0.0.1:$test_port" \
-  go test -race -count=1 -v ./backbone/natsjs
+  go test -race -count=1 -v ./backbone/natsjs ./breakers/natsjs
