@@ -1,4 +1,16 @@
 services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8.8.26
+    environment:
+      CLICKHOUSE_DB: xp_analytics
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+    ports:
+      - "127.0.0.1:8123:8123"
+    volumes:
+      - xp-clickhouse-data:/var/lib/clickhouse
+      - ./deploy/clickhouse/development.xml:/etc/clickhouse-server/config.d/xp.xml:ro
+    mem_limit: 2g
+    restart: unless-stopped
   otel-collector:
     image: otel/opentelemetry-collector:0.145.0
     command: ["--config=/etc/otelcol/development.yaml"]
@@ -20,4 +32,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  xp-clickhouse-data:
   xp-nats-data:

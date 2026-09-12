@@ -300,7 +300,7 @@ qualification. Single-owner adapters, runtime workflow documents, operator-manag
 capacity/retention, and explicit application submission boundaries are documented;
 production cluster/security verification and archival remain deployment work.
 
-Next work continues Phase 3: incremental ClickHouse projection, statistics,
+Next work continues Phase 3: statistics,
 experiment-health qualification, and finalization/watermark policy. Do not present
 provisional rows as finalized or decision-grade results.
 
@@ -327,10 +327,22 @@ Applications still wire providers, authorized internal destinations and boundary
 adapters. Production OTLP security/redaction and retained trace storage are not
 provided by the development debug pipeline.
 
+The initial ClickHouse analytical layer is implemented with versioned raw/fact,
+weight-one unit, operational-counter, descriptive-health and selected trace-link
+tables. An independent worker exports complete ledger generations from the NATS
+consumer path; completion markers plus FINAL queries hide partial writes and
+deduplicate retries. Scoped Go/CLI queries drill traces into original assignments.
+See [ADR 0007](docs/adr/0007-clickhouse-analytics.md) and the
+[analytical guide](docs/analytics.md). The initial single-server adapter deliberately
+retains bounded full-scope reconciliation and complete-generation exports; it is
+not the planned incremental/high-throughput implementation. Health counters do not
+replace the pending statistical gates, and selected evidence links are not full
+OTel span storage. Production ACL/TLS deployment and retention remain operator work.
+
 Remaining deliverables:
 
-- ClickHouse schema;
-- analysis-unit materialization;
+- incremental analytical reconciliation/export and production-throughput qualification;
+- analytical generation retention/compaction and high-volume query pagination;
 - binary metrics;
 - continuous metrics;
 - absolute treatment difference;

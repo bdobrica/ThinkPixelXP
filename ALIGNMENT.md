@@ -52,6 +52,14 @@ The Go HTTP boundary removes XP context, baggage and tracestate by default;
 non-HTTP clients need equivalent adapter-owned controls. Collector data remains
 optional diagnostics; neither sampling nor export success gates durable evidence.
 
+The [analytical adapter](docs/contracts/analytics.md) exports committed ledger
+generations into XP-owned ClickHouse tables behind replaceable sink/query ports.
+It does not read other components' databases or use traces as population evidence.
+Scoped queries read one completed, deduplicated generation; health counters are
+provisional evidence quality, not statistical or Run approval. Independent export
+failure leaves raw NATS custody and local reconciliation intact. Database credentials,
+scope ACLs, migration authority and retention remain operator-owned boundaries.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

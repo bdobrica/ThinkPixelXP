@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"thinkpixelxp/analytics/clickhouse"
 	"thinkpixelxp/backbone"
 	"thinkpixelxp/backbone/natsjs"
 	cp "thinkpixelxp/controlplane"
@@ -141,6 +142,17 @@ func TestPublishedRegistryJetStreamLedger(t *testing.T) {
 	}
 	defer func() { store.Close() }()
 	engine := ledger.Engine{Source: inbox, Repository: store, Registry: controladapter.Registry{Service: service}, Artifacts: controladapter.ArtifactReader{Resolver: service.Artifacts}}
+	var analytical *clickhouse.Client
+	if endpoint := os.Getenv("XP_TEST_CLICKHOUSE_URL"); endpoint != "" {
+		analytical, err = clickhouse.New(clickhouse.Options{Endpoint: endpoint, Database: "xp_analytics_test", Scope: scope, AllowLoopback: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer analytical.Close()
+		if err = analytical.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 	publisher := natsjs.Publisher{JS: js, Scope: scope}
 	next := func() jetstream.Msg {
 		t.Helper()
@@ -172,6 +184,11 @@ func TestPublishedRegistryJetStreamLedger(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if analytical != nil {
+			if err := analytical.Publish(ctx, p); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return p
 	}
 	publish(fixture("outcome"))
@@ -191,6 +208,18 @@ func TestPublishedRegistryJetStreamLedger(t *testing.T) {
 	p := project()
 	if len(p.Units) != 1 || p.Units[0].Weight != 1 || p.Units[0].VariantID != "A" || len(p.Units[0].DeviationIDs) != 10 || p.Units[0].Measurements[0].Boolean == nil || !*p.Units[0].Measurements[0].Boolean {
 		t.Fatal(p.Units)
+	}
+	if analytical != nil {
+		g, assignments, err := analytical.TraceAssignments(ctx, scope, "11111111111111111111111111111111")
+		if err != nil || g.Revision != p.Revision || len(assignments) != 1 || assignments[0].VariantID != "A" {
+			t.Fatal(g, assignments, err)
+		}
+		for table, want := range map[string]int{"units_v1": 1, "traces_v1": 10, "raw_events_v1": 12, "facts_v1": 12} {
+			r, err := analytical.Read(ctx, scope, table)
+			if err != nil || r.Revision != p.Revision || len(r.Rows) != want {
+				t.Fatal(table, r, err)
+			}
+		}
 	}
 	// Bypass the broker's short dedup window, then lose ACK after durable raw commit.
 	e, _ := backbone.Parse(wire(assignment))
@@ -238,6 +267,23 @@ func TestPublishedRegistryJetStreamLedger(t *testing.T) {
 	}
 	if !found || len(p.Units) != 1 || p.Units[0].Measurements[0].State != "invalid" {
 		t.Fatal("resolved metric type not enforced")
+	}
+	if analytical != nil {
+		r, err := analytical.Read(ctx, scope, "health_v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		invalid := false
+		for _, row := range r.Rows {
+			var v map[string]any
+			_ = json.Unmarshal(row, &v)
+			if v["metric"] == "measurements.task-resolved@1.invalid" || v["metric"] == "facts.rejected" {
+				invalid = true
+			}
+		}
+		if !invalid {
+			t.Fatal("rejected evidence absent from health")
+		}
 	}
 	if _, ok, err := inbox.Get("wrong-metric-type"); err != nil || !ok {
 		t.Fatal("raw invalid evidence was deleted")

@@ -29,8 +29,11 @@ durable publishing, bounded spooling, and an idempotent raw consumer inbox; see 
 persists provisional weight-one analysis units in a bounded local projection; see
 the [ledger guide](docs/ledger.md). Opt-in Go OpenTelemetry integration now provides
 scoped span/context correlation, an external HTTP stripping boundary and a local
-Collector; see the [telemetry guide](docs/telemetry.md). Next P0 work is ClickHouse
-materialization and statistical/experiment-health qualification.
+Collector; see the [telemetry guide](docs/telemetry.md). ClickHouse now stores
+complete analytical generations with idempotent scoped queries and descriptive
+health counters; see the [analytical guide](docs/analytics.md). Next P0 work is
+statistical/experiment-health qualification. Incremental throughput and analytical
+retention/pagination remain explicit follow-up work.
 
 ## P0 — Deterministic assignment
 
@@ -173,15 +176,32 @@ TLS/redaction/exporter setup and scalable ClickHouse/UI query paths remain separ
 
 ## P0 — ClickHouse analytical layer
 
-- [ ] Add ClickHouse to local development stack.
-- [ ] Define raw/materialized XP event tables.
-- [ ] Define analysis-unit table.
-- [ ] Define operational metric tables.
-- [ ] Define selected trace metadata table.
-- [ ] Implement materialization consumer from NATS.
-- [ ] Add idempotent inserts/deduplication strategy.
-- [ ] Add experiment-health materialization.
-- [ ] Add query path for trace drill-down.
+- [x] Add ClickHouse to local development stack.
+- [x] Define raw/materialized XP event tables.
+- [x] Define analysis-unit table.
+- [x] Define operational metric tables.
+- [x] Define selected trace metadata table.
+- [x] Implement materialization consumer from NATS.
+- [x] Add idempotent inserts/deduplication strategy.
+- [x] Add experiment-health materialization.
+- [x] Add query path for trace drill-down.
+
+The single-server adapter exports complete committed ledger generations from the
+existing NATS consumer's durable inbox/reconciler. Completion markers and FINAL
+queries prevent partial writes or duplicate inserts from becoming populations.
+Operational metrics count available evidence/deviations/evaluation statuses;
+health is coverage/measurement-state/pending/rejected evidence, not SRM approval.
+Trace metadata is selected evidence correlation, not full OTLP span retention.
+The source remains bounded full-scope reconciliation (64 MiB projection limit);
+queries fail beyond 10,000 rows / 64 MiB rather than silently truncate. Production
+throughput, distributed writers/replicas and operational deployment are not qualified.
+
+### Analytical follow-up
+
+- [ ] Incremental reconciliation/export and production-throughput qualification.
+- [ ] Explicit generation retention/compaction and backup/restore qualification.
+- [ ] Paginated high-volume analytical query paths.
+- [ ] Full trace backend and runtime operational metric ingestion (cost/tokens/latency).
 
 ---
 

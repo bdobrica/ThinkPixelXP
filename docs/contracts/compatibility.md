@@ -69,3 +69,12 @@ and ledger projections are unchanged and require no migration. Receivers dispatc
 exactly on the context release, reject unknown fields and cannot use it as authority.
 Historical fixtures run alongside telemetry writer/reader and invalid-release
 tests. See the [telemetry contract](telemetry.md).
+
+The analytical layer adds separate `_v1` ClickHouse tables and query-result release
+`1.0.0`, specified by [DDL 001](../../analytics/clickhouse/migrations/001_analytics.sql)
+and the [analytical contract](analytics.md). Existing ledger Fact/Unit and evidence
+JSON are retained without schema migration or numeric reinterpretation. Additive
+migration is explicit and idempotent; current generations require completion
+markers and query-time deduplication. Rebuilds target a fresh analytical database
+or preserve the original durable ledger revision lineage. No migration rewrites
+raw evidence, workflow pins or original assignment decisions.

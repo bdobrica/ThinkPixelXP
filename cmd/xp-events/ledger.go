@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"thinkpixelxp/analytics"
+	"thinkpixelxp/analytics/clickhouse"
 	"thinkpixelxp/backbone"
 	"thinkpixelxp/backbone/natsjs"
 	cp "thinkpixelxp/controlplane"
@@ -19,6 +21,9 @@ import (
 func consume(ctx context.Context, c jetstream.Consumer, inbox *backbone.Store, report func(error)) error {
 	path := os.Getenv("XP_LEDGER_STORE")
 	if path == "" {
+		if os.Getenv("XP_CLICKHOUSE_URL") != "" {
+			return analytics.ErrInvalid
+		}
 		return natsjs.RunConsumer(ctx, c, inbox, report)
 	}
 	if os.Getenv("XP_ARTIFACT_ROOT") == "" {
@@ -49,7 +54,20 @@ func consume(ctx context.Context, c jetstream.Consumer, inbox *backbone.Store, r
 	service := &cp.Service{Repository: repo}
 	engine := &ledger.Engine{Source: inbox, Repository: project, Registry: controladapter.Registry{Service: service, Workflows: controladapter.WorkflowFiles{Root: os.Getenv("XP_WORKFLOW_ROOT")}}, Artifacts: controladapter.ArtifactReader{Resolver: cp.DirectoryArtifacts{Root: os.Getenv("XP_ARTIFACT_ROOT")}}, MaxRecords: int(count), MaxBytes: size}
 	child, cancel := context.WithCancel(ctx)
+	defer cancel()
 	var wg sync.WaitGroup
+	if os.Getenv("XP_CLICKHOUSE_URL") != "" {
+		sink, err := clickhouse.FromEnvironment(inbox.Scope())
+		if err != nil {
+			return err
+		}
+		defer sink.Close()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = analytics.Run(child, project, sink, 5*time.Second, func(error) { log.Print("analytical export unavailable; previous generation retained") })
+		}()
+	}
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
