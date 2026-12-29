@@ -40,8 +40,8 @@ reservations, scoped abort/event adapters and audited operator resume; see the
 profile are available; see the [storage guide](docs/storage.md). The initial
 [offline runner](docs/offline.md) compares two published pipelines on one
 [scenario snapshot](docs/datasets.md) and records deterministic evaluation evidence.
-The [ThinkPixel adapter](docs/offline-thinkpixel.md) covers a single model-only
-turn.
+The [ThinkPixel adapter](docs/offline-thinkpixel.md) covers a single governed
+turn with zero tools or a one-call binding.
 Production preregistration/closure
 adapters, late-correction policy, incremental throughput and analytical
 retention/pagination remain explicit follow-up work.
@@ -318,7 +318,7 @@ The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-
 verified equivalent starting state, budget enforcement, sandbox release and
 durable evaluation evidence for one governed model-only trial per arm.
 
-- [ ] Support governed tool calls and final Workspace inspection in the ThinkPixelAR offline adapter.
+- [ ] Qualify the one-call tool-enabled comparison on the live ThinkPixel stack.
 - [ ] Correlate offline trials with normal runtime OTel traces.
 - [ ] Define replay mode using recorded tool responses and return `REPLAY_DIVERGED` when a candidate leaves recorded interaction coverage.
 

@@ -39,6 +39,7 @@ type Binding struct {
 	Profile         string               `json:"runtime_profile_id"`
 	SourceReference string               `json:"source_reference"`
 	InitialDigest   string               `json:"initial_state_digest"`
+	ToolCalls       uint64               `json:"tool_calls,omitempty"`
 	Runtime         *Service             `json:"-"`
 }
 
@@ -74,7 +75,7 @@ func New(o Options) (*Adapter, error) {
 			!digest.MatchString(binding.ManifestDigest) || !digest.MatchString(binding.ArtifactDigest) || !runtimeID.MatchString(binding.AgentID) ||
 			!digest.MatchString(binding.VersionDigest) || !cp.ValidID(binding.RuntimeSpec) || !cp.ValidID(binding.Profile) ||
 			binding.SourceReference == "" || len(binding.SourceReference) > 128 ||
-			!digest.MatchString(binding.InitialDigest) || binding.Runtime == nil {
+			!digest.MatchString(binding.InitialDigest) || binding.ToolCalls > 1 || binding.Runtime == nil {
 			return nil, errors.New("invalid approved pipeline binding")
 		}
 		bindings[p] = binding
@@ -96,6 +97,7 @@ type trial struct {
 	Initial  xp.ArtifactReference `json:"initial_state"`
 	Fixture  []byte               `json:"initial_state_bytes_base64"`
 	MaxTurns uint64               `json:"max_turns"`
+	MaxTools uint64               `json:"max_tool_calls"`
 	MaxCost  cost                 `json:"max_cost"`
 	Deadline time.Time            `json:"deadline"`
 }
@@ -166,7 +168,7 @@ func (a *Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	binding, found := a.bindings[t.Pipeline]
-	if !found || t.MaxTurns == 0 || t.MaxCost.Currency != "USD" || !t.Deadline.After(time.Now()) ||
+	if !found || t.MaxTurns == 0 || binding.ToolCalls > t.MaxTools || t.MaxCost.Currency != "USD" || !t.Deadline.After(time.Now()) ||
 		len(t.Input) > 16<<10 || len(t.Fixture) == 0 || len(t.Fixture) > maxFixture ||
 		t.Initial.Digest != binding.InitialDigest || objectstore.Digest(t.Fixture) != t.Initial.Digest {
 		w.WriteHeader(http.StatusUnprocessableEntity)
@@ -261,7 +263,7 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 	err = a.governance.read(ctx, http.MethodPost, "/v1/agents/"+b.AgentID+"/runs", key, "", record{
 		"objective":                "Evaluate one published offline scenario",
 		"requested_version_digest": b.VersionDigest,
-		"constraints":              record{"max_execution_time_seconds": seconds, "max_tool_calls": 0, "max_budget_usd_microunits": t.MaxCost.Micros},
+		"constraints":              record{"max_execution_time_seconds": seconds, "max_tool_calls": b.ToolCalls, "max_budget_usd_microunits": t.MaxCost.Micros},
 	}, http.StatusCreated, &run)
 	if err != nil || !runtimeID.MatchString(run.ID) {
 		return nil, errors.New("Run admission unavailable")
@@ -298,7 +300,7 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 		return nil, err
 	}
 	executionPath := "/v1/executions/" + d.Execution
-	observed, err := readOutcome(ctx, b.Runtime, executionPath, d, b.InitialDigest)
+	observed, err := readOutcome(ctx, b.Runtime, executionPath, d, b.InitialDigest, b.ToolCalls)
 	if err != nil {
 		return nil, err
 	}
@@ -311,12 +313,16 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 		return nil, errors.New("measured model cost exceeded the approved cap")
 	}
 	response := record{"schema_version": "1.0.0", "scope": t.Scope, "trial_id": t.ID, "execution_id": d.Execution,
-		"pipeline": t.Pipeline, "initial_state_digest": b.InitialDigest, "turns": 1, "tool_calls": 0,
+		"pipeline": t.Pipeline, "initial_state_digest": b.InitialDigest, "turns": 1, "tool_calls": observed.toolCalls,
 		"cost": cost{Currency: "USD", Micros: micros}, "status": "failed"}
 	if observed.state == "SUCCEEDED" && observed.outcomes != nil {
 		response["status"] = "completed"
 		response["outcomes"] = observed.outcomes
-		response["final_state"] = record{}
+		finalState := record{}
+		if b.ToolCalls != 0 {
+			finalState["workspace_artifact_digest"] = observed.workspaceDigest
+		}
+		response["final_state"] = finalState
 	}
 	return json.Marshal(response)
 }
@@ -342,12 +348,14 @@ func readyVersion(ctx context.Context, runtime *Service, path, id string) (uint6
 }
 
 type outcome struct {
-	state    string
-	nanoUSD  uint64
-	outcomes json.RawMessage
+	state           string
+	nanoUSD         uint64
+	outcomes        json.RawMessage
+	toolCalls       uint64
+	workspaceDigest string
 }
 
-func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch, initialDigest string) (outcome, error) {
+func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch, initialDigest string, toolLimit uint64) (outcome, error) {
 	var result outcome
 	var started string
 	var messages = make(map[string][]byte)
@@ -359,12 +367,12 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 		switch e.Type {
 		case "execution.started":
 			var proof struct {
-				Digest string `json:"initial_workspace_artifact_digest"`
-				Tools  *int   `json:"tool_calls_limit"`
+				Digest string  `json:"initial_workspace_artifact_digest"`
+				Tools  *uint64 `json:"tool_calls_limit"`
 			}
 			if started != "" || !runtimeID.MatchString(e.Attempt) || e.Source != "agent-runtime" ||
-				json.Unmarshal(e.Payload, &proof) != nil || proof.Digest != initialDigest || proof.Tools == nil || *proof.Tools != 0 {
-				return false, errors.New("runtime did not confirm the starting fixture and model-only grant")
+				json.Unmarshal(e.Payload, &proof) != nil || proof.Digest != initialDigest || proof.Tools == nil || *proof.Tools != toolLimit {
+				return false, errors.New("runtime did not confirm the starting fixture and tool grant")
 			}
 			started = e.Attempt
 		case "assistant.message.delta", "assistant.message.completed":
@@ -384,13 +392,22 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 			}
 		case "execution.completed", "execution.failed":
 			var receipt struct {
-				State string  `json:"state"`
-				Cost  *uint64 `json:"model_cost_nano_usd"`
+				State     string  `json:"state"`
+				Cost      *uint64 `json:"model_cost_nano_usd"`
+				ToolCalls *uint64 `json:"tool_calls"`
+				Workspace string  `json:"final_workspace_artifact_digest"`
 			}
 			if e.Attempt != started || started == "" || e.Source != "agent-runtime" ||
 				json.Unmarshal(e.Payload, &receipt) != nil || receipt.Cost == nil ||
 				!(receipt.State == "SUCCEEDED" && e.Type == "execution.completed" || receipt.State == "FAILED" && e.Type == "execution.failed") {
 				return false, errors.New("runtime did not confirm terminal model usage")
+			}
+			if toolLimit > 0 {
+				if receipt.ToolCalls == nil || *receipt.ToolCalls > toolLimit ||
+					(receipt.State == "SUCCEEDED" && !digest.MatchString(receipt.Workspace)) {
+					return false, errors.New("runtime did not confirm bounded tool usage and Workspace observation")
+				}
+				result.toolCalls, result.workspaceDigest = *receipt.ToolCalls, receipt.Workspace
 			}
 			result.state, result.nanoUSD = receipt.State, *receipt.Cost
 			output = bytes.TrimSpace(output)

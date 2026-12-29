@@ -26,7 +26,7 @@ func (f registryFixture) Get(context.Context, xp.Scope, cp.Kind, string, int64) 
 	return []byte(f), nil
 }
 
-func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
+func TestAdapterConfirmsGovernedTrials(t *testing.T) {
 	const (
 		token     = "external-test-caller-token"
 		agent     = "01941460-0000-7000-8000-000000000001"
@@ -49,6 +49,9 @@ func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
 	manifest := registryFixture(manifestBody)
 	deadline := time.Now().Add(time.Minute).UTC()
 	var admissions, dispatches, releaseChecks atomic.Int32
+	var toolLimit atomic.Uint64
+	var omitToolProof atomic.Bool
+	finalDigest := objectstore.Digest([]byte(`{"ticket_status":"resolved"}`))
 	eventFrame := func(w http.ResponseWriter, n int, eventType, source string, payload record, executionID, attemptID string) {
 		t.Helper()
 		value, _ := json.Marshal(record{"type": eventType, "session_id": session, "execution_id": executionID,
@@ -70,6 +73,10 @@ func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
 		return value
 	}
 	governanceServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/runs/"+run+"/cancel" && r.Header.Get("Authorization") == "Bearer "+token {
+			write(w, 200, record{})
+			return
+		}
 		admissions.Add(1)
 		if r.URL.Path != "/v1/agents/"+agent+"/runs" || r.Header.Get("Authorization") != "Bearer "+token {
 			t.Error("unexpected AG authorization or endpoint")
@@ -78,7 +85,7 @@ func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
 		}
 		request := read(r)
 		constraints := request["constraints"].(map[string]any)
-		if request["requested_version_digest"] != versionDigest || constraints["max_tool_calls"] != float64(0) ||
+		if request["requested_version_digest"] != versionDigest || constraints["max_tool_calls"] != float64(toolLimit.Load()) ||
 			constraints["max_budget_usd_microunits"] != float64(40) || constraints["max_execution_time_seconds"].(float64) >= 60 {
 			t.Error("incorrect AG Run constraints")
 		}
@@ -112,10 +119,14 @@ func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
 			write(w, 201, record{"id": execution, "session_id": session, "authority_mode": "thinkpixelag"})
 		case "/v1/executions/" + execution + "/events/stream":
 			w.Header().Set("Content-Type", "text/event-stream")
-			eventFrame(w, 3, "execution.started", "agent-runtime", record{"initial_workspace_artifact_digest": initialDigest, "tool_calls_limit": 0}, execution, attempt)
+			eventFrame(w, 3, "execution.started", "agent-runtime", record{"initial_workspace_artifact_digest": initialDigest, "tool_calls_limit": toolLimit.Load()}, execution, attempt)
 			eventFrame(w, 4, "assistant.message.delta", "harness-adapter", record{"message_id": "1", "text": `{"resolved":true}`}, execution, attempt)
 			eventFrame(w, 5, "assistant.message.completed", "harness-adapter", record{"message_id": "1"}, execution, attempt)
-			eventFrame(w, 6, "execution.completed", "agent-runtime", record{"state": "SUCCEEDED", "model_cost_nano_usd": 1234}, execution, attempt)
+			payload := record{"state": "SUCCEEDED", "model_cost_nano_usd": 1234}
+			if toolLimit.Load() == 1 && !omitToolProof.Load() {
+				payload["tool_calls"], payload["final_workspace_artifact_digest"] = 1, finalDigest
+			}
+			eventFrame(w, 6, "execution.completed", "agent-runtime", payload, execution, attempt)
 		case "/v1/executions/" + execution:
 			if r.URL.Query().Get("include") != "compute_release" {
 				t.Error("runtime must confirm compute release")
@@ -174,6 +185,8 @@ func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
 		Status    string          `json:"status"`
 		Outcomes  map[string]bool `json:"outcomes"`
 		Cost      cost            `json:"cost"`
+		ToolCalls uint64          `json:"tool_calls"`
+		Final     map[string]any  `json:"final_state"`
 	}
 	if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &result) != nil ||
 		result.Execution != execution || result.Status != "completed" || !result.Outcomes["resolved"] ||
@@ -195,5 +208,27 @@ func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
 	body["trial_id"], body["trial_index"], body["max_turns"] = "denied", 2, 0
 	if denied := call(restart); denied.Code != http.StatusUnprocessableEntity || dispatches.Load() != 1 || admissions.Load() != 1 {
 		t.Fatal("zero-turn trial reached a runtime")
+	}
+
+	opts.Bindings[0].ToolCalls = 1
+	toolLimit.Store(1)
+	withTool, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body["trial_id"], body["max_turns"] = "bounded-tool", 1
+	if denied := call(withTool); denied.Code != http.StatusUnprocessableEntity || admissions.Load() != 1 {
+		t.Fatal("a tool-enabled binding with a zero-call scenario requested Run authority")
+	}
+	body["max_tool_calls"] = 1
+	got = call(withTool)
+	if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &result) != nil ||
+		result.Status != "completed" || result.ToolCalls != 1 || result.Final["workspace_artifact_digest"] != finalDigest {
+		t.Fatalf("unexpected tool-enabled terminal receipt %d %s", got.Code, got.Body.String())
+	}
+	body["trial_id"] = "missing-tool-proof"
+	omitToolProof.Store(true)
+	if denied := call(withTool); denied.Code != http.StatusServiceUnavailable {
+		t.Fatal("tool-enabled trial completed without a confirmed tool receipt and Workspace observation")
 	}
 }

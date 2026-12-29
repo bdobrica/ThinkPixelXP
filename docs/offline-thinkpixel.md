@@ -1,7 +1,8 @@
 # Run an offline comparison with ThinkPixelAR
 
-Use this adapter for model-only trials with an expected outcomes object. It
-supports both the single-pair `1.0.0` and repeated `1.1.0` run versions.
+This adapter runs one governed turn per trial with either zero tools or one
+governed tool invocation. It supports both the single-pair `1.0.0` and repeated
+`1.1.0` run versions.
 Publish one runtime component per pipeline version. Its
 immutable artifact represents the complete approved treatment. Each version
 has a deployment binding for that artifact, the exact XP publication, the
@@ -10,7 +11,7 @@ approved ThinkPixelAG agent version, and its ThinkPixelAR runtime and profile.
 1. Provision the same approved Workspace artifact in the AR deployment for
    each version. The initializer verifies one file of up to 64 KiB. Use the
    file's exact digest as the scenario's `initial_state.digest`.
-2. Configure each AR deployment for a governed Run with `ToolCalls` set to zero.
+2. For a model-only trial, configure AR for a governed Run with `ToolCalls` set to zero.
    Set its `Execution.BudgetRoute` to the approved LLMGW provider ID, model ID
    and output-token limit. Qualify the pinned, native text model's context limit
    and USD pricing in LLMGW before enabling its budget profile. Verify the
@@ -21,7 +22,7 @@ approved ThinkPixelAG agent version, and its ThinkPixelAR runtime and profile.
    input of up to 16 KiB. The input reaches the harness as a JSON object encoded
    as text. Have each treatment return one JSON object as its last completed
    assistant message. The evaluator compares that object with
-   `expected_outcomes`. Leave `expected_state` empty for this adapter.
+   `expected_outcomes`. Leave `expected_state` empty for a model-only trial.
 
 Build and start the adapter from the repository root.
 
@@ -41,7 +42,7 @@ dispatch digests and opaque correlation IDs for reconciliation.
 | `scope` | XP `organization_id`, `project_id`, and `environment_id`. |
 | `caller_token_file` | File containing the scope-specific adapter bearer token. |
 | `registry`, `governance` | Objects with an API origin `url` and `token_file`. |
-| `pipelines` | Array of approved bindings. Each entry contains `pipeline` with `pipeline_id` and `pipeline_version`, `manifest_digest` of the exact scoped registry GET body, `runtime_artifact_digest` of its single runtime component, `agent_id`, `agent_version_digest`, `runtime_spec_id`, `runtime_profile_id`, `source_reference`, `initial_state_digest`, and a `runtime` object with the AR origin `url` and `token_file`. |
+| `pipelines` | Array of approved bindings. Each entry contains `pipeline` with `pipeline_id` and `pipeline_version`, `manifest_digest` of the exact scoped registry GET body, `runtime_artifact_digest` of its single runtime component, `agent_id`, `agent_version_digest`, `runtime_spec_id`, `runtime_profile_id`, `source_reference`, `initial_state_digest`, and a `runtime` object with the AR origin `url` and `token_file`. Set optional `tool_calls` to `1` for the one-call profile. The default is zero. |
 | `listen`, `tls_cert_file`, `tls_key_file` | Adapter listener, default `127.0.0.1:8082`, and its serving certificate and key. |
 | `allow_loopback_http` | Optional Boolean for literal loopback origins and listener. Defaults to false. |
 | `journal_path` | Exclusive journal file owned by the adapter. |
@@ -56,9 +57,8 @@ The adapter opens a fresh Session for each trial, then requests a separate AG
 Run pinned to the approved version. AR claims that Run under its worker
 identity. A confirmed terminal receipt requires the starting artifact digest,
 tool ceiling, gateway-measured model cost and confirmed compute release.
-USD nano-units round upward to whole micro-units for the XP receipt. The
-adapter returns an empty final-state object and the observed outcome object.
-It keeps the AR Session's Workspace isolated after compute release. A repeated
+USD nano-units round upward to whole micro-units for the XP receipt.
+The AR Session's Workspace remains isolated after compute release. A repeated
 trial ID conflicts, including after process restart. Reconcile recorded AG Run
 and AR Execution IDs before starting a replacement comparison.
 
@@ -67,3 +67,33 @@ The reference path requires AR's governed Session and Execution API,
 controller and the sandbox's agentd build. It also requires LLMGW's version 1
 Responses budget contract. The homelab acceptance record identifies the
 dependencies exercised in each check. [Verification evidence](evidence/offline-v1.md)
+
+## One governed tool call
+
+1. Use a published scenario whose tool-call cap is at least one. Set both
+   pipeline bindings' `tool_calls` and the corresponding AR deployment's
+   `Governed.ToolCalls` to `1`. AG must authorize the pinned agent version and
+   exact tool grant. Use a first-generation Workspace with one approved file.
+2. Configure the normal TG per-Run gateway with one pinned tool version and
+   `run_gateway.access.bounded_tool_budget: true`. Set its applicable
+   `read_call_id` or `side_effect_call_id` to `bounded-run-call-v1`. Have your
+   AR credential provisioner bind each admitted Run to that gateway and
+   propagate its deadline. Include `bounded-run-call-v1` in the scenario input
+   as the value for the required `thinkpixel_tool_call_id` tool argument. AR
+   checks the authenticated budget proof before starting the sandbox.
+3. Use an AR controller and agentd that support a bounded model key with an MCP
+   bearer. Configure `Execution.BudgetRoute.tool_name` and, if the client uses
+   a namespace, `tool_namespace` for the exact gateway function. LLMGW must
+   support Responses budget `1.1.0`. Set the scenario cost ceiling to cover the
+   model rounds needed to use the tool and finish the turn.
+4. Publish `expected_state` with one key, `workspace_artifact_digest`, whose
+   value is the expected `sha256:` digest of the final file bytes. Have the
+   harness return a final JSON object such as `{}` when the evaluation only
+   checks Workspace state. Run the
+   [tool-enabled quick start](offline.md#compare-a-tool-enabled-scenario).
+
+TG allocates the one logical call before effects and still authorizes each new
+invocation with AG. AR confirms the budget usage, reads the Workspace digest
+after stopping the harness, and confirms compute release. XP scores the digest
+and records the evaluation. The scoped AR events retain the usage and digest
+for operator inspection.

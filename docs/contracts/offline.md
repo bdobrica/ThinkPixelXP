@@ -82,9 +82,15 @@ ThinkPixel runtime. The v1 endpoint is an adapter contract, separate from the
 ThinkPixelAR API.
 
 The [ThinkPixel reference adapter](../offline-thinkpixel.md) supports both trial
-versions and implements one model-only AR turn per trial with zero tool authority.
-Its trusted deployment binding authorizes exact scoped pipeline manifests and
-whole-runtime component digests.
+versions and implements one governed AR turn per trial. A trusted deployment
+binding authorizes the exact scoped pipeline manifest, whole-runtime component
+digest and either zero tools or one governed invocation. The binding's
+tool ceiling MUST fit under the published scenario cap. The tool-enabled
+binding verifies the AR start attestation, TG tool usage reported by AR, and
+the post-stop Workspace artifact digest before emitting a completed receipt.
+For that binding, `final_state` is the object with the single
+`workspace_artifact_digest` field. A model-only binding returns an empty
+final-state object and preserves the existing receipt shape.
 It uses authenticated AG Run admission and AR's governed Session, Execution,
 event replay, and compute release APIs.
 

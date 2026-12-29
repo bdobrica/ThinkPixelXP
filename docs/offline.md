@@ -64,6 +64,45 @@ The published count applies to **each** version. A count of 3 can consume up to
 six times the scenario's per-trial cost cap. Use a `1.0.0` run file for one trial
 per arm, including with adapters that only support the original contract.
 
+## Compare a tool-enabled scenario
+
+Publish a synthetic scenario with a fresh Workspace fixture, one trial per
+variant, `max_turns: 1`, `max_tool_calls: 1`, and an explicit cost cap.
+Authorize the tool in the runtime and have its adapter return the observed
+Workspace state. The published cap limits that authority for each trial.
+
+The example uses a synthetic ticket that starts open. Set
+`expected_state.workspace_artifact_digest` to the SHA-256 digest of the exact
+file bytes `{"ticket_status":"resolved"}`, using the `sha256:` prefix. Leave
+expected outcomes empty. Use two published treatments that set the ticket to
+different states through the authorized tool. With the environment from the
+quick start, run:
+
+<!-- offline-tool-acceptance -->
+```sh
+cat > tool-run.json <<'JSON'
+{
+  "schema_version": "1.1.0",
+  "dataset_id": "support-synthetic",
+  "dataset_version": 1,
+  "scenario_id": "resolve-ticket-with-tool",
+  "control": {"pipeline_id": "support", "pipeline_version": 1},
+  "candidate": {"pipeline_id": "support", "pipeline_version": 2},
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 1}
+}
+JSON
+
+xp-offline run tool-run.json tool-compare-001
+cat tool-compare-001/control.json
+printf '\n'
+cat tool-compare-001/candidate.json
+printf '\n'
+```
+
+In the acceptance fixture the control resolves the ticket and the candidate
+sets it to pending. Expect a control score of `true` and a candidate score of
+`false`. Each trial gets a fresh Workspace and its own call budget.
+
 ## Recover an interrupted run
 
 After a confirmed runtime failure, the comparison runs the remaining trials and
@@ -102,3 +141,8 @@ event ingress, and an external runtime fixture. The fixture makes the control
 score `true` and the candidate score `false`. The test checks all summaries and
 saved envelopes against durable ingress records. It also checks compatibility
 with one-trial runs, runtime denial, over-cap reporting, and ingress failure.
+It also runs the tool-enabled example through the production ThinkPixel adapter.
+The disposable AG and AR fixtures authorize one ticket write per trial and
+reject a second write before it reaches the Workspace. See the
+[ThinkPixel configuration](offline-thinkpixel.md#one-governed-tool-call) for the
+reference adapter's requirements.

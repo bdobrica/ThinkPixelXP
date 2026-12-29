@@ -389,13 +389,13 @@ selected scenario at its published trial count and submits deterministic evidenc
 for each trial. The runtime adapter owns
 Run authorization, isolation and pre-effect cap enforcement. The
 [ThinkPixel adapter](docs/offline-thinkpixel.md) supports a single governed
-model-only turn per trial. The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-comparison)
-verified equivalent starting state, budget enforcement, sandbox release and
-durable evaluation evidence.
+turn per trial with zero tools or one tool invocation and a final Workspace
+digest. The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-comparison)
+verified the model-only path.
 
 Remaining deliverables:
 
-- Support governed tool calls and final Workspace inspection.
+- Qualify the one-call tool-enabled comparison on the live ThinkPixel stack.
 - Add deterministic evaluators and retain trial and trajectory artifacts.
 - Use recorded tool responses during replay and return the v1 `replay_diverged`
   (`REPLAY_DIVERGED`) result for unsupported replay branches.

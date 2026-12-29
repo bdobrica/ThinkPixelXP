@@ -134,3 +134,33 @@ index one through external AG and AR fixtures. The `1.1.0` schema passed
 Draft 2020-12 validation and trial index boundary checks. The `make verify`
 aggregate gate also passed. Repeated trials were verified with fixtures. The live
 homelab result above covers the original pair.
+
+## Tool-enabled offline comparison
+
+The [tool-enabled quick start](../offline.md#compare-a-tool-enabled-scenario)
+ran verbatim through the production `xp-offline` command and ThinkPixel adapter.
+A disposable PostgreSQL registry supplied the published snapshot, immutable
+pipelines, and evaluator. External AG and AR contract fixtures opened an
+independently authorized one-call Run and a fresh ticket Workspace for each
+variant. Both Workspaces started open. The control changed its ticket to
+resolved and the candidate changed its ticket to pending. A second attempted
+write in each Run was rejected before changing the file.
+
+The runtime fixture reported each file's observed digest and one consumed
+tool call. XP scored the control `true` and the candidate `false`. Both saved
+evaluation envelopes matched the records in the durable ingress outbox.
+The adapter contract test also rejected a one-tool binding against a zero-call
+scenario before Run admission and refused a terminal response without the
+tool and Workspace observations. XP `make verify-offline` and `make verify`
+passed.
+
+The runtime changes were verified separately. ThinkPixelAR `3614bd3` passed
+its Go suite and focused race tests for the Run-bound TLS receipt and combined
+budgeted model and MCP credentials. ThinkPixelTG `71db4e2` passed its Go
+suite, the MCP one-call admission and close checks, and disposable PostgreSQL
+replay, concurrency, and governed connector tests. ThinkPixelLLMGW `b6a2131`
+passed `make verify-go` and the PostgreSQL-backed Responses acceptance test
+that forwarded the configured function and refused an over-budget provider
+dispatch. That test used a temporary upstream fixture.
+
+Live qualification of the tool-enabled comparison on the homelab remains open.

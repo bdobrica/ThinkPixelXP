@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -68,18 +69,18 @@ func example(t *testing.T, name string) map[string]any {
 	return data
 }
 
-func quickStart(t *testing.T) string {
+func quickStart(t *testing.T, marker string) string {
 	t.Helper()
 	doc, err := os.ReadFile("../../docs/offline.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Execute the operator's example directly so the test cannot drift from it.
-	const fence = "<!-- offline-acceptance -->\n```sh\n"
+	fence := "<!-- " + marker + " -->\n```sh\n"
 	_, after, found := strings.Cut(strings.ReplaceAll(string(doc), "\r\n", "\n"), fence)
 	script, _, closed := strings.Cut(after, "\n```")
 	if !found || !closed || strings.TrimSpace(script) == "" {
-		t.Fatal("docs/offline.md is missing the offline-acceptance shell block")
+		t.Fatalf("docs/offline.md is missing the %s shell block", marker)
 	}
 	return script
 }
@@ -95,7 +96,7 @@ func TestOfflineComparison(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	script := quickStart(t)
+	script := quickStart(t, "offline-acceptance")
 	root := t.TempDir()
 	bin := filepath.Join(root, "xp-offline")
 	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/xp-offline")
@@ -183,6 +184,16 @@ func TestOfflineComparison(t *testing.T) {
 	scenario["scope"], scenario["initial_state"] = scope, fixture
 	scenario["trial_count"] = trialCount
 	scenario["max_turns"], scenario["max_tool_calls"], scenario["max_cost"] = 1, 0, map[string]any{"currency": "USD", "micros": 40}
+	toolScenario := maps.Clone(scenario)
+	const toolScenarioID = "resolve-ticket-with-tool"
+	toolScenario["scenario_id"] = toolScenarioID
+	toolScenario["input"] = map[string]any{"request": "Resolve synthetic ticket T-001 using the ticket status tool"}
+	toolScenario["trial_count"], toolScenario["max_tool_calls"] = 1, 1
+	toolScenario["expected_state"] = map[string]any{
+		"workspace_artifact_digest": objectstore.Digest([]byte(`{"ticket_status":"resolved"}`)),
+	}
+	toolScenario["expected_outcomes"] = map[string]any{}
+	draft["scenarios"] = []any{scenario, toolScenario}
 	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
 	if err != nil {
 		t.Fatal(err)
@@ -446,6 +457,52 @@ func TestOfflineComparison(t *testing.T) {
 	}) {
 		return
 	}
+	t.Run("tool-enabled quick start", func(t *testing.T) {
+		dir := t.TempDir()
+		server, trials := startToolComparison(t, ctx, dir, scope, registry.URL, registryToken, runtimeToken, initial)
+		t.Setenv("XP_OFFLINE_RUNTIME_URL", server.URL)
+		cmd := exec.CommandContext(ctx, "sh", "-eu", "-c", quickStart(t, "offline-tool-acceptance"))
+		cmd.Dir = dir
+		output, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("tool-enabled quick start failed: %s (%v)", output, err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(output))
+		for i, arm := range []string{"control", "candidate"} {
+			var result offline.Result
+			pipeline := xp.PipelineReference{PipelineID: "support", PipelineVersion: int64(i + 1)}
+			if err := decoder.Decode(&result); err != nil || result.Arm != arm || result.Pipeline != pipeline ||
+				result.ScenarioID != toolScenarioID || result.Dataset.Digest != published.Snapshot.Digest || result.TrialIndex != 0 ||
+				!result.Accepted || result.Status != "completed" || result.Score == nil || *result.Score != (i == 0) {
+				t.Fatalf("unexpected %s tool trial summary: %s", arm, output)
+			}
+			trial := trials[i]
+			workspace := trial.workspace.Load()
+			if workspace == nil || result.ExecutionID != trial.execution {
+				t.Fatal("tool trial did not have an isolated Workspace and matching execution")
+			}
+			state, err := os.ReadFile(filepath.Join(*workspace, "ticket.json"))
+			want := []string{`{"ticket_status":"resolved"}`, `{"ticket_status":"pending"}`}[i]
+			if err != nil || string(state) != want {
+				t.Fatalf("%s Workspace was not changed exactly once: %v", arm, err)
+			}
+			saved, err := os.ReadFile(filepath.Join(dir, "tool-compare-001", arm+".json"))
+			retained, ok, readErr := outbox.Get(result.EventID)
+			if err != nil || readErr != nil || !ok || !bytes.Equal(retained.Body, saved) || bytes.Contains(saved, []byte("ticket_status")) {
+				t.Fatalf("%s evaluation envelope did not match durable ingress custody", arm)
+			}
+		}
+		for _, arm := range []string{"control", "candidate"} {
+			var inspected json.RawMessage
+			saved, err := os.ReadFile(filepath.Join(dir, "tool-compare-001", arm+".json"))
+			if err != nil || decoder.Decode(&inspected) != nil || !bytes.Equal(inspected, bytes.TrimSpace(saved)) {
+				t.Fatalf("quick start did not display %s evidence", arm)
+			}
+		}
+		if decoder.Decode(new(any)) != io.EOF {
+			t.Fatal("unexpected output after the tool evaluation envelopes")
+		}
+	})
 	t.Run("ingress failure preserves the event and stops dispatch", func(t *testing.T) {
 		rejectIngress.Store(true)
 		defer rejectIngress.Store(false)
