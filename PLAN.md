@@ -364,8 +364,8 @@ Remaining deliverables:
 
 Operational circuit breakers are implemented separately from statistical stopping
 (Phase 7 below). Initial S3 abstraction / RustFS development storage is implemented.
-The next ordered Phase 4 work extends the initial offline comparison with
-repeated trials and tool-enabled sandbox scenarios.
+Phase 4 extends the initial comparison with repeated trials first, followed by
+tool-enabled sandbox scenarios.
 No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
@@ -390,14 +390,18 @@ The [offline runner](docs/offline.md) compares two published pipelines on one sc
 adapter and submits deterministic evaluation evidence. The runtime adapter owns
 Run authorization, isolation and pre-effect cap enforcement. The
 [ThinkPixel adapter](docs/offline-thinkpixel.md) supports a single governed
-model-only turn.
+model-only turn per arm. The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-comparison)
+verified equivalent starting state, budget enforcement, sandbox release and
+durable evaluation evidence.
 
 Remaining deliverables:
 
-- repeated trials;
-- tool-enabled sandbox scenarios;
-- additional deterministic evaluators and trial/trajectory artifact retention;
-- enforcement of the v1 `replay_diverged` (`REPLAY_DIVERGED`) result for unsupported replay branches.
+- Use the published `trial_count` per variant with fresh isolated state,
+  independent caps and evidence for each trial.
+- Support governed tool calls and final Workspace inspection.
+- Add deterministic evaluators and retain trial and trajectory artifacts.
+- Use recorded tool responses during replay and return the v1 `replay_diverged`
+  (`REPLAY_DIVERGED`) result for unsupported replay branches.
 
 Exit criteria:
 

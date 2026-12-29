@@ -41,7 +41,7 @@ profile are available; see the [storage guide](docs/storage.md). The initial
 [offline runner](docs/offline.md) compares two published pipelines on one
 [scenario snapshot](docs/datasets.md) and records deterministic evaluation evidence.
 The [ThinkPixel adapter](docs/offline-thinkpixel.md) covers a single model-only
-turn. Repeated trials and tool-enabled sandbox scenarios remain open.
+turn.
 Production preregistration/closure
 adapters, late-correction policy, incremental throughput and analytical
 retention/pagination remain explicit follow-up work.
@@ -306,20 +306,22 @@ work; the optional external-backend gate is available, not a claim of AWS qualif
 - [x] Add trial count.
 - [x] Track scenario/dataset provenance.
 
-Snapshots are bounded self-contained artifacts; production retention workers,
-large-dataset sharding and executing/enforcing trial configuration remain follow-up
-work. Preparing metadata does not publish a dataset or start an offline run.
+Snapshots are bounded, self-contained artifacts. Production retention workers and
+large-dataset sharding remain follow-up work. Operators publish prepared metadata
+before selecting a snapshot for an offline run.
 
 ---
 
 ## P1 — Offline runner
 
-- [ ] Qualify the deployed ThinkPixel adapter with real governed A/B trials and verify initial artifact loading, the gateway budget, and confirmed compute release on the homelab.
-- [ ] Support repeated stochastic trials.
+The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-comparison)
+verified equivalent starting state, budget enforcement, sandbox release and
+durable evaluation evidence for one governed model-only trial per arm.
+
+- [ ] Run repeated trials using the published `trial_count` per variant, with fresh isolated state, independent caps and evidence for each trial.
+- [ ] Support governed tool calls and final Workspace inspection in the ThinkPixelAR offline adapter.
 - [ ] Correlate offline trials with normal runtime OTel traces.
-- [ ] Define replay mode.
-- [ ] Implement `REPLAY_DIVERGED` when candidate leaves recorded interaction coverage.
-- [ ] Never fabricate replay tool responses.
+- [ ] Define replay mode using recorded tool responses and return `REPLAY_DIVERGED` when a candidate leaves recorded interaction coverage.
 
 ---
 
@@ -432,7 +434,6 @@ work. Preparing metadata does not publish a dataset or start an offline run.
 
 - [ ] ThinkPixelAR experiment context integration.
 - [ ] ThinkPixelAR `workflow_instance` integration.
-- [ ] Extend the initial ThinkPixelAR offline adapter to tool-enabled trials and final Workspace inspection.
 - [ ] ThinkPixelMEM exposure events.
 - [ ] ThinkPixelMEM component/version metadata.
 - [ ] ThinkPixelLLMGW model/token/cost/latency spans.
@@ -470,7 +471,7 @@ The MVP is not defined by services being deployed. It is defined by the followin
 - [ ] Run the documented onboarding and critical workflows against the application artifacts intended for production, using temporary external configuration and fixtures.
 - [ ] Verify release candidates and final binaries and images exclude test/demo tooling and fixtures, including the synthetic A/A generator currently exposed by the source CLI.
 - [ ] Pipeline A and B are immutable and reconstructable.
-- [ ] Both pipelines run against the same offline scenarios.
+- [ ] Both pipelines run against the shared offline scenario suite at the published trial counts.
 - [ ] B can run in shadow against production-like input without affecting users.
 - [ ] Production subjects are assigned locally and deterministically.
 - [ ] Long-running workflows retain pinned assignment.
