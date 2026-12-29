@@ -4,7 +4,7 @@
 
 Build the smallest experimentation and evaluation platform that can compare two complete AI pipelines offline, in shadow execution, and through randomized production traffic while preserving enough evidence to reconstruct and trust the result.
 
-The implementation should optimize first for semantic correctness and reproducibility, then for scale and feature breadth.
+Prioritize the end-user experience within the platform's semantic, security, and reproducibility requirements. Deliver simple workflows with sensible defaults and brief, runnable onboarding before expanding scale or feature breadth.
 
 The MVP is complete when the platform can answer:
 
@@ -607,6 +607,11 @@ PipelineManifest references
 ---
 
 ## 10. MVP acceptance test
+
+Validate each user-facing slice early through its normal entry points. Run the
+full acceptance workflow against the application artifacts intended for production
+with temporary external configuration and fixtures. Follow the [execution and
+verification rules](AGENTS.md#user-experience-and-application-execution).
 
 Create two immutable support-agent pipelines.
 

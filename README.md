@@ -28,17 +28,26 @@ The MVP is intentionally narrow: two immutable pipeline variants, deterministic 
 
 ## Quick start
 
-The initial development topology is designed around:
+Make a local A/B assignment from the repository root with Python 3.10+ and the
+example snapshot. The example uses an all-eligible rule for its synthetic inputs.
 
-- PostgreSQL for control-plane state;
-- NATS with JetStream for durable experiment/evidence events;
-- ClickHouse for experiment and trace analytics;
-- RustFS as the development S3-compatible object store;
-- OpenTelemetry Collector for trace ingestion and export.
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=sdk/python python3 - <<'PY'
+import json
+from pathlib import Path
+from thinkpixel_xp import DecisionClient
 
-ThinkPixelXP targets the S3 API rather than RustFS-specific behavior so production object storage remains replaceable.
+snapshot = json.loads(Path('contracts/assignment/v1/snapshot.example.json').read_text())
+client = DecisionClient(snapshot['scope'], eligibility=lambda artifact, subject: True)
+if not client.refresh(snapshot):
+    raise SystemExit('Snapshot rejected')
+decision = client.decide('support-ab', {'unit': 'user', 'subject_id': 'user-001'})
+print(decision['status'], decision['assignment']['variant_id'])
+PY
+```
 
-The first runnable vertical slice is defined in [`PLAN.md`](PLAN.md) and [`TODO.md`](TODO.md): publish two immutable pipeline variants, evaluate them offline, run the candidate in shadow, assign production subjects locally, collect experiment evidence, and report a fixed-horizon treatment effect.
+Expected output is `assigned A`. See the [SDK guide](docs/sdk.md) to integrate
+assignment and the [control-plane guide](docs/control-plane.md) to publish snapshots.
 
 ## Key concepts
 
@@ -124,11 +133,10 @@ Large datasets, scenario fixtures, evaluation artifacts, and trace payloads use 
 
 - [`PLAN.md`](PLAN.md) — architecture, delivery phases, technology choices, failure semantics, and MVP acceptance criteria.
 - [`TODO.md`](TODO.md) — ordered implementation checklist.
-- [`docs/README.md`](docs/README.md) — normative documentation index as implementation documentation lands.
 - [`docs/adr/`](docs/adr/) — accepted architectural decisions.
-- [`docs/contracts/`](docs/contracts/) and [`api/`](api/) — human-readable and machine-readable experiment/evidence contracts.
-- [`docs/architecture/`](docs/architecture/) — system context, data flow, persistence, and analysis model.
-- [`docs/operations/`](docs/operations/) — local stack, configuration, NATS/ClickHouse/RustFS operations, and service objectives.
+- [`docs/contracts/`](docs/contracts/) and [`contracts/`](contracts/) — human-readable and machine-readable experiment and evidence contracts.
+- [`ALIGNMENT.md`](ALIGNMENT.md) — component boundaries and integration responsibilities.
+- [Control plane](docs/control-plane.md), [event backbone](docs/event-backbone.md), and [telemetry](docs/telemetry.md) — local setup and configuration guides.
 - [`docs/evidence/`](docs/evidence/) — implementation and verification evidence, including A/A and assignment-conformance results.
 
 ## ThinkPixel platform

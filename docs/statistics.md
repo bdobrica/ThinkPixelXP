@@ -32,6 +32,11 @@ claiming closure. Assignment and traffic continue independently of statistics.
 
 ## Synthetic A/A and verification
 
+The source checkout currently exposes the A/A fixture generator through the CLI.
+Application release packaging must keep the generator outside shipped binaries
+and images. Use the generated plan and projection as external input files for
+the normal `analyze` command.
+
 ```sh
 go run ./cmd/xp-statistics aa 7 400 user binary
 make verify PYTHON=.venv/bin/python

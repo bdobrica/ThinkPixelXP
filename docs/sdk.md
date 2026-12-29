@@ -112,10 +112,12 @@ the SDK does not emit event envelopes or exposures.
 
 ## Verification and vector generation
 
-Install the development dependencies as described in the root README, and ensure
-Go 1.26.0+, Node.js 22+, Python 3.10+, and Make are on PATH. Then run:
+With Go 1.26.0+, Node.js 22+, Python 3.10+, and Make on PATH, run from the
+repository root:
 
 ```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
 make verify PYTHON=.venv/bin/python
 ```
 

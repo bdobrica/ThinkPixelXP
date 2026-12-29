@@ -23,8 +23,10 @@ compatible with an older strict reader.
   require a superseding ADR.
 
 Schema release versions are distinct from entity versions and configuration
-snapshot IDs. Every future release must include old/new valid and invalid fixtures,
-reader/writer compatibility tests, documentation, and any migration instructions.
+snapshot IDs. Every future wire-contract release must include old/new valid and
+invalid fixtures, reader/writer compatibility tests, documentation, and any
+migration instructions. Publish the fixtures as versioned conformance material
+outside application release artifacts, including release candidates.
 Never reinterpret stored evidence with a newer schema. A migration preserves its
 source and provenance; it does not overwrite the original event.
 

@@ -319,7 +319,7 @@ work. Preparing metadata does not publish a dataset or start an offline run.
 - [ ] Implement `endpoint_config()`.
 - [ ] Implement `capture_state()`.
 - [ ] Implement `destroy()`.
-- [ ] Implement fixture-backed development sandbox.
+- [ ] Provision a disposable fixture-backed sandbox through the runner's normal environment adapter configuration and exercise the A/B workflow early through its production entry point.
 - [ ] Execute pipeline A/B against the same scenario snapshot.
 - [ ] Support repeated stochastic trials.
 - [ ] Emit normal OTel traces.
@@ -425,6 +425,7 @@ work. Preparing metadata does not publish a dataset or start an offline run.
 - [ ] Scoped API keys.
 - [ ] Audit log.
 - [ ] Configurable retention.
+- [ ] Expose remaining operator settings, including fixed CLI operation deadlines, through documented environment variables or a config file.
 - [ ] Data deletion workflow.
 - [ ] TLS defaults.
 - [ ] Org/project/environment isolation tests.
@@ -474,6 +475,8 @@ work. Preparing metadata does not publish a dataset or start an offline run.
 
 The MVP is not defined by services being deployed. It is defined by the following end-to-end path working:
 
+- [ ] Run the documented onboarding and critical workflows against the application artifacts intended for production, using temporary external configuration and fixtures.
+- [ ] Verify release candidates and final binaries and images exclude test/demo tooling and fixtures, including the synthetic A/A generator currently exposed by the source CLI.
 - [ ] Pipeline A and B are immutable and reconstructable.
 - [ ] Both pipelines run against the same offline scenarios.
 - [ ] B can run in shadow against production-like input without affecting users.

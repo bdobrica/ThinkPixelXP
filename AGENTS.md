@@ -21,6 +21,13 @@ Code and tests are implementation evidence, not architectural authority. Do not 
 
 If the authoritative sources are ambiguous or incomplete, prefer the change that preserves existing external behavior and component boundaries. Do not invent a new cross-component responsibility or security rule without an explicit architectural basis.
 
+## User experience and application execution
+
+* Make the end-user experience the primary design criterion within the published contracts and security model. Keep common tasks simple, choose sensible and safe defaults, and provide brief onboarding with runnable examples, prerequisites, and expected results.
+* **Use one application execution path per workflow.** Demos, integration tests, and end-to-end tests must use the binary, image, or SDK distribution intended for production and exercise its normal public entry points, business logic, and security checks. Provision their configuration, dependencies, and data with temporary external fixtures. Never add a test- or demo-only execution path, special build, or bypass to the application.
+* Keep test and demo tooling and fixtures out of application release artifacts, including release candidates. Keep schema conformance fixtures available with their versioned contracts, and supply offline scenario snapshots as separately published input data.
+* Make every application setting, including tunable operational limits, overridable at runtime through an environment variable or configuration file. Use hardcoded values only as sensible defaults for settings, and document the supported overrides. Configuration changes must work without rebuilding or republishing an image. Overrides must preserve security invariants, published protocol requirements, and immutable experiment inputs.
+
 ## Engineering rules
 
 * Preserve the component boundary described in `ALIGNMENT.md`; do not absorb another ThinkPixel component's responsibilities for convenience.
@@ -52,6 +59,7 @@ If the authoritative sources are ambiguous or incomplete, prefer the change that
 ## Verification
 
 * Use the repository's documented developer commands. Prefer the root aggregate verification target (for example, `make verify`) when one exists.
+* Exercise user-visible workflows early. Prefer focused integration and end-to-end tests through normal user entry points over synthetic or isolated unit coverage of the same behavior. Keep the integration and end-to-end suite selective to limit runtime and operator effort. Use targeted unit, contract, and conformance tests for cases best checked in isolation, and retain integration and end-to-end coverage for critical workflows.
 * Run focused tests first, then the broadest practical repository gate for the change.
 * Tests should validate intended contracts and invariants, not merely preserve accidental current behavior.
 * Run generators, formatters, linters, schema checks, migrations, and compatibility checks when the affected area requires them.
