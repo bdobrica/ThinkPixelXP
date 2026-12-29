@@ -365,7 +365,7 @@ Remaining deliverables:
 Operational circuit breakers are implemented separately from statistical stopping
 (Phase 7 below). Initial S3 abstraction / RustFS development storage is implemented.
 The next ordered Phase 4 work extends the initial offline comparison with
-repeated trials and a reference runtime/environment integration.
+repeated trials and live qualification of the ThinkPixel runtime integration.
 No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
@@ -388,12 +388,14 @@ The bounded snapshot retains fixture bytes, input/expected data, per-trial caps,
 trial counts and provenance. Publication uses the existing authenticated registry.
 The [offline runner](docs/offline.md) compares two published pipelines on one scenario through the versioned runtime
 adapter and submits deterministic evaluation evidence. The runtime adapter owns
-Run authorization, isolation and pre-effect cap enforcement.
+Run authorization, isolation and pre-effect cap enforcement. The
+[ThinkPixel adapter](docs/offline-thinkpixel.md) supports a single governed
+model-only turn.
 
 Remaining deliverables:
 
 - repeated trials;
-- reference runtime and resettable sandbox integration;
+- live reference runtime qualification and tool-enabled sandbox scenarios;
 - additional deterministic evaluators and trial/trajectory artifact retention;
 - enforcement of the v1 `replay_diverged` (`REPLAY_DIVERGED`) result for unsupported replay branches.
 

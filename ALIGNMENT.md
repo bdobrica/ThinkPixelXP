@@ -96,6 +96,13 @@ independently authorizes execution, prepares fresh isolated state, enforces caps
 before effects, and owns teardown. Offline trials create no online assignments
 and do not add a remote operation to SDK decisions.
 
+The [ThinkPixel adapter](docs/offline-thinkpixel.md) uses public AG and AR APIs
+for one model-only trial under a separately admitted Run. LLMGW authorizes
+each provider request against the bounded execution key. AR authenticates
+Workspace initialization, measures model usage through LLMGW, and confirms
+compute release. The XP adapter retains trial correlation and uses the existing
+terminal receipt.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

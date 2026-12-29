@@ -40,7 +40,8 @@ reservations, scoped abort/event adapters and audited operator resume; see the
 profile are available; see the [storage guide](docs/storage.md). The initial
 [offline runner](docs/offline.md) compares two published pipelines on one
 [scenario snapshot](docs/datasets.md) and records deterministic evaluation evidence.
-Repeated trials and the reference runtime integration are next for offline evaluation.
+The [ThinkPixel adapter](docs/offline-thinkpixel.md) covers a single model-only
+turn. Live homelab qualification and repeated trials remain open.
 Production preregistration/closure
 adapters, late-correction policy, incremental throughput and analytical
 retention/pagination remain explicit follow-up work.
@@ -313,7 +314,7 @@ work. Preparing metadata does not publish a dataset or start an offline run.
 
 ## P1 — Offline runner
 
-- [ ] Integrate the offline trial adapter with a reference runtime and verify isolated environment preparation, cap enforcement, and teardown there.
+- [ ] Qualify the deployed ThinkPixel adapter with real governed A/B trials and verify initial artifact loading, the gateway budget, and confirmed compute release on the homelab.
 - [ ] Support repeated stochastic trials.
 - [ ] Correlate offline trials with normal runtime OTel traces.
 - [ ] Define replay mode.
@@ -431,7 +432,7 @@ work. Preparing metadata does not publish a dataset or start an offline run.
 
 - [ ] ThinkPixelAR experiment context integration.
 - [ ] ThinkPixelAR `workflow_instance` integration.
-- [ ] ThinkPixelAR offline runner adapter.
+- [ ] Extend the initial ThinkPixelAR offline adapter to tool-enabled trials and final Workspace inspection.
 - [ ] ThinkPixelMEM exposure events.
 - [ ] ThinkPixelMEM component/version metadata.
 - [ ] ThinkPixelLLMGW model/token/cost/latency spans.

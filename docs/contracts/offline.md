@@ -68,6 +68,12 @@ Runtime and publication adapters can be implemented independently of any specifi
 ThinkPixel runtime. The v1 endpoint is an adapter contract, separate from the
 ThinkPixelAR API.
 
+The [ThinkPixel reference adapter](../offline-thinkpixel.md) implements
+one model-only AR turn with zero tool authority. Its trusted deployment binding
+authorizes exact scoped pipeline manifests and whole-runtime component digests.
+It uses authenticated AG Run admission and AR's governed Session, Execution,
+event replay, and compute release APIs. XP's wire shapes are unchanged.
+
 ## Evidence and recovery
 
 XP validates the response scope, trial and pipeline identities, uniqueness of the

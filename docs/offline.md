@@ -13,7 +13,8 @@ Have a published dataset snapshot, two published pipeline versions, and a
 published [deterministic evaluator](contracts/offline.md#inputs-and-comparison)
 in the same scope. The scenario needs expected state or expected outcomes.
 Use a [runtime adapter](contracts/offline.md#runtime-adapter) that can authorize
-and execute both versions.
+and execute both versions. For ThinkPixel deployments, see the
+[governed AR adapter guide](offline-thinkpixel.md).
 
 Export these settings for your environment. Use protected files for the three
 bearer credentials.
