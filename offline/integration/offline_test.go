@@ -65,6 +65,22 @@ func example(t *testing.T, name string) map[string]any {
 	return data
 }
 
+func quickStart(t *testing.T) string {
+	t.Helper()
+	doc, err := os.ReadFile("../../docs/offline.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Execute the operator's example directly so the test cannot drift from it.
+	const fence = "<!-- offline-acceptance -->\n```sh\n"
+	_, after, found := strings.Cut(strings.ReplaceAll(string(doc), "\r\n", "\n"), fence)
+	script, _, closed := strings.Cut(after, "\n```")
+	if !found || !closed || strings.TrimSpace(script) == "" {
+		t.Fatal("docs/offline.md is missing the offline-acceptance shell block")
+	}
+	return script
+}
+
 func TestOfflineComparison(t *testing.T) {
 	dsn := os.Getenv("XP_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -76,6 +92,7 @@ func TestOfflineComparison(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+	script := quickStart(t)
 	root := t.TempDir()
 	bin := filepath.Join(root, "xp-offline")
 	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/xp-offline")
@@ -135,10 +152,10 @@ func TestOfflineComparison(t *testing.T) {
 		}
 	}
 	publish(http.MethodPut, "", nil)
-	pipelineArtifact := artifact([]byte(`{"provider":"fixture-runtime","revision":"1"}`))
 	for _, name := range []string{"pipeline", "pipeline-candidate"} {
 		pipeline := example(t, "v1/examples/"+name+".json")
 		pipeline["scope"] = scope
+		pipelineArtifact := artifact(wire(t, map[string]any{"provider": "fixture-runtime", "revision": pipeline["pipeline_version"]}))
 		for _, value := range pipeline["components"].([]any) {
 			component := value.(map[string]any)
 			component["artifact"] = pipelineArtifact
@@ -159,13 +176,19 @@ func TestOfflineComparison(t *testing.T) {
 	draft := example(t, "datasets/v1/draft.example.json")
 	draft["scope"] = scope
 	scenario := draft["scenarios"].([]any)[0].(map[string]any)
-	scenario["scope"], scenario["initial_state"], scenario["trial_count"] = scope, fixture, 1
+	scenario["scope"], scenario["initial_state"] = scope, fixture
 	scenario["max_turns"], scenario["max_tool_calls"], scenario["max_cost"] = 1, 0, map[string]any{"currency": "USD", "micros": 0}
 	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
 	if err != nil {
 		t.Fatal(err)
 	}
 	publish(http.MethodPost, "/datasets", metadata)
+	var published struct {
+		Snapshot xp.ArtifactReference `json:"snapshot"`
+	}
+	if err := json.Unmarshal(metadata, &published); err != nil {
+		t.Fatal(err)
+	}
 	// Verify the runner uses the retained fixture inside the published snapshot.
 	if err := os.Remove(filepath.Join(artifactDir, strings.TrimPrefix(fixture.Digest, "sha256:"))); err != nil {
 		t.Fatal(err)
@@ -194,9 +217,13 @@ func TestOfflineComparison(t *testing.T) {
 		cost := trial["max_cost"].(map[string]any)
 		if err != nil || !bytes.Equal(seed, initial) || scopeOnWire != scope || deadlineErr != nil || !deadline.After(time.Now()) ||
 			pipeline["pipeline_id"] != "support" || version != "1" && version != "2" ||
+			trial["dataset"].(map[string]any)["digest"] != published.Snapshot.Digest ||
+			trial["initial_state"].(map[string]any)["digest"] != fixture.Digest ||
+			trial["scenario_id"] != scenario["scenario_id"] || trial["trial_index"] != json.Number("0") ||
+			!contracts.EqualValue(trial["input"], scenario["input"]) ||
 			trial["max_turns"] != json.Number("1") || trial["max_tool_calls"] != json.Number("0") ||
 			cost["currency"] != "USD" || cost["micros"] != json.Number("0") {
-			t.Error("runtime received mismatched scope, seed, pipeline, deadline or caps")
+			t.Error("runtime received mismatched trial inputs, identity, deadline or caps")
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -239,14 +266,7 @@ func TestOfflineComparison(t *testing.T) {
 	}))
 	defer events.Close()
 
-	request := filepath.Join(root, "request.json")
-	if err := os.WriteFile(request, wire(t, map[string]any{
-		"schema_version": "1.0.0", "dataset_id": draft["dataset_id"], "dataset_version": 1, "scenario_id": scenario["scenario_id"],
-		"control": xp.PipelineReference{PipelineID: "support", PipelineVersion: 1}, "candidate": xp.PipelineReference{PipelineID: "support", PipelineVersion: 2},
-		"evaluator": map[string]any{"evaluator_id": evaluator["evaluator_id"], "evaluator_version": 1},
-	}), 0600); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("XP_ORGANIZATION_ID", scope.OrganizationID)
 	t.Setenv("XP_PROJECT_ID", scope.ProjectID)
 	t.Setenv("XP_ENVIRONMENT_ID", scope.EnvironmentID)
@@ -254,6 +274,8 @@ func TestOfflineComparison(t *testing.T) {
 	t.Setenv("XP_ARTIFACT_ROOT", root)
 	t.Setenv("XP_ALLOW_LOOPBACK_HTTP", "1")
 	t.Setenv("XP_OFFLINE_PRODUCER_ID", producer)
+	t.Setenv("XP_OFFLINE_REQUEST_TIMEOUT", "")
+	t.Setenv("XP_OFFLINE_TRIAL_TIMEOUT", "")
 	for _, endpoint := range []struct{ name, url, token string }{
 		{"CONTROL", registry.URL, registryToken}, {"RUNTIME", runtime.URL, runtimeToken}, {"EVENTS", events.URL, producerToken},
 	} {
@@ -265,12 +287,16 @@ func TestOfflineComparison(t *testing.T) {
 		t.Setenv("XP_OFFLINE_"+endpoint.name+"_TOKEN_FILE", file)
 	}
 
-	t.Run("recorded comparison", func(t *testing.T) {
-		dir := filepath.Join(root, "comparison")
-		output, err := exec.CommandContext(ctx, bin, "run", request, dir).Output()
+	workDir := t.TempDir()
+	request := filepath.Join(workDir, "run.json")
+	if !t.Run("operator quick start", func(t *testing.T) {
+		dir := filepath.Join(workDir, "compare-001")
+		command := exec.CommandContext(ctx, "sh", "-eu", "-c", script)
+		command.Dir = workDir
+		output, err := command.Output()
 		if err != nil {
 			if exit, ok := err.(*exec.ExitError); ok {
-				t.Fatalf("run: %s\n%s", exit.Stderr, output)
+				t.Fatalf("quick start exited unsuccessfully: %s\n%s", exit.Stderr, output)
 			}
 			t.Fatal(err)
 		}
@@ -280,16 +306,23 @@ func TestOfflineComparison(t *testing.T) {
 		}
 		defer inbox.Close()
 		decoder := json.NewDecoder(bytes.NewReader(output))
-		for _, arm := range []string{"control", "candidate"} {
+		var savedEvents [][]byte
+		executions := make(map[string]bool)
+		for i, arm := range []string{"control", "candidate"} {
 			var result offline.Result
+			pipeline := xp.PipelineReference{PipelineID: "support", PipelineVersion: int64(i + 1)}
 			if err := decoder.Decode(&result); err != nil || result.Arm != arm || !result.Accepted || result.Status != "completed" ||
+				result.Pipeline != pipeline || result.Dataset.Digest != published.Snapshot.Digest || result.ScenarioID != scenario["scenario_id"] ||
+				result.ExecutionID == "" || executions[result.ExecutionID] ||
 				result.Score == nil || *result.Score != (arm == "control") {
 				t.Fatalf("unexpected %s summary: %s (%v)", arm, output, err)
 			}
+			executions[result.ExecutionID] = true
 			event, err := os.ReadFile(filepath.Join(dir, arm+".json"))
 			if err != nil {
 				t.Fatal(err)
 			}
+			savedEvents = append(savedEvents, event)
 			intent, err := os.ReadFile(filepath.Join(dir, arm+".trial.json"))
 			var trial offline.Result
 			if err != nil || json.Unmarshal(intent, &trial) != nil || trial.TrialID != result.TrialID || trial.ExecutionID != "" {
@@ -303,8 +336,29 @@ func TestOfflineComparison(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			var evaluation struct {
+				Payload struct {
+					Status string `json:"status"`
+					Score  *bool  `json:"score"`
+					Target struct {
+						ExecutionID string `json:"execution_id"`
+					} `json:"target"`
+				} `json:"payload"`
+			}
+			if err := json.Unmarshal(event, &evaluation); err != nil || parsed.ID() != result.EventID ||
+				evaluation.Payload.Status != result.Status || evaluation.Payload.Score == nil ||
+				*evaluation.Payload.Score != *result.Score || evaluation.Payload.Target.ExecutionID != result.ExecutionID {
+				t.Fatalf("%s evaluation did not match the summary: %v", arm, err)
+			}
 			if err := inbox.Accept(ctx, parsed.Subject(), event); err != nil {
 				t.Fatal(err)
+			}
+			t.Logf("%s completed with score %t and durable ingress custody", arm, *result.Score)
+		}
+		for _, event := range savedEvents {
+			var inspected json.RawMessage
+			if err := decoder.Decode(&inspected); err != nil || !bytes.Equal(inspected, bytes.TrimSpace(event)) {
+				t.Fatal("quick start did not display the saved evaluation envelopes")
 			}
 		}
 		if err := decoder.Decode(new(any)); err != io.EOF || calls.Load() != 2 {
@@ -323,7 +377,9 @@ func TestOfflineComparison(t *testing.T) {
 		if err != nil || len(view.Facts) != 2 || len(view.Units) != 0 || view.Facts[0].State != "valid" || view.Facts[1].State != "valid" {
 			t.Fatalf("offline results should reconcile without online analysis units: %v", err)
 		}
-	})
+	}) {
+		return
+	}
 	t.Run("ingress failure preserves the event and stops dispatch", func(t *testing.T) {
 		rejectIngress.Store(true)
 		defer rejectIngress.Store(false)

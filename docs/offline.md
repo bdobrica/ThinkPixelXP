@@ -4,40 +4,34 @@ Run one trial per arm of a published scenario. The CLI writes one JSON summary p
 attempted arm and saves the corresponding v1 evaluation envelopes when the runtime
 confirms execution.
 
-## Prerequisites
+## Quick start
 
-- Go 1.26.0 and an XP control service with read access to the published dataset,
-  both pipeline versions, and the deterministic evaluator.
-- Read access to the scoped snapshot and evaluator artifacts. Use the same
-  [directory or S3 configuration](storage.md) as the registry for that scope.
-- A deployed runtime adapter implementing the [offline trial contract](contracts/offline.md)
-  with independent Run authorization and a scoped producer credential for
-  [XP event ingress](event-backbone.md).
+Put `xp-offline` on your PATH. To build it from the repository root with Go
+1.26.0, run `go build -o xp-offline ./cmd/xp-offline`.
 
-Use a published evaluator with the exact implementation, configuration, and output
-schema bytes in the [offline contract](contracts/offline.md#inputs-and-comparison).
-Store these bytes as ordinary scoped artifacts and publish their digest references
-in a deterministic `EvaluatorDefinition` through the [control plane](control-plane.md).
+Have a published dataset snapshot, two published pipeline versions, and a
+published [deterministic evaluator](contracts/offline.md#inputs-and-comparison)
+in the same scope. The scenario needs expected state or expected outcomes.
+Use a [runtime adapter](contracts/offline.md#runtime-adapter) that can authorize
+and execute both versions.
 
-## Run and inspect
+Export these settings for your environment. Use protected files for the three
+bearer credentials.
 
-From the repository root, build the CLI and set the service origins and protected
-bearer-token file paths. Supply your published records' scope and the actor ID of
-the ingress credential.
+| Settings | Supply |
+| --- | --- |
+| `XP_ORGANIZATION_ID`, `XP_PROJECT_ID`, `XP_ENVIRONMENT_ID` | Scope of the published records. |
+| `XP_OFFLINE_CONTROL_URL`, `XP_OFFLINE_CONTROL_TOKEN_FILE` | Control service origin and scoped read credential file. |
+| `XP_OFFLINE_RUNTIME_URL`, `XP_OFFLINE_RUNTIME_TOKEN_FILE` | Runtime adapter origin and its caller credential file. |
+| `XP_OFFLINE_EVENTS_URL`, `XP_OFFLINE_EVENTS_TOKEN_FILE`, `XP_OFFLINE_PRODUCER_ID` | [Event ingress](event-backbone.md) origin, scoped producer credential file, and its actor ID. |
+| Artifact storage | Set `XP_ARTIFACT_ROOT` to the same directory root used by the registry. For S3, set `XP_ARTIFACT_BACKEND=s3` and use the [S3 settings](storage.md#configuration-and-production-boundary). |
 
+In a new directory you own, run the following with your published IDs and
+versions. The CLI creates `compare-001`, which must be a new path.
+
+<!-- offline-acceptance -->
 ```sh
-go build -o xp-offline ./cmd/xp-offline
-export XP_ORGANIZATION_ID=demo XP_PROJECT_ID=experiment XP_ENVIRONMENT_ID=development
-export XP_OFFLINE_CONTROL_URL=https://control.example.com XP_OFFLINE_CONTROL_TOKEN_FILE=/secure/control.token
-export XP_OFFLINE_RUNTIME_URL=https://runtime.example.com XP_OFFLINE_RUNTIME_TOKEN_FILE=/secure/runtime.token
-export XP_OFFLINE_EVENTS_URL=https://events.example.com XP_OFFLINE_EVENTS_TOKEN_FILE=/secure/events.token
-export XP_OFFLINE_PRODUCER_ID=offline-runner
-```
-
-Save the selections below as `run.json`, replacing the IDs and versions with your
-published records. Select a scenario with expected state or expected outcomes.
-
-```json
+cat > run.json <<'JSON'
 {
   "schema_version": "1.0.0",
   "dataset_id": "support-synthetic",
@@ -45,29 +39,35 @@ published records. Select a scenario with expected state or expected outcomes.
   "scenario_id": "resolve-ticket",
   "control": {"pipeline_id": "support", "pipeline_version": 1},
   "candidate": {"pipeline_id": "support", "pipeline_version": 2},
-  "evaluator": {"evaluator_id": "scenario-exact", "evaluator_version": 1}
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 1}
 }
+JSON
+
+xp-offline run run.json compare-001
+for arm in control candidate; do
+  cat "compare-001/$arm.json"
+  printf '\n'
+done
 ```
 
-```sh
-./xp-offline run run.json compare-001
-cat compare-001/control.json compare-001/candidate.json
-```
+Expect one summary for each arm with `status` set to `completed` and
+`accepted_by_ingress` set to `true`, followed by the two saved evaluation
+envelopes. A `score` of `true` means the trial matched expectations, and
+`false` means it differed. In each envelope, `payload.target` identifies the
+snapshot digest, scenario, pipeline version, and runtime execution.
 
-The result directory must be new and have an operator-owned parent. On completion,
-stdout contains `control` and `candidate` JSON lines with the snapshot digest,
-scenario ID, pipeline reference, execution and evaluation event IDs, status,
-boolean score, and whether event ingress accepted the envelope. `score: false`
-means the completed trial differed from expectations. A failed or unconfirmed
-trial exits nonzero. `control.json` and `candidate.json` contain the exact event
-bodies submitted to XP ingress, without raw fixture or returned state. The
-corresponding `.trial.json` files record dispatch identities before the runtime
-call so an interrupted command can be reconciled.
+## Recover an interrupted run
+
+A failed or unconfirmed trial exits nonzero. The `.trial.json` files retain
+dispatch identities, and `control.json` and `candidate.json` retain the exact
+event bodies when execution is confirmed.
 
 When ingress does not confirm custody, use the saved envelope to retry delivery
 with the same producer credential. For an unconfirmed trial, use the saved
 trial ID to reconcile with the runtime before running again. Starting a new
 comparison creates new trials.
+
+## Optional settings
 
 | Setting | Default and use |
 | --- | --- |
@@ -84,7 +84,9 @@ caps come from the published snapshot. Runtime policy can impose stricter limits
 make verify-offline
 ```
 
-The target requires Go and Docker. It builds the same `xp-offline` CLI and uses a
-disposable PostgreSQL registry, ordinary scoped artifact reads and event ingress,
-and an external runtime fixture. It checks comparison results and retained evidence
-as well as runtime denial, over-cap reporting, and ingress failure.
+The target requires Go and Docker. It runs the quick start above verbatim with the
+production CLI, a disposable PostgreSQL registry, scoped artifact storage, XP
+event ingress, and an external runtime fixture. The fixture makes the control
+score `true` and the candidate score `false`. The test checks both summaries and
+the inspected envelopes against durable ingress records. It also checks runtime
+denial, over-cap reporting, and ingress failure.

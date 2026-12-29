@@ -51,6 +51,9 @@ PY
 Expected output is `assigned A`. See the [SDK guide](docs/sdk.md) to integrate
 assignment and the [control-plane guide](docs/control-plane.md) to publish snapshots.
 
+To compare two published pipelines on one scenario, follow the
+[offline operator quick start](docs/offline.md#quick-start).
+
 ## Key concepts
 
 - A **PipelineManifest** identifies the complete treatment being evaluated: runtime, memory/retrieval, model configuration, prompts, tools, policies, and other immutable component references.

@@ -2,17 +2,20 @@
 
 Date: 2026-12-29. Go 1.26.0, Python 3.13, and disposable PostgreSQL 16.13.
 
-- `make verify-offline` passed. The acceptance test built and invoked the ordinary
-  `xp-offline` CLI. It prepared a repository-format scenario snapshot, published it
-  with two pipeline versions and the deterministic evaluator via the authenticated
-  control API, and removed the separate source fixture before the comparison.
+- `make verify-offline` passed. The acceptance test ran the shell example from the
+  [operator quick start](../offline.md#quick-start) verbatim with the production
+  `xp-offline` CLI. The harness published a repository-format scenario snapshot,
+  two immutable pipeline versions, and the deterministic evaluator through the
+  authenticated control API, then removed the separate source fixture. It supplied
+  service origins, temporary credential files, and the artifact directory through
+  environment variables.
 - The CLI obtained one terminal result per arm through the external runtime fixture.
   The fixture checked the scope, bearer credential, starting bytes, trial limits,
   deadline, and pipeline version. The control matched expectations and the
   candidate produced a completed `false` score. The saved dispatch identities
-  matched the summaries. Saved evaluation bodies matched the durable ingress
-  records byte for byte and reconciled as valid offline evidence with zero online
-  analysis units.
+  matched the summaries. The quick start printed both saved envelopes, which matched
+  the durable ingress records byte for byte and reconciled as valid offline evidence
+  with zero online analysis units.
 - Ingress unavailability preserved the first envelope and stopped dispatch. An
   over-cap receipt produced a failed evaluation and stopped dispatch. A runtime
   denial left only the dispatch identity and created no execution evidence.
