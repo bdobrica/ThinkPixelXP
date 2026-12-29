@@ -365,7 +365,7 @@ Remaining deliverables:
 Operational circuit breakers are implemented separately from statistical stopping
 (Phase 7 below). Initial S3 abstraction / RustFS development storage is implemented.
 The next ordered Phase 4 work extends the initial offline comparison with
-repeated trials and live qualification of the ThinkPixel runtime integration.
+repeated trials and tool-enabled sandbox scenarios.
 No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
@@ -395,7 +395,7 @@ model-only turn.
 Remaining deliverables:
 
 - repeated trials;
-- live reference runtime qualification and tool-enabled sandbox scenarios;
+- tool-enabled sandbox scenarios;
 - additional deterministic evaluators and trial/trajectory artifact retention;
 - enforcement of the v1 `replay_diverged` (`REPLAY_DIVERGED`) result for unsupported replay branches.
 

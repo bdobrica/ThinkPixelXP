@@ -12,7 +12,10 @@ approved ThinkPixelAG agent version, and its ThinkPixelAR runtime and profile.
 2. Configure each AR deployment for a governed Run with `ToolCalls` set to zero.
    Set its `Execution.BudgetRoute` to the approved LLMGW provider ID, model ID
    and output-token limit. Qualify the pinned, native text model's context limit
-   and USD pricing in LLMGW before enabling its budget profile.
+   and USD pricing in LLMGW before enabling its budget profile. Verify the
+   model accepts the pinned harness's Responses request, including streaming
+   and any reasoning fields. Give the scoped AG caller policy permission to
+   pin each approved agent version and request the scenario's budget.
 3. Publish a snapshot scenario with at least one turn, a USD cap, and model
    input of up to 16 KiB. The input reaches the harness as a JSON object encoded
    as text. Have each treatment return one JSON object as its last completed
@@ -59,6 +62,7 @@ trial ID conflicts, including after process restart. Reconcile recorded AG Run
 and AR Execution IDs before starting a replacement comparison.
 
 The reference path requires AR's governed Session and Execution API,
-`include=compute_release` projection and bounded-key support. It also requires
-LLMGW's version 1 Responses budget contract. The homelab acceptance record
-identifies the dependencies exercised in each check. [Verification evidence](evidence/offline-v1.md)
+`include=compute_release` projection, and bounded-key support in both the AR
+controller and the sandbox's agentd build. It also requires LLMGW's version 1
+Responses budget contract. The homelab acceptance record identifies the
+dependencies exercised in each check. [Verification evidence](evidence/offline-v1.md)

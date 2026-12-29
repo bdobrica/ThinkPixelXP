@@ -43,8 +43,7 @@ and caps in both requests. The control scored `true` and the candidate scored
 the durable XP inbox byte for byte. The disposable namespace was removed.
 
 This run qualifies the XP publication, comparison, and evidence-delivery path
-on the homelab with an external runtime fixture. Live governed A/B execution
-remains open.
+on the homelab with an external runtime fixture.
 
 ## ThinkPixel adapter acceptance
 
@@ -65,4 +64,52 @@ overspend test with a local upstream fixture, its migration rollback and
 reapply, and AR's HTTP compute release confirmation against PostgreSQL. XP
 `make verify` and `make verify-offline`, AR's Go suite and OpenAPI check, and
 LLMGW `make verify-go` passed. The second disposable namespace was removed.
-Live model, Kata and hosted governance qualification for this adapter remains open.
+
+## Live governed homelab comparison
+
+On 2026-12-29, the operator ran the published quick start with `support` versions
+5 and 6 against the same published `support-synthetic` version 1 snapshot.
+The production XP commands from `3150bdd` and AR controllers from `15e9ef0`
+ran on the operator host. Disposable AG `9ad942b` and LLMGW `9f38733` services
+ran on ARM64 K3s. The guest ran Codex 0.180.0 with the budget-compatible agentd
+in OCI manifest `sha256:360f6398a4566e43e43a8f8a9cc7aec843fce71b4f6a2ee9ceff74c6b72ec54a`
+under `kata-qemu-runtime-rs-ar331-bounded` on `k3spi-02`. An independent collector
+verified both Kata Pods. The AR APIs used separate operator-only loopback credentials.
+
+Both trial Workspaces matched the starting file retained in snapshot
+`sha256:057462ea3f404d44f0b792041f215bf695e84d000d7dd18ba674c222ea7fb99e`.
+AG admitted each Run under the approved agent version with zero tool calls and
+a USD 0.42 spending cap. XP dispatched one model turn per trial. Both
+variants used the native OpenAI Responses route `gpt-5.4-mini-2026-03-17`.
+Their pinned per-request output ceilings differed.
+[OpenAI model specifications](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+
+| Arm | Output token ceiling | Reserved USD | Measured USD | XP score | XP event ID |
+| --- | ---: | ---: | ---: | --- | --- |
+| Control, version 5 | 128 | 0.300576 | 0.0029655 | `true` | `offline-FBNLINAACYJTS2KAXHNDU55KHZ` |
+| Candidate, version 6 | 256 | 0.301152 | 0.0029655 | `true` | `offline-ZKRI3AEHTAMEWYXXCOXCCNJFEK` |
+
+| Arm | AG Run | AR Execution | Kata Pod UID |
+| --- | --- | --- | --- |
+| Control | `01a2c318-d28c-7026-8fad-e31d6f15018a` | `01a2c318-d331-7b3f-926d-179b01c3bb90` | `05b36337-1125-4150-90cd-faf26ce3a229` |
+| Candidate | `01a2c31a-2a85-7706-b83c-0785979efd36` | `01a2c31a-2b33-7610-91b3-ff3b758fd33e` | `452cf199-debe-44d0-8468-62192ac3ce39` |
+
+The gateway ledger recorded one provider request per key and zero unmeasured
+reservations. Both keys were disabled. AG reported `COMPLETED` for both Runs,
+AR reported `SUCCEEDED` and confirmed compute release, and Kubernetes showed
+both Pods and Sandboxes were gone. Both saved evaluation envelopes matched the
+records delivered through JetStream to the durable XP inbox byte for byte.
+
+A separate live gateway canary returned HTTP 402 on a second request whose
+reservation would have exceeded the lifetime cap. Earlier attempts exposed a
+qualification relay failure, the legacy-only credential check fixed in `15e9ef0`,
+and the first model's lack of reasoning support for the pinned harness request.
+XP retained unconfirmed dispatch records for the relay and credential failures.
+Both model compatibility failures produced durable failed evaluation envelopes
+and no provider budget reservations. The operator reconciled the interrupted
+Runs, confirmed compute release and disabled every execution key.
+
+XP `make verify` and `make verify-offline` passed. AR passed `go test ./...`
+and the focused credential wire, agentd, agentd server, and LLMGW adapter tests.
+The operator removed the disposable namespaces, gateway and governance state,
+scratch slots, locally imported guest image references, and operator services.

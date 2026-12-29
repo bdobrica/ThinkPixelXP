@@ -41,7 +41,7 @@ profile are available; see the [storage guide](docs/storage.md). The initial
 [offline runner](docs/offline.md) compares two published pipelines on one
 [scenario snapshot](docs/datasets.md) and records deterministic evaluation evidence.
 The [ThinkPixel adapter](docs/offline-thinkpixel.md) covers a single model-only
-turn. Live homelab qualification and repeated trials remain open.
+turn. Repeated trials and tool-enabled sandbox scenarios remain open.
 Production preregistration/closure
 adapters, late-correction policy, incremental throughput and analytical
 retention/pagination remain explicit follow-up work.
