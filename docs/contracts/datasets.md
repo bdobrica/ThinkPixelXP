@@ -33,7 +33,7 @@ sensitive strings. Source IDs must be opaque non-personal identifiers, not URLs.
 | `max_cost` | Explicit three-uppercase-letter currency label and nonnegative integer `micros` (millionths), at most 9,007,199,254,740,991. No floats/conversions. |
 | `trial_count` | 1–1000 trials per scenario **per pipeline variant**, not extra randomized production subjects. |
 
-A future runner MUST enforce these caps independently of, and no less strictly
+A runner MUST enforce these caps independently of, and no less strictly
 than, runtime/governance/resource restrictions. The fields neither allocate funds
 nor expand Run authority. Expected objects have no implicit query/evaluation DSL.
 Empty expected objects express no expected values; they do not mean a successful
@@ -84,6 +84,10 @@ Embedding fixtures retains their bytes with the snapshot without separate live
 reference leases. This is not a new retention-worker implementation, backup system,
 or guarantee that an administrator cannot erase data. Pipeline/model artifacts and
 trial results remain separate retained evidence, not part of this dataset bundle.
+
+The [offline comparison runner](offline.md) consumes one selected scenario and
+executes trial index zero per arm through its runtime adapter. It preserves the
+snapshot's `trial_count` for repeated-trial consumers.
 
 ## Compatibility
 

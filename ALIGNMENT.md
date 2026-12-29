@@ -88,6 +88,14 @@ publication; blob storage is not a dataset registry. Provenance and resource cap
 are data, not caller authentication or Run authority. Environment interpretation,
 trial execution and cap enforcement remain runtime/runner adapter responsibilities.
 
+The [offline runner contract](docs/contracts/offline.md) adds a versioned trial
+request and terminal receipt behind a replaceable runtime adapter. XP reads
+scoped published inputs, compares runtime observations with the published
+evaluator, and records standalone offline evaluation evidence. The runtime adapter
+independently authorizes execution, prepares fresh isolated state, enforces caps
+before effects, and owns teardown. Offline trials create no online assignments
+and do not add a remote operation to SDK decisions.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

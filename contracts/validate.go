@@ -8,15 +8,17 @@ import (
 	"errors"
 	"github.com/dlclark/regexp2"
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
+	"io"
 	"math/big"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 )
 
-//go:embed v1/semantic.schema.json assignment/v1/snapshot.schema.json control/v1/control.schema.json ledger/v1/*.schema.json telemetry/v1/*.schema.json statistics/v1/*.schema.json breakers/v1/*.schema.json datasets/v1/*.schema.json
+//go:embed v1/semantic.schema.json assignment/v1/snapshot.schema.json control/v1/control.schema.json ledger/v1/*.schema.json telemetry/v1/*.schema.json statistics/v1/*.schema.json breakers/v1/*.schema.json datasets/v1/*.schema.json offline/v1/*.schema.json
 var Files embed.FS
 
 const Semantic = "urn:thinkpixel:xp:contracts:1.0.0#/$defs/"
@@ -171,7 +173,7 @@ func Validate(schemaID string, data []byte) (map[string]any, error) {
 		c.AssertFormat()
 		c.UseRegexpEngine(regexEngine)
 		c.UseLoader(offlineLoader{})
-		for _, path := range []string{"v1/semantic.schema.json", "assignment/v1/snapshot.schema.json", "control/v1/control.schema.json", "ledger/v1/projection.schema.json", "ledger/v1/source-mapping.schema.json", "telemetry/v1/context.schema.json", "statistics/v1/plan.schema.json", "statistics/v1/result.schema.json", "breakers/v1/breakers.schema.json", "datasets/v1/dataset.schema.json"} {
+		for _, path := range []string{"v1/semantic.schema.json", "assignment/v1/snapshot.schema.json", "control/v1/control.schema.json", "ledger/v1/projection.schema.json", "ledger/v1/source-mapping.schema.json", "telemetry/v1/context.schema.json", "statistics/v1/plan.schema.json", "statistics/v1/result.schema.json", "breakers/v1/breakers.schema.json", "datasets/v1/dataset.schema.json", "offline/v1/offline.schema.json"} {
 			b, _ := Files.ReadFile(path)
 			var doc map[string]any
 			if json.Unmarshal(b, &doc) != nil {
@@ -201,4 +203,31 @@ func Validate(schemaID string, data []byte) (map[string]any, error) {
 		return nil, errors.New("invalid document")
 	}
 	return normalized, nil
+}
+
+// BoundedNumbers bounds numeric expansion before schema validation and exact rational comparison.
+// This is a transport resource limit, not a revision of the semantic JSON schema.
+func BoundedNumbers(body []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.UseNumber()
+	for {
+		token, err := d.Token()
+		if err == io.EOF {
+			return true
+		}
+		if err != nil {
+			return false
+		}
+		if n, ok := token.(json.Number); ok {
+			if len(n) > 4096 {
+				return false
+			}
+			if i := strings.IndexAny(string(n), "eE"); i >= 0 {
+				exponent, err := strconv.ParseInt(string(n)[i+1:], 10, 32)
+				if err != nil || exponent < -4096 || exponent > 4096 {
+					return false
+				}
+			}
+		}
+	}
 }

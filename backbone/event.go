@@ -2,15 +2,12 @@
 package backbone
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"math/big"
 	"sort"
-	"strconv"
 	"strings"
 	"thinkpixelxp/contracts"
 	xp "thinkpixelxp/sdk/go/assignment"
@@ -109,7 +106,7 @@ func fingerprint(v any) string {
 }
 
 func Parse(body []byte) (Event, error) {
-	if len(body) == 0 || len(body) > MaxEventBytes || !boundedNumbers(body) {
+	if len(body) == 0 || len(body) > MaxEventBytes || !contracts.BoundedNumbers(body) {
 		return Event{}, ErrInvalid
 	}
 	doc, err := contracts.Validate(contracts.Semantic+"EventEnvelope", body)
@@ -141,33 +138,6 @@ func Parse(body []byte) (Event, error) {
 		}
 	}
 	return e, nil
-}
-
-// Bound numeric expansion before schema validation and exact rational comparison.
-// This is a transport resource limit, not a revision of the semantic JSON schema.
-func boundedNumbers(body []byte) bool {
-	d := json.NewDecoder(bytes.NewReader(body))
-	d.UseNumber()
-	for {
-		token, err := d.Token()
-		if err == io.EOF {
-			return true
-		}
-		if err != nil {
-			return false
-		}
-		if n, ok := token.(json.Number); ok {
-			if len(n) > 4096 {
-				return false
-			}
-			if i := strings.IndexAny(string(n), "eE"); i >= 0 {
-				exponent, err := strconv.ParseInt(string(n)[i+1:], 10, 32)
-				if err != nil || exponent < -4096 || exponent > 4096 {
-					return false
-				}
-			}
-		}
-	}
 }
 
 // Both values have already passed the UTC RFC3339 schema. Preserve arbitrary

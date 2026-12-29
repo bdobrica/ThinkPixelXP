@@ -108,3 +108,9 @@ DatasetMetadata, ArtifactReference and control routes are unchanged. Old opaque
 snapshots remain valid registry artifacts; new consumers reject incompatible media
 types/releases. Adoption requires explicit preparation/publication of a new dataset
 version, not rewriting old references, fixtures or evidence.
+
+Offline comparison `1.0.0` introduces a separate [runner adapter wire release](offline.md)
+under `contracts/offline/v1/`. It reads existing publication records and writes
+unchanged v1 Evaluation envelopes with standalone offline targets. Existing
+dataset, registry, and evidence readers require no migration. Runtime adapters
+must opt into the exact supported trial and terminal release.

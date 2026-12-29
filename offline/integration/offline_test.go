@@ -1,0 +1,370 @@
+package integration_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"thinkpixelxp/backbone"
+	"thinkpixelxp/contracts"
+	cp "thinkpixelxp/controlplane"
+	"thinkpixelxp/controlplane/postgres"
+	"thinkpixelxp/datasets"
+	"thinkpixelxp/ledger"
+	"thinkpixelxp/ledger/controladapter"
+	"thinkpixelxp/objectstore"
+	"thinkpixelxp/offline"
+	xp "thinkpixelxp/sdk/go/assignment"
+)
+
+// Directory blobs are only fixture provisioning. The CLI uses the ordinary
+// production directory resolver and reads a published snapshot via scoped HTTP.
+type fixtureBlobs string
+
+func (f fixtureBlobs) GetObject(_ context.Context, key objectstore.Key) ([]byte, error) {
+	return os.ReadFile(filepath.Join(string(f), strings.TrimPrefix(key.Digest, "sha256:")))
+}
+
+func (f fixtureBlobs) PutObject(_ context.Context, key objectstore.Key, body []byte) error {
+	return os.WriteFile(filepath.Join(string(f), strings.TrimPrefix(key.Digest, "sha256:")), body, 0600)
+}
+
+func wire(t *testing.T, value any) []byte {
+	t.Helper()
+	body, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func example(t *testing.T, name string) map[string]any {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join("../..", "contracts", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data map[string]any
+	if err := json.Unmarshal(body, &data); err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestOfflineComparison(t *testing.T) {
+	dsn := os.Getenv("XP_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("run make verify-offline for an isolated PostgreSQL registry")
+	}
+	u, err := url.Parse(dsn)
+	if err != nil || u.Hostname() != "127.0.0.1" || u.Path != "/xp_control_test" {
+		t.Fatal("dedicated loopback test database required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	root := t.TempDir()
+	bin := filepath.Join(root, "xp-offline")
+	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/xp-offline")
+	build.Dir = "../.."
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build operator CLI: %v\n%s", err, output)
+	}
+
+	repo, err := postgres.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.DB.Close()
+	if err := repo.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	scope := xp.Scope{OrganizationID: "offline-" + rand.Text(), ProjectID: "support", EnvironmentID: "test"}
+	artifactDir := filepath.Join(root, scope.OrganizationID, scope.ProjectID, scope.EnvironmentID)
+	if err := os.MkdirAll(artifactDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	blobs := fixtureBlobs(artifactDir)
+	artifact := func(body []byte) xp.ArtifactReference {
+		ref := xp.ArtifactReference{Digest: objectstore.Digest(body), MediaType: "application/json"}
+		if err := blobs.PutObject(ctx, objectstore.Key{Family: "artifacts", Digest: ref.Digest}, body); err != nil {
+			t.Fatal(err)
+		}
+		return ref
+	}
+
+	operatorToken, registryToken := rand.Text()+rand.Text(), rand.Text()+rand.Text()
+	producerToken, runtimeToken := rand.Text()+rand.Text(), rand.Text()+rand.Text()
+	const producer = "offline-runner"
+	resolver := cp.DirectoryArtifacts{Root: root}
+	service := &cp.Service{Repository: repo, Artifacts: resolver}
+	registry := httptest.NewServer(cp.Handler{Service: service, Auth: cp.Tokens{
+		sha256.Sum256([]byte(operatorToken)): {ActorID: "operator", Scope: scope, Write: true},
+		sha256.Sum256([]byte(registryToken)): {ActorID: "offline-reader", Scope: scope},
+	}})
+	defer registry.Close()
+	scopeURL := registry.URL + "/v1/organizations/" + scope.OrganizationID + "/projects/" + scope.ProjectID + "/environments/" + scope.EnvironmentID
+	publish := func(method, name string, body []byte) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, method, scopeURL+name, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+operatorToken)
+		req.Header.Set("Content-Type", "application/json")
+		response, err := registry.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusNoContent {
+			t.Fatalf("publication %s failed with HTTP %d", name, response.StatusCode)
+		}
+	}
+	publish(http.MethodPut, "", nil)
+	pipelineArtifact := artifact([]byte(`{"provider":"fixture-runtime","revision":"1"}`))
+	for _, name := range []string{"pipeline", "pipeline-candidate"} {
+		pipeline := example(t, "v1/examples/"+name+".json")
+		pipeline["scope"] = scope
+		for _, value := range pipeline["components"].([]any) {
+			component := value.(map[string]any)
+			component["artifact"] = pipelineArtifact
+			if _, ok := component["configuration"]; ok {
+				component["configuration"] = pipelineArtifact
+			}
+		}
+		publish(http.MethodPost, "/pipelines", wire(t, pipeline))
+	}
+	evaluator := example(t, "v1/examples/evaluator.json")
+	evaluator["scope"] = scope
+	evaluator["implementation"] = artifact([]byte(offline.EvaluatorImplementation))
+	evaluator["configuration"] = artifact([]byte(offline.EvaluatorConfiguration))
+	evaluator["output_schema"] = artifact([]byte(offline.EvaluatorOutputSchema))
+	publish(http.MethodPost, "/evaluators", wire(t, evaluator))
+	initial := []byte(`{"ticket_status":"open"}`)
+	fixture := artifact(initial)
+	draft := example(t, "datasets/v1/draft.example.json")
+	draft["scope"] = scope
+	scenario := draft["scenarios"].([]any)[0].(map[string]any)
+	scenario["scope"], scenario["initial_state"], scenario["trial_count"] = scope, fixture, 1
+	scenario["max_turns"], scenario["max_tool_calls"], scenario["max_cost"] = 1, 0, map[string]any{"currency": "USD", "micros": 0}
+	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
+	if err != nil {
+		t.Fatal(err)
+	}
+	publish(http.MethodPost, "/datasets", metadata)
+	// Verify the runner uses the retained fixture inside the published snapshot.
+	if err := os.Remove(filepath.Join(artifactDir, strings.TrimPrefix(fixture.Digest, "sha256:"))); err != nil {
+		t.Fatal(err)
+	}
+
+	var calls atomic.Int32
+	var excessiveUsage atomic.Bool
+	runtime := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/offline-trials" || r.Header.Get("Authorization") != "Bearer "+runtimeToken {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
+		trial, schemaErr := contracts.Validate(offline.Schema+"Trial", body)
+		if err != nil || schemaErr != nil {
+			t.Error("runtime received invalid wire request")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var scopeOnWire xp.Scope
+		_ = json.Unmarshal(wire(t, trial["scope"]), &scopeOnWire)
+		pipeline := trial["pipeline"].(map[string]any)
+		version := pipeline["pipeline_version"].(json.Number).String()
+		seed, err := base64.StdEncoding.Strict().DecodeString(trial["initial_state_bytes_base64"].(string))
+		deadline, deadlineErr := time.Parse(time.RFC3339Nano, trial["deadline"].(string))
+		cost := trial["max_cost"].(map[string]any)
+		if err != nil || !bytes.Equal(seed, initial) || scopeOnWire != scope || deadlineErr != nil || !deadline.After(time.Now()) ||
+			pipeline["pipeline_id"] != "support" || version != "1" && version != "2" ||
+			trial["max_turns"] != json.Number("1") || trial["max_tool_calls"] != json.Number("0") ||
+			cost["currency"] != "USD" || cost["micros"] != json.Number("0") {
+			t.Error("runtime received mismatched scope, seed, pipeline, deadline or caps")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		calls.Add(1)
+		// Each request gets fresh state. This external fixture simulates two
+		// immutable runtime treatments without adding a mode to the XP binary.
+		var state map[string]any
+		_ = json.Unmarshal(seed, &state)
+		if version == "1" {
+			state["ticket_status"] = "resolved"
+		}
+		toolCalls := 0
+		if excessiveUsage.Load() {
+			toolCalls = 1
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"schema_version": "1.0.0", "scope": scope, "trial_id": trial["trial_id"], "execution_id": rand.Text(),
+			"pipeline": pipeline, "initial_state_digest": fixture.Digest, "turns": 1, "tool_calls": toolCalls,
+			"cost": cost, "status": "completed", "final_state": state, "outcomes": map[string]any{"resolved": version == "1"},
+		})
+	}))
+	defer runtime.Close()
+
+	outbox, err := backbone.Open(filepath.Join(root, "outbox.db"), scope, "outbox", backbone.SpoolLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer outbox.Close()
+	var rejectIngress atomic.Bool
+	handler := backbone.Handler{Scope: scope, Auth: cp.Tokens{
+		sha256.Sum256([]byte(producerToken)): {ActorID: producer, Scope: scope, Write: true},
+	}, Outbox: outbox}
+	events := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rejectIngress.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer events.Close()
+
+	request := filepath.Join(root, "request.json")
+	if err := os.WriteFile(request, wire(t, map[string]any{
+		"schema_version": "1.0.0", "dataset_id": draft["dataset_id"], "dataset_version": 1, "scenario_id": scenario["scenario_id"],
+		"control": xp.PipelineReference{PipelineID: "support", PipelineVersion: 1}, "candidate": xp.PipelineReference{PipelineID: "support", PipelineVersion: 2},
+		"evaluator": map[string]any{"evaluator_id": evaluator["evaluator_id"], "evaluator_version": 1},
+	}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XP_ORGANIZATION_ID", scope.OrganizationID)
+	t.Setenv("XP_PROJECT_ID", scope.ProjectID)
+	t.Setenv("XP_ENVIRONMENT_ID", scope.EnvironmentID)
+	t.Setenv("XP_ARTIFACT_BACKEND", "directory")
+	t.Setenv("XP_ARTIFACT_ROOT", root)
+	t.Setenv("XP_ALLOW_LOOPBACK_HTTP", "1")
+	t.Setenv("XP_OFFLINE_PRODUCER_ID", producer)
+	for _, endpoint := range []struct{ name, url, token string }{
+		{"CONTROL", registry.URL, registryToken}, {"RUNTIME", runtime.URL, runtimeToken}, {"EVENTS", events.URL, producerToken},
+	} {
+		file := filepath.Join(root, endpoint.name+".token")
+		if err := os.WriteFile(file, []byte(endpoint.token), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("XP_OFFLINE_"+endpoint.name+"_URL", endpoint.url)
+		t.Setenv("XP_OFFLINE_"+endpoint.name+"_TOKEN_FILE", file)
+	}
+
+	t.Run("recorded comparison", func(t *testing.T) {
+		dir := filepath.Join(root, "comparison")
+		output, err := exec.CommandContext(ctx, bin, "run", request, dir).Output()
+		if err != nil {
+			if exit, ok := err.(*exec.ExitError); ok {
+				t.Fatalf("run: %s\n%s", exit.Stderr, output)
+			}
+			t.Fatal(err)
+		}
+		inbox, err := backbone.Open(filepath.Join(root, "inbox.db"), scope, "inbox", backbone.InboxLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer inbox.Close()
+		decoder := json.NewDecoder(bytes.NewReader(output))
+		for _, arm := range []string{"control", "candidate"} {
+			var result offline.Result
+			if err := decoder.Decode(&result); err != nil || result.Arm != arm || !result.Accepted || result.Status != "completed" ||
+				result.Score == nil || *result.Score != (arm == "control") {
+				t.Fatalf("unexpected %s summary: %s (%v)", arm, output, err)
+			}
+			event, err := os.ReadFile(filepath.Join(dir, arm+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			intent, err := os.ReadFile(filepath.Join(dir, arm+".trial.json"))
+			var trial offline.Result
+			if err != nil || json.Unmarshal(intent, &trial) != nil || trial.TrialID != result.TrialID || trial.ExecutionID != "" {
+				t.Fatal("saved dispatch identity did not match the trial")
+			}
+			retained, found, err := outbox.Get(result.EventID)
+			if err != nil || !found || !bytes.Equal(event, retained.Body) || bytes.Contains(event, initial) {
+				t.Fatal("saved evidence did not match durable ingress or retained fixture bytes")
+			}
+			parsed, err := backbone.Parse(event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := inbox.Accept(ctx, parsed.Subject(), event); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := decoder.Decode(new(any)); err != io.EOF || calls.Load() != 2 {
+			t.Fatal("expected exactly one trial per arm")
+		}
+		projection, err := ledger.Open(filepath.Join(root, "projection.db"), scope, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer projection.Close()
+		engine := ledger.Engine{Source: inbox, Repository: projection, Registry: controladapter.Registry{Service: service}, Artifacts: controladapter.ArtifactReader{Resolver: resolver}}
+		if err := engine.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+		view, err := projection.Load()
+		if err != nil || len(view.Facts) != 2 || len(view.Units) != 0 || view.Facts[0].State != "valid" || view.Facts[1].State != "valid" {
+			t.Fatalf("offline results should reconcile without online analysis units: %v", err)
+		}
+	})
+	t.Run("ingress failure preserves the event and stops dispatch", func(t *testing.T) {
+		rejectIngress.Store(true)
+		defer rejectIngress.Store(false)
+		before := calls.Load()
+		dir := filepath.Join(root, "ingress-unavailable")
+		output, err := exec.CommandContext(ctx, bin, "run", request, dir).Output()
+		var result offline.Result
+		if err == nil || json.Unmarshal(output, &result) != nil || result.Accepted || result.EventID == "" || calls.Load() != before+1 {
+			t.Fatalf("expected one retained unacknowledged result: %s (%v)", output, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "control.json")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("over-cap receipt fails closed", func(t *testing.T) {
+		excessiveUsage.Store(true)
+		defer excessiveUsage.Store(false)
+		before := calls.Load()
+		output, err := exec.CommandContext(ctx, bin, "run", request, filepath.Join(root, "over-cap")).Output()
+		var result offline.Result
+		if err == nil || json.Unmarshal(output, &result) != nil || !result.Accepted || result.Status != "failed" ||
+			result.Score != nil || result.FailureCode != "trial_limit_mismatch" || calls.Load() != before+1 {
+			t.Fatalf("expected a retained failed measurement with no second trial: %s (%v)", output, err)
+		}
+	})
+	t.Run("runtime denial creates no execution evidence", func(t *testing.T) {
+		file := filepath.Join(root, "wrong-runtime.token")
+		if err := os.WriteFile(file, []byte(rand.Text()), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("XP_OFFLINE_RUNTIME_TOKEN_FILE", file)
+		before := calls.Load()
+		dir := filepath.Join(root, "denied")
+		output, err := exec.CommandContext(ctx, bin, "run", request, dir).Output()
+		var result offline.Result
+		if err == nil || json.Unmarshal(output, &result) != nil || result.Status != "unconfirmed" ||
+			result.ExecutionID != "" || result.EventID != "" || result.FailureCode != "runtime_unconfirmed" || calls.Load() != before {
+			t.Fatalf("expected an unconfirmed trial without an execution claim: %s (%v)", output, err)
+		}
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != "control.trial.json" {
+			t.Fatal("runtime denial left evaluation evidence")
+		}
+	})
+}

@@ -54,6 +54,7 @@ The latter now includes a synthetic dataset round trip in its disposable RustFS
 instance. The 1 MiB snapshot limit is deliberate; larger collections need an
 explicit future sharding/retention protocol rather than silently dropping fixtures.
 
-Next work is the offline runner: environment preparation/reset, A/B orchestration,
-trial execution, cap enforcement, tracing and evaluation evidence. Provenance and
-expected outcomes remain data, not measurements or Run authority.
+Use the [offline runner](offline.md) after publication to compare two pipeline
+versions on one scenario. The runtime adapter owns environment preparation and
+cap enforcement. Provenance and expected outcomes remain data, not measurements
+or Run authority.

@@ -273,9 +273,8 @@ snapshot/store integration ports.
 
 The initial Phase 2 ledger now reconciles/materializes the raw evidence backbone.
 Integrations still must connect retained assignment facts to durable submission
-without losing failures at the application boundary. Dataset metadata
-is registered now; scenario construction and offline snapshot creation remain
-Phase 4 work.
+without losing failures at the application boundary. The control plane registers
+dataset metadata. Phase 4 owns snapshot creation and offline runner orchestration.
 
 Exit criteria:
 
@@ -365,7 +364,8 @@ Remaining deliverables:
 
 Operational circuit breakers are implemented separately from statistical stopping
 (Phase 7 below). Initial S3 abstraction / RustFS development storage is implemented.
-The next ordered work is P1 offline runner orchestration (Phase 4).
+The next ordered Phase 4 work extends the initial offline comparison with
+repeated trials and a reference runtime/environment integration.
 No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
@@ -385,17 +385,16 @@ Goal: run complete pipeline variants against controlled scenarios.
 Dataset registry and immutable scenario snapshots are available; see the
 [dataset guide](docs/datasets.md) and [ADR 0011](docs/adr/0011-dataset-scenario-snapshots.md).
 The bounded snapshot retains fixture bytes, input/expected data, per-trial caps,
-trial counts and provenance. Publication still uses the existing authenticated
-registry. Trial execution/cap enforcement and production retention coordination
-are not provided by preparing these inputs.
+trial counts and provenance. Publication uses the existing authenticated registry.
+The [offline runner](docs/offline.md) compares two published pipelines on one scenario through the versioned runtime
+adapter and submits deterministic evaluation evidence. The runtime adapter owns
+Run authorization, isolation and pre-effect cap enforcement.
 
 Remaining deliverables:
 
 - repeated trials;
-- environment-adapter interface;
-- resettable local sandbox;
-- deterministic evaluators;
-- trial/trajectory/outcome storage;
+- reference runtime and resettable sandbox integration;
+- additional deterministic evaluators and trial/trajectory artifact retention;
 - enforcement of the v1 `replay_diverged` (`REPLAY_DIVERGED`) result for unsupported replay branches.
 
 Exit criteria:

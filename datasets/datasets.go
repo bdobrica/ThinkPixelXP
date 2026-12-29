@@ -179,21 +179,31 @@ func Decode(scope xp.Scope, ref xp.ArtifactReference, b []byte) (map[string]any,
 // Load requires trusted published metadata, not a manifest self-asserting that it
 // was published. Registry authentication/version immutability remains external.
 func (s Service) Load(ctx context.Context, metadata []byte) (map[string]any, error) {
-	if len(metadata) > MaxBytes || s.Blobs == nil {
+	if s.Blobs == nil {
+		return nil, ErrInvalid
+	}
+	return Load(ctx, s.Scope, metadata, func(ctx context.Context, ref xp.ArtifactReference) ([]byte, error) {
+		return s.Blobs.GetObject(ctx, store.Key{Family: "artifacts", Digest: ref.Digest})
+	})
+}
+
+// Load reads a published snapshot using only scoped artifact read access.
+func Load(ctx context.Context, scope xp.Scope, metadata []byte, read func(context.Context, xp.ArtifactReference) ([]byte, error)) (map[string]any, error) {
+	if len(metadata) > MaxBytes || read == nil {
 		return nil, ErrInvalid
 	}
 	m, err := contracts.Validate(contracts.Control+"DatasetMetadata", metadata)
-	if err != nil || scopeOf(m["scope"]) != s.Scope {
+	if err != nil || scopeOf(m["scope"]) != scope {
 		return nil, ErrInvalid
 	}
 	raw, _ := json.Marshal(m["snapshot"])
 	var ref xp.ArtifactReference
 	_ = json.Unmarshal(raw, &ref)
-	b, err := s.Blobs.GetObject(ctx, store.Key{Family: "artifacts", Digest: ref.Digest})
+	b, err := read(ctx, ref)
 	if err != nil {
 		return nil, ErrStorage
 	}
-	snapshot, err := Decode(s.Scope, ref, b)
+	snapshot, err := Decode(scope, ref, b)
 	if err != nil {
 		return nil, err
 	}

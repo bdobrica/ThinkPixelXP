@@ -19,5 +19,8 @@ test_port=${test_port##*:}
 if [[ ! "$test_port" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
+if (( $# == 0 )); then
+  set -- ./controlplane/postgres
+fi
 XP_TEST_DATABASE_URL="postgres://postgres@127.0.0.1:$test_port/xp_control_test?sslmode=disable" \
-  go test -race -count=1 -v ./controlplane/postgres
+  go test -race -count=1 -v "$@"
