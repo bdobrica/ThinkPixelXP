@@ -1,8 +1,7 @@
 # Compare two pipelines offline
 
-Run one trial per arm of a published scenario. The CLI writes one JSON summary per
-attempted arm and saves the corresponding v1 evaluation envelopes when the runtime
-confirms execution.
+Compare two versions using a published scenario's trial count. The CLI writes one
+JSON summary per attempted trial and saves each confirmed evaluation envelope.
 
 ## Quick start
 
@@ -12,8 +11,9 @@ Put `xp-offline` on your PATH. To build it from the repository root with Go
 Have a published dataset snapshot, two published pipeline versions, and a
 published [deterministic evaluator](contracts/offline.md#inputs-and-comparison)
 in the same scope. The scenario needs expected state or expected outcomes.
-Use a [runtime adapter](contracts/offline.md#runtime-adapter) that can authorize
-and execute both versions. For ThinkPixel deployments, see the
+Use a [runtime adapter](contracts/offline.md#runtime-adapter) that supports
+`1.1.0` trial requests and can authorize and execute both pipeline versions.
+For ThinkPixel deployments, see the
 [governed AR adapter guide](offline-thinkpixel.md).
 
 Export these settings for your environment. Use protected files for the three
@@ -34,7 +34,7 @@ versions. The CLI creates `compare-001`, which must be a new path.
 ```sh
 cat > run.json <<'JSON'
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "dataset_id": "support-synthetic",
   "dataset_version": 1,
   "scenario_id": "resolve-ticket",
@@ -45,23 +45,34 @@ cat > run.json <<'JSON'
 JSON
 
 xp-offline run run.json compare-001
-for arm in control candidate; do
-  cat "compare-001/$arm.json"
+for event in compare-001/*.json; do
+  case "$event" in *.trial.json) continue ;; esac
+  cat "$event"
   printf '\n'
 done
 ```
 
-Expect one summary for each arm with `status` set to `completed` and
-`accepted_by_ingress` set to `true`, followed by the two saved evaluation
-envelopes. A `score` of `true` means the trial matched expectations, and
-`false` means it differed. In each envelope, `payload.target` identifies the
-snapshot digest, scenario, pipeline version, and runtime execution.
+Expect two summaries per published `trial_count`, one for each arm at each
+zero-based `trial_index`. The CLI runs the control and candidate in that order
+for each index, with a fresh deadline, initial state and caps on every trial.
+Completed summaries show `accepted_by_ingress: true` once ingress confirms custody.
+A `score` of `true` means the trial matched expectations, and `false` means it
+differed. Each saved envelope identifies the snapshot digest, scenario, pipeline
+version, trial index, and runtime execution in `payload.target`.
+
+The published count applies to **each** version. A count of 3 can consume up to
+six times the scenario's per-trial cost cap. Use a `1.0.0` run file for one trial
+per arm, including with adapters that only support the original contract.
 
 ## Recover an interrupted run
 
-A failed or unconfirmed trial exits nonzero. The `.trial.json` files retain
-dispatch identities, and `control.json` and `candidate.json` retain the exact
-event bodies when execution is confirmed.
+After a confirmed runtime failure, the comparison runs the remaining trials and
+exits nonzero. An unconfirmed trial, inconsistent receipt, or unconfirmed ingress
+custody stops dispatch.
+The `.trial.json` files retain dispatch identities, and their matching `.json`
+files retain the exact event bodies when execution is confirmed. Index zero uses
+`control.json` and `candidate.json`. Later indices append a three-digit suffix
+such as `control-001.json`.
 
 When ingress does not confirm custody, use the saved envelope to retry delivery
 with the same producer credential. For an unconfirmed trial, use the saved
@@ -88,6 +99,6 @@ make verify-offline
 The target requires Go and Docker. It runs the quick start above verbatim with the
 production CLI, a disposable PostgreSQL registry, scoped artifact storage, XP
 event ingress, and an external runtime fixture. The fixture makes the control
-score `true` and the candidate score `false`. The test checks both summaries and
-the inspected envelopes against durable ingress records. It also checks runtime
-denial, over-cap reporting, and ingress failure.
+score `true` and the candidate score `false`. The test checks all summaries and
+saved envelopes against durable ingress records. It also checks compatibility
+with one-trial runs, runtime denial, over-cap reporting, and ingress failure.

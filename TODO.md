@@ -318,7 +318,6 @@ The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-
 verified equivalent starting state, budget enforcement, sandbox release and
 durable evaluation evidence for one governed model-only trial per arm.
 
-- [ ] Run repeated trials using the published `trial_count` per variant, with fresh isolated state, independent caps and evidence for each trial.
 - [ ] Support governed tool calls and final Workspace inspection in the ThinkPixelAR offline adapter.
 - [ ] Correlate offline trials with normal runtime OTel traces.
 - [ ] Define replay mode using recorded tool responses and return `REPLAY_DIVERGED` when a candidate leaves recorded interaction coverage.

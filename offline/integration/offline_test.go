@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +15,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -176,8 +179,10 @@ func TestOfflineComparison(t *testing.T) {
 	draft := example(t, "datasets/v1/draft.example.json")
 	draft["scope"] = scope
 	scenario := draft["scenarios"].([]any)[0].(map[string]any)
+	const trialCount = 3
 	scenario["scope"], scenario["initial_state"] = scope, fixture
-	scenario["max_turns"], scenario["max_tool_calls"], scenario["max_cost"] = 1, 0, map[string]any{"currency": "USD", "micros": 0}
+	scenario["trial_count"] = trialCount
+	scenario["max_turns"], scenario["max_tool_calls"], scenario["max_cost"] = 1, 0, map[string]any{"currency": "USD", "micros": 40}
 	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
 	if err != nil {
 		t.Fatal(err)
@@ -195,16 +200,28 @@ func TestOfflineComparison(t *testing.T) {
 	}
 
 	var calls atomic.Int32
-	var excessiveUsage atomic.Bool
+	var excessiveUsage, duplicateExecution, legacyRuntime atomic.Bool
+	type receipt struct {
+		index              int64
+		version, execution string
+		deadline           time.Time
+	}
+	var dispatched sync.Map
 	runtime := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/v1/offline-trials" || r.Header.Get("Authorization") != "Bearer "+runtimeToken {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
-		trial, schemaErr := contracts.Validate(offline.Schema+"Trial", body)
+		schema := offline.RepeatedSchema + "SupportedTrial"
+		if legacyRuntime.Load() {
+			schema = offline.Schema + "Trial"
+		}
+		trial, schemaErr := contracts.Validate(schema, body)
 		if err != nil || schemaErr != nil {
-			t.Error("runtime received invalid wire request")
+			if !legacyRuntime.Load() {
+				t.Error("runtime received invalid wire request")
+			}
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -214,15 +231,16 @@ func TestOfflineComparison(t *testing.T) {
 		version := pipeline["pipeline_version"].(json.Number).String()
 		seed, err := base64.StdEncoding.Strict().DecodeString(trial["initial_state_bytes_base64"].(string))
 		deadline, deadlineErr := time.Parse(time.RFC3339Nano, trial["deadline"].(string))
+		index, indexErr := trial["trial_index"].(json.Number).Int64()
 		cost := trial["max_cost"].(map[string]any)
 		if err != nil || !bytes.Equal(seed, initial) || scopeOnWire != scope || deadlineErr != nil || !deadline.After(time.Now()) ||
 			pipeline["pipeline_id"] != "support" || version != "1" && version != "2" ||
 			trial["dataset"].(map[string]any)["digest"] != published.Snapshot.Digest ||
 			trial["initial_state"].(map[string]any)["digest"] != fixture.Digest ||
-			trial["scenario_id"] != scenario["scenario_id"] || trial["trial_index"] != json.Number("0") ||
+			trial["scenario_id"] != scenario["scenario_id"] || indexErr != nil || index < 0 || index >= trialCount ||
 			!contracts.EqualValue(trial["input"], scenario["input"]) ||
 			trial["max_turns"] != json.Number("1") || trial["max_tool_calls"] != json.Number("0") ||
-			cost["currency"] != "USD" || cost["micros"] != json.Number("0") {
+			cost["currency"] != "USD" || cost["micros"] != json.Number("40") {
 			t.Error("runtime received mismatched trial inputs, identity, deadline or caps")
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -236,12 +254,19 @@ func TestOfflineComparison(t *testing.T) {
 			state["ticket_status"] = "resolved"
 		}
 		toolCalls := 0
-		if excessiveUsage.Load() {
+		if excessiveUsage.Load() && index == 1 {
 			toolCalls = 1
+		}
+		execution := rand.Text()
+		if duplicateExecution.Load() && version == "1" {
+			execution = "reused-execution"
+		}
+		if _, loaded := dispatched.LoadOrStore(trial["trial_id"], receipt{index, version, execution, deadline}); loaded {
+			t.Error("a trial ID was dispatched twice")
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"schema_version": "1.0.0", "scope": scope, "trial_id": trial["trial_id"], "execution_id": rand.Text(),
+			"schema_version": "1.0.0", "scope": scope, "trial_id": trial["trial_id"], "execution_id": execution,
 			"pipeline": pipeline, "initial_state_digest": fixture.Digest, "turns": 1, "tool_calls": toolCalls,
 			"cost": cost, "status": "completed", "final_state": state, "outcomes": map[string]any{"resolved": version == "1"},
 		})
@@ -308,24 +333,42 @@ func TestOfflineComparison(t *testing.T) {
 		decoder := json.NewDecoder(bytes.NewReader(output))
 		var savedEvents [][]byte
 		executions := make(map[string]bool)
-		for i, arm := range []string{"control", "candidate"} {
-			var result offline.Result
-			pipeline := xp.PipelineReference{PipelineID: "support", PipelineVersion: int64(i + 1)}
-			if err := decoder.Decode(&result); err != nil || result.Arm != arm || !result.Accepted || result.Status != "completed" ||
-				result.Pipeline != pipeline || result.Dataset.Digest != published.Snapshot.Digest || result.ScenarioID != scenario["scenario_id"] ||
-				result.ExecutionID == "" || executions[result.ExecutionID] ||
-				result.Score == nil || *result.Score != (arm == "control") {
-				t.Fatalf("unexpected %s summary: %s (%v)", arm, output, err)
+		var deadline time.Time
+		for i := range 2 * trialCount {
+			index := int64(i / 2)
+			arm := []string{"control", "candidate"}[i%2]
+			stem := arm
+			if index != 0 {
+				stem = fmt.Sprintf("%s-%03d", arm, index)
 			}
+			var result offline.Result
+			pipeline := xp.PipelineReference{PipelineID: "support", PipelineVersion: int64(i%2 + 1)}
+			if err := decoder.Decode(&result); err != nil || result.Arm != arm || !result.Accepted || result.Status != "completed" ||
+				result.TrialIndex != index || result.Pipeline != pipeline || result.Dataset.Digest != published.Snapshot.Digest ||
+				result.ScenarioID != scenario["scenario_id"] || result.ExecutionID == "" || executions[result.ExecutionID] ||
+				result.Score == nil || *result.Score != (arm == "control") {
+				t.Fatalf("unexpected summary for %s: %s (%v)", stem, output, err)
+			}
+			dispatchedTrial, found := dispatched.Load(result.TrialID)
+			if !found {
+				t.Fatalf("missing runtime dispatch for %s", stem)
+			}
+			attempt := dispatchedTrial.(receipt)
+			if attempt.index != index || attempt.version != fmt.Sprint(pipeline.PipelineVersion) ||
+				attempt.execution != result.ExecutionID || !attempt.deadline.After(deadline) {
+				t.Fatalf("runtime dispatch did not match %s or use a fresh deadline", stem)
+			}
+			deadline = attempt.deadline
 			executions[result.ExecutionID] = true
-			event, err := os.ReadFile(filepath.Join(dir, arm+".json"))
+			event, err := os.ReadFile(filepath.Join(dir, stem+".json"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			savedEvents = append(savedEvents, event)
-			intent, err := os.ReadFile(filepath.Join(dir, arm+".trial.json"))
+			savedEvents = append(savedEvents, bytes.TrimSpace(event))
+			intent, err := os.ReadFile(filepath.Join(dir, stem+".trial.json"))
 			var trial offline.Result
-			if err != nil || json.Unmarshal(intent, &trial) != nil || trial.TrialID != result.TrialID || trial.ExecutionID != "" {
+			if err != nil || json.Unmarshal(intent, &trial) != nil || trial.TrialID != result.TrialID ||
+				trial.TrialIndex != index || trial.Pipeline != pipeline || trial.ExecutionID != "" {
 				t.Fatal("saved dispatch identity did not match the trial")
 			}
 			retained, found, err := outbox.Get(result.EventID)
@@ -341,28 +384,46 @@ func TestOfflineComparison(t *testing.T) {
 					Status string `json:"status"`
 					Score  *bool  `json:"score"`
 					Target struct {
-						ExecutionID string `json:"execution_id"`
+						ExecutionID string               `json:"execution_id"`
+						TrialIndex  *int64               `json:"trial_index"`
+						Pipeline    xp.PipelineReference `json:"pipeline"`
+						Dataset     xp.ArtifactReference `json:"dataset"`
+						ScenarioID  string               `json:"scenario_id"`
 					} `json:"target"`
 				} `json:"payload"`
 			}
 			if err := json.Unmarshal(event, &evaluation); err != nil || parsed.ID() != result.EventID ||
 				evaluation.Payload.Status != result.Status || evaluation.Payload.Score == nil ||
-				*evaluation.Payload.Score != *result.Score || evaluation.Payload.Target.ExecutionID != result.ExecutionID {
-				t.Fatalf("%s evaluation did not match the summary: %v", arm, err)
+				*evaluation.Payload.Score != *result.Score {
+				t.Fatalf("%s evaluation did not match the summary: %v", stem, err)
+			}
+			target := evaluation.Payload.Target
+			if target.TrialIndex == nil || *target.TrialIndex != index || target.Pipeline != pipeline ||
+				target.Dataset.Digest != result.Dataset.Digest || target.ScenarioID != result.ScenarioID || target.ExecutionID != result.ExecutionID {
+				t.Fatalf("%s evidence target did not match the dispatched trial", stem)
 			}
 			if err := inbox.Accept(ctx, parsed.Subject(), event); err != nil {
 				t.Fatal(err)
 			}
-			t.Logf("%s completed with score %t and durable ingress custody", arm, *result.Score)
+			t.Logf("%s completed with score %t and durable ingress custody", stem, *result.Score)
 		}
-		for _, event := range savedEvents {
+		for range savedEvents {
 			var inspected json.RawMessage
-			if err := decoder.Decode(&inspected); err != nil || !bytes.Equal(inspected, bytes.TrimSpace(event)) {
-				t.Fatal("quick start did not display the saved evaluation envelopes")
+			if err := decoder.Decode(&inspected); err != nil {
+				t.Fatal("quick start did not display all saved evaluation envelopes")
 			}
+			position := slices.IndexFunc(savedEvents, func(event []byte) bool { return bytes.Equal(inspected, event) })
+			if position == -1 {
+				t.Fatal("quick start did not display a distinct saved evaluation envelope")
+			}
+			savedEvents[position] = nil
 		}
-		if err := decoder.Decode(new(any)); err != io.EOF || calls.Load() != 2 {
-			t.Fatal("expected exactly one trial per arm")
+		if err := decoder.Decode(new(any)); err != io.EOF || calls.Load() != 2*trialCount {
+			t.Fatal("expected the published number of trials per arm")
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != 4*trialCount {
+			t.Fatalf("expected one intent and one event per trial: %v", err)
 		}
 		projection, err := ledger.Open(filepath.Join(root, "projection.db"), scope, 1<<20)
 		if err != nil {
@@ -374,8 +435,13 @@ func TestOfflineComparison(t *testing.T) {
 			t.Fatal(err)
 		}
 		view, err := projection.Load()
-		if err != nil || len(view.Facts) != 2 || len(view.Units) != 0 || view.Facts[0].State != "valid" || view.Facts[1].State != "valid" {
+		if err != nil || len(view.Facts) != 2*trialCount || len(view.Units) != 0 {
 			t.Fatalf("offline results should reconcile without online analysis units: %v", err)
+		}
+		for _, fact := range view.Facts {
+			if fact.State != "valid" {
+				t.Fatalf("evaluation fact did not reconcile: %+v", fact)
+			}
 		}
 	}) {
 		return
@@ -394,15 +460,74 @@ func TestOfflineComparison(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	t.Run("over-cap receipt fails closed", func(t *testing.T) {
-		excessiveUsage.Store(true)
-		defer excessiveUsage.Store(false)
+	t.Run("later receipt violations preserve earlier evidence and stop dispatch", func(t *testing.T) {
+		for _, test := range []struct {
+			name, code, status string
+			switchOn           *atomic.Bool
+			accepted           bool
+		}{
+			{"over cap", "trial_limit_mismatch", "failed", &excessiveUsage, true},
+			{"reused execution ID", "runtime_terminal_rejected", "unconfirmed", &duplicateExecution, false},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				test.switchOn.Store(true)
+				defer test.switchOn.Store(false)
+				before := calls.Load()
+				dir := filepath.Join(t.TempDir(), "comparison")
+				output, err := exec.CommandContext(ctx, bin, "run", request, dir).Output()
+				decoder := json.NewDecoder(bytes.NewReader(output))
+				for _, arm := range []string{"control", "candidate"} {
+					var result offline.Result
+					if err := decoder.Decode(&result); err != nil || result.Arm != arm ||
+						result.TrialIndex != 0 || !result.Accepted || result.Status != "completed" {
+						t.Fatalf("index zero evidence should be preserved: %s (%v)", output, err)
+					}
+				}
+				var result offline.Result
+				if err == nil || decoder.Decode(&result) != nil || result.TrialIndex != 1 || result.Arm != "control" ||
+					result.Accepted != test.accepted || result.Status != test.status || result.Score != nil ||
+					result.FailureCode != test.code || decoder.Decode(new(any)) != io.EOF || calls.Load() != before+3 {
+					t.Fatalf("expected dispatch to stop after the invalid receipt: %s (%v)", output, err)
+				}
+				entries, err := os.ReadDir(dir)
+				want := 5
+				if test.accepted {
+					want++
+				}
+				if err != nil || len(entries) != want {
+					t.Fatalf("unexpected retained evidence after invalid receipt: %v", err)
+				}
+			})
+		}
+	})
+	t.Run("legacy run works against a legacy adapter", func(t *testing.T) {
+		legacyRuntime.Store(true)
+		defer legacyRuntime.Store(false)
+		modern, err := os.ReadFile(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		legacy := filepath.Join(workDir, "legacy.json")
+		if err := os.WriteFile(legacy, bytes.Replace(modern, []byte(`"1.1.0"`), []byte(`"1.0.0"`), 1), 0600); err != nil {
+			t.Fatal(err)
+		}
 		before := calls.Load()
-		output, err := exec.CommandContext(ctx, bin, "run", request, filepath.Join(root, "over-cap")).Output()
+		dir := filepath.Join(root, "legacy")
+		output, err := exec.CommandContext(ctx, bin, "run", legacy, dir).Output()
+		if err != nil || calls.Load() != before+2 {
+			t.Fatalf("expected only one trial per arm with a legacy request: %s (%v)", output, err)
+		}
+		for _, arm := range []string{"control", "candidate"} {
+			if _, err := os.Stat(filepath.Join(dir, arm+".json")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir = filepath.Join(root, "unsupported-repeat")
+		output, err = exec.CommandContext(ctx, bin, "run", request, dir).Output()
 		var result offline.Result
-		if err == nil || json.Unmarshal(output, &result) != nil || !result.Accepted || result.Status != "failed" ||
-			result.Score != nil || result.FailureCode != "trial_limit_mismatch" || calls.Load() != before+1 {
-			t.Fatalf("expected a retained failed measurement with no second trial: %s (%v)", output, err)
+		if err == nil || json.Unmarshal(output, &result) != nil || result.Status != "unconfirmed" ||
+			result.ExecutionID != "" || result.EventID != "" || calls.Load() != before+2 {
+			t.Fatalf("a legacy adapter must reject a repeated comparison before execution: %s (%v)", output, err)
 		}
 	})
 	t.Run("runtime denial creates no execution evidence", func(t *testing.T) {

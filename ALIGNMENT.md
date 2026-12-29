@@ -90,8 +90,9 @@ trial execution and cap enforcement remain runtime/runner adapter responsibiliti
 
 The [offline runner contract](docs/contracts/offline.md) adds a versioned trial
 request and terminal receipt behind a replaceable runtime adapter. XP reads
-scoped published inputs, compares runtime observations with the published
-evaluator, and records standalone offline evaluation evidence. The runtime adapter
+scoped published inputs, schedules each arm at the scenario's published trial
+count in a repeated run, and records standalone evidence for each confirmed trial
+using the published evaluator. The runtime adapter
 independently authorizes execution, prepares fresh isolated state, enforces caps
 before effects, and owns teardown. Offline trials create no online assignments
 and do not add a remote operation to SDK decisions.

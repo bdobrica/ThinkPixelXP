@@ -2,8 +2,8 @@
 
 Date: 2026-12-29. Go 1.26.0, Python 3.13, and disposable PostgreSQL 16.13.
 
-- `make verify-offline` passed. The acceptance test ran the shell example from the
-  [operator quick start](../offline.md#quick-start) verbatim with the production
+- `make verify-offline` passed. The acceptance test ran the original `1.0.0`
+  operator quick start verbatim with the production
   `xp-offline` CLI. The harness published a repository-format scenario snapshot,
   two immutable pipeline versions, and the deterministic evaluator through the
   authenticated control API, then removed the separate source fixture. It supplied
@@ -113,3 +113,24 @@ XP `make verify` and `make verify-offline` passed. AR passed `go test ./...`
 and the focused credential wire, agentd, agentd server, and LLMGW adapter tests.
 The operator removed the disposable namespaces, gateway and governance state,
 scratch slots, locally imported guest image references, and operator services.
+
+## Repeated-trial acceptance
+
+On 2026-12-29, `make verify-offline` ran the `1.1.0` operator quick start
+verbatim with the production CLI, a disposable PostgreSQL registry, and an
+external runtime fixture. The published count of three produced six trials
+in control/candidate pairs. The fixture verified matching retained input and
+starting state, independent deadlines, and caps of one turn, zero tool calls,
+and 40 USD micro-units per trial. Each summary and saved envelope identified the
+matching trial and execution. All six envelopes matched durable ingress
+records byte for byte and reconciled with zero online analysis units.
+
+A reused execution ID or over-cap receipt in the second pair stopped dispatch
+and preserved the first pair's evidence. The `1.0.0` quick-start request still
+ran one pair against a legacy adapter, which rejected `1.1.0` before execution.
+Ingress failure and runtime denial retained the expected recovery files.
+The ThinkPixel adapter's HTTP test confirmed a governed terminal receipt at
+index one through external AG and AR fixtures. The `1.1.0` schema passed
+Draft 2020-12 validation and trial index boundary checks. The `make verify`
+aggregate gate also passed. Repeated trials were verified with fixtures. The live
+homelab result above covers the original pair.

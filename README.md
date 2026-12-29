@@ -23,8 +23,8 @@ The [storage guide](docs/storage.md) covers the scoped S3 adapter, opt-in RustFS
 development profile and `make verify-storage` compatibility gate.
 Immutable [dataset/scenario snapshots](docs/datasets.md) now retain controlled
 offline inputs, fixtures, expectations, trial limits and provenance.
-The [offline runner](docs/offline.md) compares two published pipelines on one
-scenario and records evaluation evidence through XP event ingress.
+The [offline runner](docs/offline.md) compares two published pipelines using a
+scenario's trial count and records each evaluation through XP event ingress.
 
 The MVP is intentionally narrow: two immutable pipeline variants, deterministic assignment, explicit exposure, Intent-to-Treat analysis, offline and shadow evaluation, fixed-horizon online A/B analysis, SRM health checks, and resource/cost circuit breakers.
 

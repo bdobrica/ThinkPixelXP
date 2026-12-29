@@ -18,6 +18,7 @@ import (
 )
 
 const Schema = "urn:thinkpixel:xp:offline:1.0.0#/$defs/"
+const RepeatedSchema = "urn:thinkpixel:xp:offline:1.1.0#/$defs/"
 
 const (
 	EvaluatorImplementation = `{"algorithm":"thinkpixel-xp-exact-scenario-json","version":"1.0.0"}`
@@ -47,7 +48,7 @@ type Runner struct {
 	// Begin durably records the trial correlation before any runtime call.
 	Begin func(Result) error
 	// Record retains the exact evaluation envelope and obtains durable ingress custody.
-	Record func(ctx context.Context, arm string, envelope []byte) error
+	Record func(ctx context.Context, trial Result, envelope []byte) error
 }
 
 type evaluatorReference struct {
@@ -56,6 +57,7 @@ type evaluatorReference struct {
 }
 
 type selection struct {
+	SchemaVersion  string               `json:"schema_version"`
 	DatasetID      string               `json:"dataset_id"`
 	DatasetVersion int64                `json:"dataset_version"`
 	ScenarioID     string               `json:"scenario_id"`
@@ -70,6 +72,7 @@ type Result struct {
 	ScenarioID  string               `json:"scenario_id"`
 	Pipeline    xp.PipelineReference `json:"pipeline"`
 	TrialID     string               `json:"trial_id"`
+	TrialIndex  int64                `json:"trial_index"`
 	ExecutionID string               `json:"execution_id,omitempty"`
 	EventID     string               `json:"event_id,omitempty"`
 	Status      string               `json:"status"`
@@ -177,9 +180,9 @@ func (r Runner) prepare(ctx context.Context, run selection) (document, xp.Artifa
 	return nil, dataset, datasets.ErrInvalid
 }
 
-// Run attempts index zero for each arm. A terminal runtime failure may be
-// compared with the other arm. An unknown execution or evidence delivery failure
-// stops dispatch so the operator can reconcile without re-executing a trial.
+// Run attempts a control and candidate trial for each selected index.
+// A confirmed runtime failure is recorded and the comparison continues.
+// An unknown execution or evidence delivery failure stops dispatch for reconciliation.
 func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 	if !cp.ValidScope(r.Scope) || !cp.ValidID(r.Producer) || r.Registry == nil || r.ReadArtifact == nil ||
 		r.Runtime == nil || r.Begin == nil || r.Record == nil || r.TrialTimeout <= 0 {
@@ -188,7 +191,7 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 	if len(request) > datasets.MaxBytes || !contracts.BoundedNumbers(request) {
 		return nil, errors.New("offline request is invalid or too large")
 	}
-	doc, err := contracts.Validate(Schema+"Run", request)
+	doc, err := contracts.Validate(RepeatedSchema+"SupportedRun", request)
 	var run selection
 	if err != nil || json.Unmarshal(wire(doc), &run) != nil || run.Control == run.Candidate {
 		return nil, errors.New("offline request requires a scenario and two distinct published pipeline versions")
@@ -197,26 +200,34 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	var results []Result
-	var previousExecution string
-	for _, arm := range []struct {
+	trialCount := int64(1)
+	if run.SchemaVersion == "1.1.0" {
+		trialCount = integer(scenario["trial_count"])
+	}
+	arms := []struct {
 		name     string
 		pipeline xp.PipelineReference
-	}{{"control", run.Control}, {"candidate", run.Candidate}} {
-		if err := ctx.Err(); err != nil {
-			return results, err
+	}{{"control", run.Control}, {"candidate", run.Candidate}}
+	results := make([]Result, 0, 2*trialCount)
+	executions := make(map[string]struct{}, 2*trialCount)
+	for index := range trialCount {
+		for _, arm := range arms {
+			if err := ctx.Err(); err != nil {
+				return results, err
+			}
+			result := Result{Arm: arm.name, Pipeline: arm.pipeline, Dataset: dataset, ScenarioID: run.ScenarioID,
+				TrialID: rand.Text(), TrialIndex: index, Status: "unconfirmed"}
+			if err := r.Begin(result); err != nil {
+				result.Status, result.FailureCode = "not_started", "trial_intent_unavailable"
+				return append(results, result), err
+			}
+			result, err = r.execute(ctx, scenario, run, result, executions)
+			results = append(results, result)
+			if err != nil {
+				return results, fmt.Errorf("%s trial %d (%s): %w", arm.name, index, result.TrialID, err)
+			}
+			executions[result.ExecutionID] = struct{}{}
 		}
-		result := Result{Arm: arm.name, Pipeline: arm.pipeline, Dataset: dataset, ScenarioID: run.ScenarioID, TrialID: rand.Text(), Status: "unconfirmed"}
-		if err := r.Begin(result); err != nil {
-			result.Status, result.FailureCode = "not_started", "trial_intent_unavailable"
-			return append(results, result), err
-		}
-		result, err = r.execute(ctx, scenario, run.Evaluator, result, previousExecution)
-		results = append(results, result)
-		if err != nil {
-			return results, fmt.Errorf("%s trial %s: %w", arm.name, result.TrialID, err)
-		}
-		previousExecution = result.ExecutionID
 	}
 	for _, outcome := range results {
 		if outcome.Status == "failed" {
@@ -226,13 +237,13 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 	return results, nil
 }
 
-func (r Runner) execute(ctx context.Context, scenario document, evaluator evaluatorReference, result Result, previous string) (Result, error) {
+func (r Runner) execute(ctx context.Context, scenario document, run selection, result Result, executions map[string]struct{}) (Result, error) {
 	trial, cancel := context.WithTimeout(ctx, r.TrialTimeout)
 	defer cancel()
 	deadline, _ := trial.Deadline()
 	body, err := r.Runtime.Execute(trial, wire(document{
-		"schema_version": "1.0.0", "scope": r.Scope, "trial_id": result.TrialID, "execution_purpose": "offline",
-		"pipeline": result.Pipeline, "dataset": result.Dataset, "scenario_id": result.ScenarioID, "trial_index": 0,
+		"schema_version": run.SchemaVersion, "scope": r.Scope, "trial_id": result.TrialID, "execution_purpose": "offline",
+		"pipeline": result.Pipeline, "dataset": result.Dataset, "scenario_id": result.ScenarioID, "trial_index": result.TrialIndex,
 		"input": scenario["input"], "initial_state": scenario["initial_state"], "initial_state_bytes_base64": scenario["initial_state_bytes_base64"],
 		"max_turns": scenario["max_turns"], "max_tool_calls": scenario["max_tool_calls"], "max_cost": scenario["max_cost"],
 		"deadline": deadline.UTC().Format(time.RFC3339Nano),
@@ -248,13 +259,15 @@ func (r Runner) execute(ctx context.Context, scenario document, evaluator evalua
 	terminal, err := contracts.Validate(Schema+"Terminal", body)
 	var scope xp.Scope
 	var pipeline xp.PipelineReference
+	execution, _ := terminal["execution_id"].(string)
+	_, seen := executions[execution]
 	if err != nil || json.Unmarshal(wire(terminal["scope"]), &scope) != nil || scope != r.Scope ||
 		json.Unmarshal(wire(terminal["pipeline"]), &pipeline) != nil || pipeline != result.Pipeline ||
-		terminal["trial_id"] != result.TrialID || terminal["execution_id"] == previous {
+		terminal["trial_id"] != result.TrialID || seen {
 		result.FailureCode = "runtime_terminal_rejected"
 		return result, errors.New("runtime terminal response rejected")
 	}
-	result.ExecutionID = terminal["execution_id"].(string)
+	result.ExecutionID = execution
 	result.EventID = "offline-" + result.TrialID
 	result.Status = "failed"
 	var stop bool
@@ -275,9 +288,9 @@ func (r Runner) execute(ctx context.Context, scenario document, evaluator evalua
 		result.Score = &score
 	}
 	payload := document{
-		"evaluation_id": "scenario-" + result.TrialID, "evaluator": evaluator, "status": result.Status, "artifacts": []any{},
+		"evaluation_id": "scenario-" + result.TrialID, "evaluator": run.Evaluator, "status": result.Status, "artifacts": []any{},
 		"target": document{"execution_id": result.ExecutionID, "execution_purpose": "offline", "pipeline": result.Pipeline,
-			"dataset": result.Dataset, "scenario_id": result.ScenarioID, "trial_index": 0},
+			"dataset": result.Dataset, "scenario_id": result.ScenarioID, "trial_index": result.TrialIndex},
 	}
 	if result.Score == nil {
 		payload["failure_code"] = result.FailureCode
@@ -291,7 +304,7 @@ func (r Runner) execute(ctx context.Context, scenario document, evaluator evalua
 	if _, err := backbone.Parse(event); err != nil {
 		return result, errors.New("could not create valid evaluation evidence")
 	}
-	if err := r.Record(ctx, result.Arm, event); err != nil {
+	if err := r.Record(ctx, result, event); err != nil {
 		return result, err
 	}
 	result.Accepted = true

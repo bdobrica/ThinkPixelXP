@@ -90,6 +90,13 @@ func saveResult(dir, name string, body []byte) error {
 	return syncDirectory(dir)
 }
 
+func trialFileStem(trial offline.Result) string {
+	if trial.TrialIndex == 0 {
+		return trial.Arm
+	}
+	return fmt.Sprintf("%s-%03d", trial.Arm, trial.TrialIndex)
+}
+
 func run(ctx context.Context, args []string, output io.Writer) error {
 	if len(args) != 3 || args[0] != "run" {
 		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY")
@@ -153,17 +160,18 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		Scope: scope, Producer: producer, Registry: registry, ReadArtifact: read, Runtime: runtime, TrialTimeout: trialTimeout,
 		Begin: func(trial offline.Result) error {
 			body, err := json.Marshal(trial)
-			if err != nil || saveResult(resultsDir, trial.Arm+".trial.json", body) != nil {
+			if err != nil || saveResult(resultsDir, trialFileStem(trial)+".trial.json", body) != nil {
 				return errors.New("could not persist trial identity before dispatch")
 			}
 			return nil
 		},
-		Record: func(ctx context.Context, arm string, envelope []byte) error {
-			if err := saveResult(resultsDir, arm+".json", envelope); err != nil {
+		Record: func(ctx context.Context, trial offline.Result, envelope []byte) error {
+			name := trialFileStem(trial) + ".json"
+			if err := saveResult(resultsDir, name, envelope); err != nil {
 				return errors.New("could not persist evaluation envelope")
 			}
 			if err := events.Publish(ctx, envelope); err != nil {
-				return fmt.Errorf("evaluation saved as %s.json but ingress did not confirm custody: %w", arm, err)
+				return fmt.Errorf("evaluation saved as %s but ingress did not confirm custody: %w", name, err)
 			}
 			return nil
 		},

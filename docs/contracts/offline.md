@@ -1,9 +1,11 @@
-# Offline comparison 1.0.0
+# Offline comparison
 
-The [offline schema](../../contracts/offline/v1/offline.schema.json) defines the
-operator's `Run` document and the runtime adapter's `Trial` and `Terminal` wire
-messages. The existing dataset, registry, and evidence releases supply the
-published inputs and recorded results. MUST and MUST NOT are normative.
+The [1.0.0 schema](../../contracts/offline/v1/offline.schema.json) defines
+`Run`, `Trial`, and `Terminal`. The
+[1.1.0 schema](../../contracts/offline/v1/offline-1.1.schema.json) adds
+repeated-trial `Run` and `Trial` versions. Both use the same `1.0.0` terminal
+receipt and evaluation envelope. The existing dataset and registry releases
+supply the published inputs. MUST and MUST NOT are normative.
 
 ## Inputs and comparison
 
@@ -11,8 +13,19 @@ Use one explicitly selected scoped dataset version, one scenario ID, two distinc
 published pipeline versions in control/candidate order, and one published
 deterministic evaluator version. XP reads these records through the authenticated
 control API. The dataset snapshot and its initial-state bytes are verified by
-exact digest. The runner uses index zero for each arm. The snapshot's `trial_count`
-is preserved for consumers that perform repeated trials.
+exact digest.
+
+| Run version | Dispatch |
+| --- | --- |
+| `1.0.0` | One `1.0.0` trial at index zero per arm. |
+| `1.1.0` | One `1.1.0` trial per arm at every index from zero through the scenario's published `trial_count - 1`. |
+
+The runner dispatches sequentially, control then candidate at each index.
+Every trial gets its own correlation ID, deadline, and full published per-trial
+caps. Input and initial-state data are identical across all trials. Both arms
+reuse their selected immutable pipeline references. The `1.1.0` trial version
+allows indices from 0 to 999, including at the first dispatch, so an adapter
+that only validates `1.0.0` can reject the request before execution.
 
 The initial evaluator recognizes these exact published artifact bytes, with no
 trailing newline:
@@ -34,10 +47,10 @@ Expected data stays in XP and is omitted from the trial request.
 
 The configured adapter serves `POST /v1/offline-trials` with JSON and independently
 scoped caller authentication. XP supplies an opaque correlation `trial_id`, exact
-pipeline and snapshot references, the scenario input, the retained initial-state
-reference and bytes, and per-trial caps and deadline. Artifact locators carry no
-retrieval authority. Expected results and control or evidence credentials never
-cross this boundary.
+pipeline and snapshot references, the scenario ID and zero-based trial index,
+the scenario input, the retained initial-state reference and bytes, and per-trial
+caps and deadline. Artifact locators carry no retrieval authority. Expected
+results and control or evidence credentials never cross this boundary.
 
 The adapter MUST:
 
@@ -68,22 +81,26 @@ Runtime and publication adapters can be implemented independently of any specifi
 ThinkPixel runtime. The v1 endpoint is an adapter contract, separate from the
 ThinkPixelAR API.
 
-The [ThinkPixel reference adapter](../offline-thinkpixel.md) implements
-one model-only AR turn with zero tool authority. Its trusted deployment binding
-authorizes exact scoped pipeline manifests and whole-runtime component digests.
+The [ThinkPixel reference adapter](../offline-thinkpixel.md) supports both trial
+versions and implements one model-only AR turn per trial with zero tool authority.
+Its trusted deployment binding authorizes exact scoped pipeline manifests and
+whole-runtime component digests.
 It uses authenticated AG Run admission and AR's governed Session, Execution,
-event replay, and compute release APIs. XP's wire shapes are unchanged.
+event replay, and compute release APIs.
 
 ## Evidence and recovery
 
-XP validates the response scope, trial and pipeline identities, uniqueness of the
-pair's execution IDs, fixture digest, and measured usage. An inconsistent fixture
-or usage receipt produces a failed evaluation and stops further dispatch. A
-transport error, invalid receipt identity, or a request deadline without a
-terminal response is unconfirmed. XP stops dispatch and emits no evaluation for
-that trial. The CLI durably records the trial ID before submitting the runtime
+XP validates the response scope, trial and pipeline identities, uniqueness of
+execution IDs across the comparison, fixture digest, and measured usage. An
+inconsistent fixture or usage receipt produces a failed evaluation and stops
+further dispatch. A transport error, invalid receipt identity, or a request
+deadline without a terminal response is unconfirmed. XP stops dispatch and
+emits no evaluation for that trial. The CLI records the trial ID durably before submitting the runtime
 request. Reconcile using that ID with the runtime owner before starting a new run.
-The runner never retries a trial with an unknown disposition.
+The runner never retries a trial with an unknown disposition. A confirmed
+runtime failure with consistent fixture and usage evidence produces a failed
+evaluation and lets the remaining trials proceed. A comparison with any failed
+trial exits nonzero.
 
 Each confirmed trial yields an ordinary v1 `Evaluation` envelope with purpose
 `evaluation` and an `offline` target containing the dataset digest, scenario ID,

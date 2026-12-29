@@ -85,9 +85,9 @@ reference leases. This is not a new retention-worker implementation, backup syst
 or guarantee that an administrator cannot erase data. Pipeline/model artifacts and
 trial results remain separate retained evidence, not part of this dataset bundle.
 
-The [offline comparison runner](offline.md) consumes one selected scenario and
-executes trial index zero per arm through its runtime adapter. It preserves the
-snapshot's `trial_count` for repeated-trial consumers.
+The [offline comparison runner](offline.md) consumes one selected scenario.
+A `1.1.0` run uses the published `trial_count` for each variant with fresh
+runtime state at each index. A `1.0.0` run executes trial index zero per variant.
 
 ## Compatibility
 

@@ -153,8 +153,11 @@ func (a *Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var t trial
-	if _, err := contracts.Validate(offline.Schema+"Trial", raw); err != nil ||
-		!contracts.BoundedNumbers(raw) || json.Unmarshal(raw, &t) != nil {
+	if !contracts.BoundedNumbers(raw) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if _, err := contracts.Validate(offline.RepeatedSchema+"SupportedTrial", raw); err != nil || json.Unmarshal(raw, &t) != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}

@@ -364,8 +364,6 @@ Remaining deliverables:
 
 Operational circuit breakers are implemented separately from statistical stopping
 (Phase 7 below). Initial S3 abstraction / RustFS development storage is implemented.
-Phase 4 extends the initial comparison with repeated trials first, followed by
-tool-enabled sandbox scenarios.
 No statistics result grants lifecycle or Run authority.
 
 Primary estimator: Intent-to-Treat.
@@ -386,18 +384,17 @@ Dataset registry and immutable scenario snapshots are available; see the
 [dataset guide](docs/datasets.md) and [ADR 0011](docs/adr/0011-dataset-scenario-snapshots.md).
 The bounded snapshot retains fixture bytes, input/expected data, per-trial caps,
 trial counts and provenance. Publication uses the existing authenticated registry.
-The [offline runner](docs/offline.md) compares two published pipelines on one scenario through the versioned runtime
-adapter and submits deterministic evaluation evidence. The runtime adapter owns
+The [offline runner](docs/offline.md) runs each published pipeline against the
+selected scenario at its published trial count and submits deterministic evidence
+for each trial. The runtime adapter owns
 Run authorization, isolation and pre-effect cap enforcement. The
 [ThinkPixel adapter](docs/offline-thinkpixel.md) supports a single governed
-model-only turn per arm. The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-comparison)
+model-only turn per trial. The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-comparison)
 verified equivalent starting state, budget enforcement, sandbox release and
 durable evaluation evidence.
 
 Remaining deliverables:
 
-- Use the published `trial_count` per variant with fresh isolated state,
-  independent caps and evidence for each trial.
 - Support governed tool calls and final Workspace inspection.
 - Add deterministic evaluators and retain trial and trajectory artifacts.
 - Use recorded tool responses during replay and return the v1 `replay_diverged`

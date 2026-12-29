@@ -1,7 +1,8 @@
 # Run an offline comparison with ThinkPixelAR
 
-Use this adapter for a first-turn, model-only comparison with an expected
-outcomes object. Publish one runtime component per pipeline version. Its
+Use this adapter for model-only trials with an expected outcomes object. It
+supports both the single-pair `1.0.0` and repeated `1.1.0` run versions.
+Publish one runtime component per pipeline version. Its
 immutable artifact represents the complete approved treatment. Each version
 has a deployment binding for that artifact, the exact XP publication, the
 approved ThinkPixelAG agent version, and its ThinkPixelAR runtime and profile.

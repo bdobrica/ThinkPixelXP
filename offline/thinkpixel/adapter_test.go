@@ -146,9 +146,9 @@ func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
 			Pipeline: pipeline, ManifestDigest: objectstore.Digest(manifest), ArtifactDigest: artifactDigest, AgentID: agent, VersionDigest: versionDigest,
 			RuntimeSpec: "spec", Profile: "profile", InitialDigest: initialDigest, SourceReference: "ticket-fixture", Runtime: runtime,
 		}}}
-	body := record{"schema_version": "1.0.0", "scope": scope, "trial_id": "trial-001", "execution_purpose": "offline",
+	body := record{"schema_version": "1.1.0", "scope": scope, "trial_id": "trial-001", "execution_purpose": "offline",
 		"pipeline": pipeline, "dataset": record{"digest": objectstore.Digest([]byte("dataset")), "media_type": "application/json"},
-		"scenario_id": "resolve-ticket", "trial_index": 0, "input": record{"request": "Resolve the ticket"},
+		"scenario_id": "resolve-ticket", "trial_index": 1, "input": record{"request": "Resolve the ticket"},
 		"initial_state": record{"digest": initialDigest, "media_type": "application/json"}, "initial_state_bytes_base64": initial,
 		"max_turns": 1, "max_tool_calls": 0, "max_cost": cost{Currency: "USD", Micros: 40}, "deadline": deadline.Format(time.RFC3339Nano)}
 	call := func(handler *Adapter) *httptest.ResponseRecorder {
@@ -184,10 +184,15 @@ func TestAdapterConfirmsAnAuthorizedModelOnlyTrial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	body["schema_version"], body["trial_index"] = "1.0.0", 0
 	if duplicate := call(restart); duplicate.Code != http.StatusConflict || dispatches.Load() != 1 || admissions.Load() != 1 {
-		t.Fatal("duplicate trial dispatched again")
+		t.Fatal("duplicate trial dispatched again using the legacy schema")
 	}
-	body["trial_id"], body["max_turns"] = "denied", 0
+	body["schema_version"], body["trial_index"], body["trial_id"] = "1.1.0", 1000, "invalid-index"
+	if denied := call(restart); denied.Code != http.StatusBadRequest || dispatches.Load() != 1 || admissions.Load() != 1 {
+		t.Fatal("out-of-range trial reached a runtime")
+	}
+	body["trial_id"], body["trial_index"], body["max_turns"] = "denied", 2, 0
 	if denied := call(restart); denied.Code != http.StatusUnprocessableEntity || dispatches.Load() != 1 || admissions.Load() != 1 {
 		t.Fatal("zero-turn trial reached a runtime")
 	}
