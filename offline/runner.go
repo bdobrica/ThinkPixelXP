@@ -20,6 +20,8 @@ import (
 
 const Schema = "urn:thinkpixel:xp:offline:1.0.0#/$defs/"
 const RepeatedSchema = "urn:thinkpixel:xp:offline:1.1.0#/$defs/"
+const TimedSchema = "urn:thinkpixel:xp:offline:1.3.0#/$defs/"
+const timedVersion = "1.3.0"
 
 // Registry reads immutable publications from an authenticated scope.
 type Registry interface {
@@ -171,7 +173,7 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 	if len(request) > datasets.MaxBytes || !contracts.BoundedNumbers(request) {
 		return nil, errors.New("offline request is invalid or too large")
 	}
-	doc, err := contracts.Validate(replay.Schema+"SupportedRun", request)
+	doc, err := contracts.Validate(TimedSchema+"SupportedRun", request)
 	var run selection
 	if err != nil || json.Unmarshal(wire(doc), &run) != nil || run.Control == run.Candidate {
 		return nil, errors.New("offline request requires a scenario and two distinct published pipeline versions")
@@ -180,7 +182,7 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	score, err := r.resolveEvaluator(ctx, run.Evaluator, scenario)
+	score, err := r.resolveEvaluator(ctx, run, scenario)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +262,10 @@ func (r Runner) execute(ctx context.Context, scenario document, run selection, r
 	}
 	purpose, terminalSchema := "offline", Schema+"Terminal"
 	artifacts := []xp.ArtifactReference{}
-	if recording != nil {
+	switch {
+	case run.SchemaVersion == timedVersion:
+		terminalSchema = TimedSchema + "Terminal"
+	case recording != nil:
 		purpose, terminalSchema = "replay", replay.Schema+"Terminal"
 		request["execution_purpose"] = purpose
 		request["recording"], request["recording_bytes_base64"] = run.Recording, recording

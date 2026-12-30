@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:evaluators:trial-latency:1.0.0",
+  "title": "Trial latency evaluator configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["max_duration_ms"],
+  "properties": {
+    "max_duration_ms": {"$ref": "urn:thinkpixel:xp:offline:1.3.0#/$defs/DurationMillis"}
+  }
+}

@@ -200,13 +200,18 @@ func TestOfflineComparison(t *testing.T) {
 	costEvaluator["implementation"] = artifact([]byte(`{"algorithm":"thinkpixel-xp-trial-cost","version":"1.0.0"}`))
 	costEvaluator["configuration"] = artifact([]byte(documentedExample(t, "offline-trial-cost-config", "json")))
 	publish(http.MethodPost, "/evaluators", wire(t, costEvaluator))
+	latencyEvaluator := maps.Clone(evaluator)
+	latencyEvaluator["evaluator_version"] = 6
+	latencyEvaluator["implementation"] = artifact([]byte(`{"algorithm":"thinkpixel-xp-trial-latency","version":"1.0.0"}`))
+	latencyEvaluator["configuration"] = artifact([]byte(documentedExample(t, "offline-trial-latency-config", "json")))
+	publish(http.MethodPost, "/evaluators", wire(t, latencyEvaluator))
 	// A schema that exists on disk still cannot be loaded by reference.
 	externalSchemaPath := filepath.Join(root, "external-schema.json")
 	if err := os.WriteFile(externalSchemaPath, []byte(`{"type":"object"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	externalSchema := maps.Clone(schemaEvaluator)
-	externalSchema["evaluator_version"] = 6
+	externalSchema["evaluator_version"] = 7
 	externalSchema["configuration"] = artifact(wire(t, map[string]string{
 		"$ref": (&url.URL{Scheme: "file", Path: externalSchemaPath}).String(),
 	}))
@@ -231,6 +236,9 @@ func TestOfflineComparison(t *testing.T) {
 	costScenario := maps.Clone(schemaScenario)
 	const costScenarioID = "check-ticket-cost"
 	costScenario["scenario_id"] = costScenarioID
+	latencyScenario := maps.Clone(schemaScenario)
+	const latencyScenarioID = "check-ticket-latency"
+	latencyScenario["scenario_id"] = latencyScenarioID
 	toolScenario := maps.Clone(scenario)
 	const toolScenarioID = "resolve-ticket-with-tool"
 	toolScenario["scenario_id"] = toolScenarioID
@@ -252,7 +260,7 @@ func TestOfflineComparison(t *testing.T) {
 	replayScenario["trial_count"], replayScenario["max_tool_calls"] = 1, 2
 	replayScenario["expected_state"] = map[string]any{}
 	replayScenario["expected_outcomes"] = map[string]any{"ticket_status": "resolved"}
-	draft["scenarios"] = []any{scenario, fieldScenario, schemaScenario, toolScenario, toolCountScenario, costScenario, replayScenario}
+	draft["scenarios"] = []any{scenario, fieldScenario, schemaScenario, toolScenario, toolCountScenario, costScenario, latencyScenario, replayScenario}
 	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +278,7 @@ func TestOfflineComparison(t *testing.T) {
 	}
 
 	var calls atomic.Int32
-	var excessiveUsage, duplicateExecution, legacyRuntime atomic.Bool
+	var excessiveUsage, duplicateExecution, legacyRuntime, omitDuration atomic.Bool
 	type receipt struct {
 		index              int64
 		version, execution string
@@ -288,6 +296,9 @@ func TestOfflineComparison(t *testing.T) {
 			schema = offline.Schema + "Trial"
 		}
 		trial, schemaErr := contracts.Validate(schema, body)
+		if schemaErr != nil && !legacyRuntime.Load() {
+			trial, schemaErr = contracts.Validate(offline.TimedSchema+"Trial", body)
+		}
 		if err != nil || schemaErr != nil {
 			if !legacyRuntime.Load() {
 				t.Error("runtime received invalid wire request")
@@ -311,6 +322,8 @@ func TestOfflineComparison(t *testing.T) {
 			expectedScenario = schemaScenario
 		case costScenarioID:
 			expectedScenario = costScenario
+		case latencyScenarioID:
+			expectedScenario = latencyScenario
 		}
 		if err != nil || !bytes.Equal(seed, initial) || scopeOnWire != scope || deadlineErr != nil || !deadline.After(time.Now()) ||
 			pipeline["pipeline_id"] != "support" || version != "1" && version != "2" ||
@@ -347,6 +360,8 @@ func TestOfflineComparison(t *testing.T) {
 		case costScenarioID:
 			state, outcomes = map[string]any{}, map[string]any{}
 			cost["micros"] = map[string]int{"1": 10, "2": 25}[version]
+		case latencyScenarioID:
+			state, outcomes = map[string]any{}, map[string]any{}
 		}
 		toolCalls := 0
 		if excessiveUsage.Load() && index == 1 {
@@ -360,11 +375,18 @@ func TestOfflineComparison(t *testing.T) {
 			t.Error("a trial ID was dispatched twice")
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		terminal := map[string]any{
 			"schema_version": "1.0.0", "scope": scope, "trial_id": trial["trial_id"], "execution_id": execution,
 			"pipeline": pipeline, "initial_state_digest": fixture.Digest, "turns": 1, "tool_calls": toolCalls,
 			"cost": cost, "status": "completed", "final_state": state, "outcomes": outcomes,
-		})
+		}
+		if trial["schema_version"] == "1.3.0" {
+			terminal["schema_version"] = "1.3.0"
+			if !omitDuration.Load() {
+				terminal["duration_ms"] = map[string]int{"1": 400, "2": 650}[version]
+			}
+		}
+		_ = json.NewEncoder(w).Encode(terminal)
 	}))
 	defer runtime.Close()
 
@@ -640,7 +662,7 @@ func TestOfflineComparison(t *testing.T) {
 			t.Fatal(err)
 		}
 		externalRun := filepath.Join(dir, "external-schema-run.json")
-		if err := os.WriteFile(externalRun, bytes.Replace(original, []byte(`"evaluator_version": 3`), []byte(`"evaluator_version": 6`), 1), 0600); err != nil {
+		if err := os.WriteFile(externalRun, bytes.Replace(original, []byte(`"evaluator_version": 3`), []byte(`"evaluator_version": 7`), 1), 0600); err != nil {
 			t.Fatal(err)
 		}
 		output, err := exec.CommandContext(ctx, bin, "run", externalRun, filepath.Join(dir, "external-schema-results")).CombinedOutput()
@@ -669,6 +691,38 @@ func TestOfflineComparison(t *testing.T) {
 		checkEvaluatorExample(t, "offline-trial-cost-acceptance", costScenarioID, "cost-compare-001", 5)
 		if calls.Load() != before+2 {
 			t.Fatal("expected one cost evaluation per arm")
+		}
+	})
+	t.Run("trial latency quick start", func(t *testing.T) {
+		before := calls.Load()
+		dir := checkEvaluatorExample(t, "offline-trial-latency-acceptance", latencyScenarioID, "latency-compare-001", 6)
+		if calls.Load() != before+2 {
+			t.Fatal("expected one latency evaluation per arm")
+		}
+		run := filepath.Join(dir, "latency-run.json")
+		body, err := os.ReadFile(run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		legacy := filepath.Join(dir, "legacy-run.json")
+		if err := os.WriteFile(legacy, bytes.Replace(body, []byte(`"1.3.0"`), []byte(`"1.1.0"`), 1), 0600); err != nil {
+			t.Fatal(err)
+		}
+		output, err := exec.CommandContext(ctx, bin, "run", legacy, filepath.Join(dir, "legacy-results")).CombinedOutput()
+		if err == nil || !bytes.Contains(output, []byte("latency evaluator requires an offline 1.3.0 run")) || calls.Load() != before+2 {
+			t.Fatalf("latency evaluation with a legacy run must fail before dispatch: %s (%v)", output, err)
+		}
+		omitDuration.Store(true)
+		defer omitDuration.Store(false)
+		results := filepath.Join(dir, "invalid-receipt")
+		output, err = exec.CommandContext(ctx, bin, "run", run, results).Output()
+		var result offline.Result
+		if err == nil || json.Unmarshal(output, &result) != nil || result.Status != "unconfirmed" ||
+			result.FailureCode != "runtime_terminal_rejected" || result.Score != nil || calls.Load() != before+3 {
+			t.Fatalf("missing receipt duration must stop dispatch without a score: %s (%v)", output, err)
+		}
+		if entries, err := os.ReadDir(results); err != nil || len(entries) != 1 || entries[0].Name() != "control.trial.json" {
+			t.Fatal("missing receipt duration left evaluation evidence")
 		}
 	})
 	t.Run("tool-enabled quick start", func(t *testing.T) {

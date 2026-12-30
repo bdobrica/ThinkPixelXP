@@ -234,6 +234,49 @@ In the acceptance example, the control reports 10 USD micros and scores
 complete within the 40 USD micros cap, and both saved evaluations identify
 `state-check` version 5 in `payload.evaluator`.
 
+## Assert a maximum trial duration
+
+Use the quick start environment with a runtime adapter that supports
+[`1.3.0` timed trials](contracts/offline.md#timed-trial-receipts). Publish
+`state-check` version 6 using the [evaluator definition example](../contracts/v1/examples/evaluator.json)
+and the [latency evaluator artifacts](contracts/offline.md#trial-latency-evaluator).
+Store this JSON as its configuration artifact.
+
+<!-- offline-trial-latency-config -->
+```json
+{"max_duration_ms":500}
+```
+
+Publish `check-ticket-latency` with one trial per arm, `max_turns: 1`,
+`max_tool_calls: 0`, a cost cap, and empty `expected_state` and
+`expected_outcomes`. Run the comparison in a new directory you own.
+
+<!-- offline-trial-latency-acceptance -->
+```sh
+cat > latency-run.json <<'JSON'
+{
+  "schema_version": "1.3.0",
+  "dataset_id": "support-synthetic",
+  "dataset_version": 1,
+  "scenario_id": "check-ticket-latency",
+  "control": {"pipeline_id": "support", "pipeline_version": 1},
+  "candidate": {"pipeline_id": "support", "pipeline_version": 2},
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 6}
+}
+JSON
+
+xp-offline run latency-run.json latency-compare-001
+for arm in control candidate; do
+  cat "latency-compare-001/$arm.json"
+  printf '\n'
+done
+```
+
+In the acceptance example, the runtime reports 400 ms for the control and
+650 ms for the candidate. Both complete. The control scores `true` and the
+candidate scores `false`. Both saved evaluations identify `state-check`
+version 6 in `payload.evaluator`.
+
 ## Compare a tool-enabled scenario
 
 Publish a synthetic scenario with a fresh Workspace fixture, one trial per

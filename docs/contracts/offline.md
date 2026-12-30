@@ -6,6 +6,8 @@ The [1.0.0 schema](../../contracts/offline/v1/offline.schema.json) defines
 repeated-trial `Run` and `Trial` versions. Both use the same `1.0.0` terminal
 receipt. The [1.2.0 schema](../../contracts/offline/v1/offline-1.2.schema.json)
 adds replay-specific `Run`, `Trial`, `Terminal`, and `Recording` documents.
+The [1.3.0 schema](../../contracts/offline/v1/offline-1.3.schema.json) adds
+`Run`, `Trial`, and `Terminal` documents for offline trials with measured duration.
 All versions use the existing evaluation envelope and published dataset and
 registry inputs. MUST and MUST NOT are normative.
 
@@ -22,6 +24,7 @@ exact digest.
 | `1.0.0` | One `1.0.0` trial at index zero per arm. |
 | `1.1.0` | One `1.1.0` trial per arm at every index from zero through the scenario's published `trial_count - 1`. |
 | `1.2.0` | One replay trial per arm at each published index using the same recording and a fresh cursor. |
+| `1.3.0` | One timed offline trial per arm at each published index. |
 
 The runner dispatches sequentially, control then candidate at each index.
 Every trial gets its own correlation ID, deadline, and full published per-trial
@@ -135,6 +138,25 @@ have no effect on the score. Failed and diverged trials retain their
 scoreless statuses. Each saved evaluation pins the selected published
 evaluator version using the existing evidence contract.
 
+### Trial latency evaluator
+
+Publish a deterministic evaluator version with these artifacts.
+
+| Evaluator field | Content |
+| --- | --- |
+| `implementation` | Exact bytes `{"algorithm":"thinkpixel-xp-trial-latency","version":"1.0.0"}` with no trailing newline. |
+| `configuration` | A JSON object with one required integer, `max_duration_ms`, from 0 through 9007199254740991. See the [configuration schema](../../contracts/offline/v1/trial-latency-1.0.schema.json). |
+| `output_schema` | Exact bytes `{"type":"boolean"}` with no trailing newline. |
+
+XP verifies the scoped published artifacts by digest, validates their
+configuration, and requires a `1.3.0` run before dispatch. After receipt and cap
+validation, a completed trial scores `true` when its `duration_ms` is at most
+`max_duration_ms` and `false` when it exceeds that threshold. Scenario
+expectations, final state and outcomes have no effect on the score. The
+threshold applies to scoring. The trial deadline and scenario caps still
+govern execution, and failed trials remain scoreless. Both arms pin the
+published evaluator version in their evaluation envelopes.
+
 ## Runtime adapter
 
 The configured adapter serves `POST /v1/offline-trials` with JSON and independently
@@ -193,6 +215,23 @@ For that binding, `final_state` is the object with the single
 final-state object and preserves the existing receipt shape.
 It uses authenticated AG Run admission and AR's governed Session, Execution,
 event replay, and compute release APIs.
+
+### Timed trial receipts
+
+A `1.3.0` trial uses purpose `offline` and requires a matching `1.3.0` terminal
+receipt for either terminal status. Adapters MUST reject unsupported trial
+versions before executing. The receipt MUST report `duration_ms` as a
+nonnegative integer no greater than 9007199254740991.
+
+The runtime MUST measure elapsed time on a monotonic clock for the identified
+execution. Start immediately before executing the pipeline, after admission,
+environment preparation and any wait to begin execution. End when the runtime
+determines the terminal outcome and the pipeline has stopped executing. Include
+waits during execution, such as model and tool calls. Exclude teardown,
+receipt transport, and XP processing. Round any fractional millisecond up to
+the next integer. Deduplication preserves the measurement for that execution.
+XP validates the required duration before scoring. A missing or invalid
+duration, or a receipt version mismatch, leaves the trial unconfirmed.
 
 ## Recorded tool replay
 

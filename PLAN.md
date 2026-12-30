@@ -401,7 +401,6 @@ verified one covered read and one uncovered call without live tool access.
 
 Remaining deliverables:
 
-- Add deterministic latency assertions.
 - Retain trial and trajectory artifacts.
 
 Exit criteria:

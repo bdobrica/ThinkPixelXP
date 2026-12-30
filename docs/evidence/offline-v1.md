@@ -395,3 +395,17 @@ and scores `true`. The candidate reports 25 USD micros and scores `false`
 against the evaluator's 20 USD micros threshold. Both evaluations complete,
 pin published `state-check` version 5, and match the durable ingress records
 byte for byte.
+
+## Trial latency evaluator acceptance
+
+`make verify-offline` publishes `state-check` version 6 with the
+[500 ms quick start](../offline.md#assert-a-maximum-trial-duration) configuration
+and runs its shell example verbatim through the production `xp-offline` CLI.
+A disposable PostgreSQL registry, scoped artifacts, event ingress, and an
+external runtime fixture supply the environment. The fixture returns `1.3.0`
+receipts reporting 400 ms for control and 650 ms for candidate. Both trials
+complete, with scores of `true` and `false` respectively. Both saved evaluations
+pin `state-check` version 6 and match durable ingress byte for byte. The check
+also verifies that the latency evaluator rejects a legacy run before dispatch
+and that a missing duration leaves the trial unconfirmed with only its trial
+intent on disk.

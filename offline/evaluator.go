@@ -25,12 +25,15 @@ const (
 	toolCallCountConfiguration     = "urn:thinkpixel:xp:evaluators:tool-call-count:1.0.0"
 	trialCostImplementation        = `{"algorithm":"thinkpixel-xp-trial-cost","version":"1.0.0"}`
 	trialCostConfiguration         = "urn:thinkpixel:xp:evaluators:trial-cost:1.0.0"
+	trialLatencyImplementation     = `{"algorithm":"thinkpixel-xp-trial-latency","version":"1.0.0"}`
+	trialLatencyConfiguration      = "urn:thinkpixel:xp:evaluators:trial-latency:1.0.0"
 )
 
 // scoreTrial scores a confirmed completed trial using the selected published evaluator.
 type scoreTrial func(terminal document) bool
 
-func (r Runner) resolveEvaluator(ctx context.Context, ref evaluatorReference, scenario document) (scoreTrial, error) {
+func (r Runner) resolveEvaluator(ctx context.Context, run selection, scenario document) (scoreTrial, error) {
+	ref := run.Evaluator
 	_, definition, err := r.published(ctx, cp.Evaluators, contracts.Semantic+"EvaluatorDefinition", "evaluator", ref.ID, ref.Version)
 	if err != nil {
 		return nil, err
@@ -120,6 +123,23 @@ func (r Runner) resolveEvaluator(ctx context.Context, ref evaluatorReference, sc
 		return func(terminal document) bool {
 			// Receipt validation has already required the scenario's currency.
 			return integer(terminal["cost"].(document)["micros"]) <= maxMicros
+		}, nil
+	case trialLatencyImplementation:
+		if run.SchemaVersion != timedVersion {
+			return nil, errors.New("offline latency evaluator requires an offline 1.3.0 run")
+		}
+		body := []byte(artifacts["configuration"])
+		invalidDuration := errors.New("offline latency evaluator requires a nonnegative integer max_duration_ms within receipt bounds")
+		if !contracts.BoundedNumbers(body) {
+			return nil, invalidDuration
+		}
+		configuration, err := contracts.Validate(trialLatencyConfiguration, body)
+		if err != nil {
+			return nil, invalidDuration
+		}
+		maxDuration := integer(configuration["max_duration_ms"])
+		return func(terminal document) bool {
+			return integer(terminal["duration_ms"]) <= maxDuration
 		}, nil
 	default:
 		return nil, errors.New("offline evaluator implementation is unavailable or unsupported")

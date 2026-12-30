@@ -119,3 +119,9 @@ The [trial cost evaluator](offline.md#trial-cost-evaluator) selects a new
 implementation and configuration through an explicit evaluator publication.
 Existing evaluator artifacts, offline adapter releases, and evaluation
 envelopes retain their existing formats and semantics.
+
+[Timed offline trials](offline.md#timed-trial-receipts) opt into `1.3.0` run,
+trial, and terminal documents. Adapters implementing earlier releases reject
+the new trial before execution. Earlier runs continue to require their
+original terminal schemas. The latency evaluator requires `1.3.0` and uses
+the existing evaluation envelope.
