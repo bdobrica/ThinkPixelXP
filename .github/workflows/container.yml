@@ -1,0 +1,81 @@
+name: Verify and publish container
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_REPOSITORY: quay.io/bdobrica/thinkpixelxp
+
+jobs:
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Verify source
+        env:
+          GOFLAGS: -p=2
+          GOMAXPROCS: '4'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/xp-venv"
+          "$RUNNER_TEMP/xp-venv/bin/python" -m pip install -r requirements-dev.txt
+          make verify PYTHON="$RUNNER_TEMP/xp-venv/bin/python"
+      - name: Set image reference
+        run: |
+          version=ci
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$GITHUB_REF_NAME
+            if [[ ! "$version" =~ ^v[0-9][A-Za-z0-9_.-]{0,126}$ ]]; then
+              echo "Release tag must begin with v and a digit and be a valid container tag." >&2
+              exit 1
+            fi
+          fi
+          printf 'IMAGE=%s:%s\nIMAGE_VERSION=%s\n' "$IMAGE_REPOSITORY" "$version" "$version" >> "$GITHUB_ENV"
+      - name: Enable the multi-platform Docker image store
+        uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+        with:
+          image: tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+      - name: Build and load the release image
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 --load \
+            --label "org.opencontainers.image.version=$IMAGE_VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE" .
+      - name: Exercise the loaded image
+        run: bash scripts/test_image.sh "$IMAGE" linux/amd64 linux/arm64
+      - name: Authenticate to Quay
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+      - name: Publish the tested image and record its digest
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          docker image push "$IMAGE"
+          manifest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE")
+          digest=$(jq -er '
+            select([.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64","arm64"])
+            | .digest | select(test("^sha256:[0-9a-f]{64}$"))
+          ' <<< "$manifest")
+          printf 'Published `%s`\n\nDeploy by digest with `%s@%s`.\n' \
+            "$IMAGE" "$IMAGE_REPOSITORY" "$digest" >> "$GITHUB_STEP_SUMMARY"

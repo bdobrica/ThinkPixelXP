@@ -30,6 +30,9 @@ The MVP is intentionally narrow: two immutable pipeline variants, deterministic 
 
 ## Quick start
 
+For a local container build, a runnable smoke check, and tagged Quay releases,
+see the [container guide](docs/container.md).
+
 Make a local A/B assignment from the repository root with Python 3.10+ and the
 example snapshot. The example uses an all-eligible rule for its synthetic inputs.
 

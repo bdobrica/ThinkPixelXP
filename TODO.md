@@ -432,7 +432,9 @@ Workspace digests, compute release, and durable evaluation evidence.
 The MVP is not defined by services being deployed. It is defined by the following end-to-end path working:
 
 - [ ] Run the documented onboarding and critical workflows against the application artifacts intended for production, using temporary external configuration and fixtures.
-- [ ] Verify release candidates and final binaries and images exclude test/demo tooling and fixtures, including the synthetic A/A generator currently exposed by the source CLI.
+- [ ] Qualify the first tagged Quay candidate by digest, including image contents
+      and critical workflows. The [container workflow](docs/container.md) gates
+      publication on the synthetic statistics preview using external fixtures.
 - [ ] Pipeline A and B are immutable and reconstructable.
 - [ ] Both pipelines run against the shared offline scenario suite at the published trial counts.
 - [ ] B can run in shadow against production-like input without affecting users.

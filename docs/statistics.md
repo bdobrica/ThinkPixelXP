@@ -32,19 +32,17 @@ claiming closure. Assignment and traffic continue independently of statistics.
 
 ## Synthetic A/A and verification
 
-The source checkout currently exposes the A/A fixture generator through the CLI.
-Application release packaging must keep the generator outside shipped binaries
-and images. Use the generated plan and projection as external input files for
-the normal `analyze` command.
+Generate A/A fixtures with the source-only `xp-aa` tool. Supply the generated
+plan and projection as external input files for `xp-statistics analyze`.
 
 ```sh
-go run ./cmd/xp-statistics aa 7 400 user binary
+go run ./tools/xp-aa 7 400 user binary
 make verify PYTHON=.venv/bin/python
 .venv/bin/python -m pip install -r requirements-statistics-dev.txt
 make verify-statistics PYTHON=.venv/bin/python
 ```
 
-`aa SEED N UNIT KIND` emits a synthetic `{plan, projection}` bundle. Supported units
+`xp-aa SEED N UNIT KIND` emits a synthetic `{plan, projection}` bundle. Supported units
 are request, user, session and workflow_instance; kinds are binary and continuous;
 N is 1–10,000. Both arms reference the same pipeline. Production-purpose evidence
 exists only in the isolated `aa-synthetic` qualification scope so the ordinary ITT

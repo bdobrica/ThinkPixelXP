@@ -2,33 +2,26 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"thinkpixelxp/ledger"
 	"thinkpixelxp/statistics"
 )
 
-func TestAAAndPreview(t *testing.T) {
-	var output bytes.Buffer
-	if err := run([]string{"aa", "7", "400", "user", "binary"}, &output); err != nil {
+func TestPreview(t *testing.T) {
+	p, s, err := statistics.GenerateAA(context.Background(), 7, 400, "user", "binary")
+	if err != nil {
 		t.Fatal(err)
 	}
-	var bundle struct {
-		Plan       statistics.Plan
-		Projection ledger.Projection
-	}
-	if err := json.Unmarshal(output.Bytes(), &bundle); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("XP_ORGANIZATION_ID", bundle.Plan.Scope.OrganizationID)
-	t.Setenv("XP_PROJECT_ID", bundle.Plan.Scope.ProjectID)
-	t.Setenv("XP_ENVIRONMENT_ID", bundle.Plan.Scope.EnvironmentID)
+	t.Setenv("XP_ORGANIZATION_ID", p.Scope.OrganizationID)
+	t.Setenv("XP_PROJECT_ID", p.Scope.ProjectID)
+	t.Setenv("XP_ENVIRONMENT_ID", p.Scope.EnvironmentID)
 	dir := t.TempDir()
 	plan, projection := filepath.Join(dir, "plan.json"), filepath.Join(dir, "projection.json")
-	for path, v := range map[string]any{plan: bundle.Plan, projection: bundle.Projection} {
+	for path, v := range map[string]any{plan: p, projection: s} {
 		b, err := json.Marshal(v)
 		if err != nil {
 			t.Fatal(err)
@@ -37,7 +30,7 @@ func TestAAAndPreview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	output.Reset()
+	var output bytes.Buffer
 	if err := run([]string{"analyze", plan, projection}, &output); err != nil {
 		t.Fatal(err)
 	}
@@ -55,11 +48,8 @@ func TestAAAndPreview(t *testing.T) {
 	if err := os.WriteFile(plan, []byte(`{"schema_version":"1.0.0","schema_version":"1.0.0"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := read(plan, statistics.PlanSchema, &bundle.Plan); err == nil {
+	if err := read(plan, statistics.PlanSchema, &p); err == nil {
 		t.Fatal("duplicate fields accepted")
-	}
-	if err := run([]string{"aa", "7", "0", "user", "binary"}, &output); err == nil {
-		t.Fatal("invalid generator size")
 	}
 	if err := run([]string{"analyze", plan, projection, "claim-closed"}, &output); err == nil {
 		t.Fatal("closure self assertion accepted")

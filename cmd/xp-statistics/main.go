@@ -9,7 +9,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"strconv"
 	"time"
 
 	"thinkpixelxp/contracts"
@@ -43,24 +42,6 @@ func read(path, schema string, out any) error {
 func run(args []string, output io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if len(args) == 5 && args[0] == "aa" {
-		seed, err := strconv.ParseUint(args[1], 10, 64)
-		if err != nil {
-			return errors.New("invalid seed")
-		}
-		n, err := strconv.Atoi(args[2])
-		if err != nil {
-			return errors.New("invalid sample size")
-		}
-		p, s, err := statistics.GenerateAA(ctx, seed, n, args[3], args[4])
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(output).Encode(struct {
-			Plan       statistics.Plan   `json:"plan"`
-			Projection ledger.Projection `json:"projection"`
-		}{p, s})
-	}
 	if len(args) == 3 && args[0] == "analyze" {
 		var p statistics.Plan
 		var s ledger.Projection
@@ -77,7 +58,7 @@ func run(args []string, output io.Writer) error {
 		}
 		return json.NewEncoder(output).Encode(r)
 	}
-	return errors.New("usage: xp-statistics analyze PLAN.json PROJECTION.json | aa SEED N request|user|session|workflow_instance binary|continuous")
+	return errors.New("usage: xp-statistics analyze PLAN.json PROJECTION.json")
 }
 
 func main() {

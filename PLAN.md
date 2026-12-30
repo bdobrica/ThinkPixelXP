@@ -495,7 +495,7 @@ Deliver:
 - trace drill-down;
 - audit history;
 - org/project/environment identity;
-- deployment packaging;
+- deployment configuration and qualification using the [tagged XP image](docs/container.md);
 - Docker Compose development environment;
 - Kubernetes/Helm path.
 
