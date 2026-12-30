@@ -1,0 +1,209 @@
+package shadow
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	bolt "go.etcd.io/bbolt"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
+	cp "thinkpixelxp/controlplane"
+	xp "thinkpixelxp/sdk/go/assignment"
+	"thinkpixelxp/sdk/go/telemetry"
+)
+
+type arm struct {
+	pin
+	receipt
+	Trace *telemetry.TraceCorrelation `json:"trace,omitempty"`
+}
+
+type comparison struct {
+	Version   string   `json:"schema_version"`
+	Scope     xp.Scope `json:"scope"`
+	ID        string   `json:"comparison_id"`
+	Control   arm      `json:"control"`
+	Candidate arm      `json:"candidate"`
+}
+
+type server struct {
+	lifetime                         context.Context
+	scope                            xp.Scope
+	control, candidate               runtime
+	serveKey, inspectKey             [32]byte
+	requestTimeout, candidateTimeout time.Duration
+	tracer                           trace.Tracer
+	client                           *http.Client
+	journal                          *bolt.DB
+	bucket                           []byte
+	slots                            chan struct{}
+	pending                          sync.Map
+	workers                          sync.WaitGroup
+	admission                        sync.Mutex
+	stopped                          bool
+}
+
+func key(token string) [32]byte { return sha256.Sum256([]byte("Bearer " + token)) }
+
+func authorized(r *http.Request, hash [32]byte) bool {
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 {
+		return false
+	}
+	actual := sha256.Sum256([]byte(values[0]))
+	return subtle.ConstantTimeCompare(actual[:], hash[:]) == 1
+}
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.RawQuery != "" {
+		http.NotFound(w, r)
+		return
+	}
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/turns":
+		if !authorized(r, s.serveKey) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		s.serve(w, r)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/comparisons/") && s.journal != nil:
+		if !authorized(r, s.inspectKey) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		s.inspect(w, strings.TrimPrefix(r.URL.Path, "/v1/comparisons/"))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *server) serve(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxTurnBytes))
+	var input struct {
+		Input string `json:"input"`
+	}
+	if err != nil || !jsonContent(r.Header) || !decode(schema+"Input", raw, &input) || strings.TrimSpace(input.Input) == "" {
+		http.Error(w, "invalid turn input", http.StatusBadRequest)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
+	defer cancel()
+	req := s.newTurn(ctx, s.control, "production", "runtime_authorized", input.Input)
+	ctx, span := s.start(ctx, req)
+	defer span.End()
+	control, correlation, ok := s.execute(ctx, req, s.control)
+	if !ok || control.Outcome != "completed" {
+		http.Error(w, "control turn unavailable", http.StatusBadGateway)
+		return
+	}
+
+	if id := s.schedule(input.Input, arm{control.pin, control.receipt, correlation}, span.SpanContext()); id != "" {
+		w.Header().Set("X-XP-Comparison-ID", id)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"reply": control.Reply})
+}
+
+func (s *server) schedule(input string, control arm, servingSpan trace.SpanContext) string {
+	s.admission.Lock()
+	defer s.admission.Unlock()
+	if s.stopped || s.journal == nil || s.lifetime.Err() != nil {
+		return ""
+	}
+	select {
+	case s.slots <- struct{}{}:
+		id := rand.Text()
+		s.pending.Store(id, struct{}{})
+		s.workers.Go(func() { s.shadow(id, input, control, servingSpan) })
+		return id
+	default:
+		return ""
+	}
+}
+
+func (s *server) stop() {
+	s.admission.Lock()
+	defer s.admission.Unlock()
+	s.stopped = true
+}
+
+func (s *server) newTurn(ctx context.Context, target runtime, purpose, policy, input string) turn {
+	deadline, _ := ctx.Deadline()
+	return turn{
+		Version: version, Scope: s.scope, pin: pin{target.pipeline, target.digest, rand.Text()},
+		Purpose: purpose, Policy: policy, Input: input, MaxCost: target.cap, Deadline: deadline.UTC(),
+	}
+}
+
+func (s *server) start(ctx context.Context, req turn, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
+	opts = append(opts, trace.WithNewRoot(), trace.WithAttributes(
+		telemetry.Purpose.String(req.Purpose),
+		telemetry.PipelineID.String(req.Pipeline.PipelineID),
+		telemetry.PipelineVersion.Int64(req.Pipeline.PipelineVersion),
+		attribute.String("execution.id", req.Execution),
+	))
+	return s.tracer.Start(ctx, "xp.turn", opts...)
+}
+
+func (s *server) shadow(id, input string, control arm, servingSpan trace.SpanContext) {
+	defer func() {
+		s.pending.Delete(id)
+		<-s.slots
+	}()
+	ctx, cancel := context.WithTimeout(s.lifetime, s.candidateTimeout)
+	defer cancel()
+	req := s.newTurn(ctx, s.candidate, "shadow", "deny", input)
+	ctx, span := s.start(ctx, req, trace.WithLinks(trace.Link{SpanContext: servingSpan}))
+	defer span.End()
+	result := comparison{Version: version, Scope: s.scope, ID: id, Control: control,
+		Candidate: arm{pin: req.pin, receipt: receipt{Outcome: "unconfirmed"}}}
+	if terminal, correlation, ok := s.execute(ctx, req, s.candidate); ok {
+		result.Candidate.receipt = terminal.receipt
+		result.Candidate.Trace = correlation
+	}
+	raw, err := json.Marshal(result)
+	if err == nil {
+		err = s.journal.Update(func(tx *bolt.Tx) error { return tx.Bucket(s.bucket).Put([]byte(id), raw) })
+	}
+	if err != nil {
+		log.Print("shadow comparison could not be saved")
+	}
+}
+
+func (s *server) inspect(w http.ResponseWriter, id string) {
+	if !cp.ValidID(id) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if _, running := s.pending.Load(id); running {
+		w.Header().Set("Retry-After", "1")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	var raw []byte
+	err := s.journal.View(func(tx *bolt.Tx) error {
+		raw = append(raw, tx.Bucket(s.bucket).Get([]byte(id))...)
+		return nil
+	})
+	switch {
+	case err != nil:
+		http.Error(w, "comparison unavailable", http.StatusServiceUnavailable)
+	case len(raw) == 0:
+		w.WriteHeader(http.StatusNotFound)
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(raw)
+	}
+}

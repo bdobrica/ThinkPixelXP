@@ -1,0 +1,301 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:shadow:1.0.0",
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input"
+      ],
+      "properties": {
+        "input": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "Cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "micros"
+      ],
+      "properties": {
+        "currency": {
+          "const": "USD"
+        },
+        "micros": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "scope",
+        "pipeline",
+        "manifest_digest",
+        "execution_id",
+        "execution_purpose",
+        "side_effect_policy",
+        "input",
+        "max_cost_micros",
+        "deadline"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"
+        },
+        "pipeline": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/PipelineReference"
+        },
+        "manifest_digest": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ArtifactReference/properties/digest"
+        },
+        "execution_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "execution_purpose": {
+          "enum": [
+            "production",
+            "shadow"
+          ]
+        },
+        "side_effect_policy": {
+          "enum": [
+            "runtime_authorized",
+            "deny"
+          ]
+        },
+        "input": {
+          "type": "string",
+          "minLength": 1
+        },
+        "max_cost_micros": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "deadline": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Timestamp"
+        }
+      },
+      "if": {
+        "properties": {
+          "execution_purpose": {
+            "const": "shadow"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "side_effect_policy": {
+            "const": "deny"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "side_effect_policy": {
+            "const": "runtime_authorized"
+          }
+        }
+      }
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "scope",
+        "pipeline",
+        "manifest_digest",
+        "execution_id",
+        "execution_purpose",
+        "outcome",
+        "cost",
+        "duration_ms"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"
+        },
+        "pipeline": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/PipelineReference"
+        },
+        "manifest_digest": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ArtifactReference/properties/digest"
+        },
+        "execution_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "execution_purpose": {
+          "enum": [
+            "production",
+            "shadow"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "completed",
+            "failed"
+          ]
+        },
+        "reply": {
+          "type": "string"
+        },
+        "cost": {
+          "$ref": "#/$defs/Cost"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "completed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reply"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "reply"
+          ]
+        }
+      }
+    },
+    "Arm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pipeline",
+        "manifest_digest",
+        "execution_id",
+        "outcome"
+      ],
+      "properties": {
+        "pipeline": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/PipelineReference"
+        },
+        "manifest_digest": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ArtifactReference/properties/digest"
+        },
+        "execution_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "outcome": {
+          "enum": [
+            "completed",
+            "failed",
+            "unconfirmed"
+          ]
+        },
+        "cost": {
+          "$ref": "#/$defs/Cost"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "trace": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/TraceCorrelation"
+        }
+      },
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "unconfirmed"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "cost"
+              ]
+            },
+            {
+              "required": [
+                "duration_ms"
+              ]
+            },
+            {
+              "required": [
+                "trace"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "cost",
+          "duration_ms"
+        ]
+      }
+    },
+    "Comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "scope",
+        "comparison_id",
+        "control",
+        "candidate"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "scope": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"
+        },
+        "comparison_id": {
+          "$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"
+        },
+        "control": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Arm"
+            },
+            {
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                }
+              }
+            }
+          ]
+        },
+        "candidate": {
+          "$ref": "#/$defs/Arm"
+        }
+      }
+    }
+  }
+}

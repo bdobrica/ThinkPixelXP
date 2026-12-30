@@ -137,6 +137,14 @@ and owns playback under the existing tool authorization. AR verifies the
 Run-bound receipt and XP uses that execution evidence to score or record
 divergence.
 
+The [shadow turn contract](docs/contracts/shadow.md) lets a serving integration
+mirror an explicitly eligible stateless input to a pinned candidate in the
+background. XP owns the scheduling and scoped operational comparison. Each
+runtime owns admission, effect policy, cost, duration and the execution span.
+The candidate uses its own credential and isolated deny-effects profile. The
+serving reply comes from the control, and shadow results stay outside online
+assignment and exposure.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

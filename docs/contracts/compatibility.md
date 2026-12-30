@@ -141,3 +141,7 @@ judge binding requires a new evaluator version.
 The decision-tree binding opts into its own [judge file and path schemas](judge.md#operator-authored-decision-trees).
 The retained path uses the existing artifact list in semantic v1 evidence.
 Earlier single-question evaluator artifacts and results retain their formats.
+
+[Shadow turns](shadow.md) use a separate `1.0.0` schema and a scoped local
+comparison journal. This opt-in integration leaves semantic evidence, online
+assignment, and offline request and receipt releases unchanged.

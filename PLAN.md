@@ -435,15 +435,16 @@ Exit criteria:
 
 Goal: validate candidate runtime behavior on production-like inputs before user exposure.
 
-Deliver:
+The [stateless turn integration](docs/shadow.md) supports a pinned candidate,
+async local dispatch, write denial through runtime isolation, and operator
+lookup of both traces and the candidate's outcome, cost, and latency.
 
-- shadow routing;
-- asynchronous candidate execution;
-- output suppression;
-- side-effect disable/redirect policy;
-- shadow cost and latency reporting;
-- trace comparison against serving path;
-- explicit `execution.purpose=shadow`.
+Remaining:
+
+- qualify the contract through governed ThinkPixel serving;
+- specify eligibility and state isolation for stateful traffic;
+- add sandbox write redirection and record fallback, tool, and guardrail behavior;
+- surface operational comparisons in the UI.
 
 Exit criteria:
 

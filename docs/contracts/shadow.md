@@ -1,0 +1,62 @@
+# Shadow turns 1.0.0
+
+A scoped serving adapter runs the configured control for an eligible stateless
+input. On a completed control turn, it can schedule one candidate turn in the
+background, subject to a local concurrency limit. The serving reply contains
+only the control reply. Saturation skips the candidate. The adapter does not
+enroll subjects or publish assignments or exposures.
+
+## Runtime boundary
+
+Both runtimes accept `POST /v1/pipeline-turns` with a
+[Turn](../../contracts/shadow/v1/shadow.schema.json) and return HTTP 200 with a
+terminal Receipt. The authoritative execution profile authenticates the
+deployment credential and independently verifies scope, purpose, pipeline
+version and exact published manifest digest. The execution ID binds the receipt
+to its request. It is an opaque request identity, not an authorization token.
+
+A shadow credential MUST only admit a shadow execution. It MUST NOT carry
+serving-user credentials, mount serving state writable, or grant tool,
+network, storage, or other authority to mutate serving business state. The
+runtime MUST enforce `side_effect_policy=deny` before effects, including
+fallbacks. A runtime unable to provide this profile MUST reject the request.
+The `runtime_authorized` control policy means the runtime applies its ordinary
+authorization. Both profiles MUST enforce their own limits and the requested
+deadline and USD-micro cost ceiling before work or effects, using the stricter
+limits. The purpose, scope, cost ceiling and policy fields do not grant rights.
+
+The normalized request contains only the approved input string and versioned
+execution metadata. The adapter forwards no incoming credentials, request
+identifiers, baggage, or other user headers. Operators scope admission to
+approved input classes using the serving credential. Restrict both runtime
+origins and tokens to the configured scope and profile.
+
+The runtime measures elapsed milliseconds from pipeline start through its
+terminal outcome, rounded upward, and reports total measured USD micros.
+It returns the execution span's W3C `traceparent` response header when
+available and marks the span with the request's `execution.purpose`. Control
+and candidate receive separate trace roots. The adapter links the candidate
+dispatch span to the control trace. Only a runtime span in the expected
+trace contributes correlation to the saved comparison, independently of
+export or sampling success.
+
+## Serving and operator API
+
+`POST /v1/turns` accepts a JSON object with a nonempty `input` string. On
+control success, it returns `{"reply":"..."}` and, if scheduled,
+`X-XP-Comparison-ID`. Payloads are limited to 64 KiB on the serving API and
+128 KiB on the runtime API. Runtime replies are confined to the serving
+adapter. Only the serving credential can invoke a turn.
+
+`GET /v1/comparisons/{id}` requires the separate operator credential. It
+returns a scoped Comparison with the immutable pipeline versions and manifest
+digests, execution IDs, confirmed outcomes and runtime measurements. Pending
+comparisons return HTTP 503, and unknown IDs return HTTP 404.
+Once a comparison is saved, its result is immutable. Payloads, credentials
+and tool arguments are excluded. Results are local operational evidence.
+Operators manage retention of the private journal.
+
+Candidate scheduling is best effort. Work is bounded by the configured timeout
+and concurrency, with no automatic redispatch. Process interruption can lose
+work before a terminal result is recorded. Failed or inconsistent runtime
+requests are recorded as `unconfirmed` without fabricating measurements.

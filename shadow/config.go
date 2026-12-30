@@ -1,0 +1,211 @@
+// Package shadow serves scoped stateless turns and records optional shadow comparisons.
+package shadow
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	bolt "go.etcd.io/bbolt"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+
+	cp "thinkpixelxp/controlplane"
+	"thinkpixelxp/offline/transport"
+	xp "thinkpixelxp/sdk/go/assignment"
+)
+
+type endpoint struct {
+	URL       string `json:"url"`
+	TokenFile string `json:"token_file"`
+}
+
+type runtimeConfig struct {
+	endpoint
+	Pipeline xp.PipelineReference `json:"pipeline"`
+	MaxCost  uint64               `json:"max_cost_micros"`
+}
+
+type config struct {
+	Scope             xp.Scope       `json:"scope"`
+	ServeTokenFile    string         `json:"serve_token_file"`
+	InspectTokenFile  string         `json:"inspect_token_file"`
+	Registry          endpoint       `json:"registry"`
+	Control           runtimeConfig  `json:"control"`
+	Candidate         *runtimeConfig `json:"candidate"`
+	JournalPath       string         `json:"journal_path"`
+	Listen            string         `json:"listen"`
+	TLSCertFile       string         `json:"tls_cert_file"`
+	TLSKeyFile        string         `json:"tls_key_file"`
+	AllowLoopbackHTTP bool           `json:"allow_loopback_http"`
+	RequestTimeout    string         `json:"request_timeout"`
+	CandidateTimeout  string         `json:"candidate_timeout"`
+	MaxInFlight       int            `json:"max_in_flight"`
+	OTLPTracesURL     string         `json:"otlp_traces_url"`
+}
+
+func loadFile(path string, limit int64) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, errors.New("configuration file unavailable")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, errors.New("configuration must be a regular file")
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || int64(len(raw)) > limit {
+		return nil, errors.New("configuration file unreadable or oversized")
+	}
+	return raw, nil
+}
+
+var bearer = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
+
+func loadToken(path string) (string, error) {
+	raw, err := loadFile(path, 8192)
+	if err != nil {
+		return "", err
+	}
+	defer clear(raw)
+	token := strings.TrimSpace(string(raw))
+	if !bearer.MatchString(token) {
+		return "", errors.New("invalid configured bearer credential")
+	}
+	return token, nil
+}
+
+// Run starts the normal serving endpoint using operator-provided configuration.
+func Run(parent context.Context, path string) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	raw, err := loadFile(path, 64<<10)
+	if err != nil {
+		return err
+	}
+	cfg := config{Listen: "127.0.0.1:8083", RequestTimeout: "30s", CandidateTimeout: "30s", MaxInFlight: 1}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&cfg) != nil || dec.Decode(new(any)) != io.EOF || !cp.ValidScope(cfg.Scope) {
+		return errors.New("invalid shadow service configuration")
+	}
+	timeout, err := time.ParseDuration(cfg.RequestTimeout)
+	candidateTimeout, candidateErr := time.ParseDuration(cfg.CandidateTimeout)
+	if err != nil || candidateErr != nil || timeout <= 0 || candidateTimeout <= 0 || cfg.MaxInFlight < 1 {
+		return errors.New("invalid shadow limits")
+	}
+	tls := cfg.TLSCertFile != "" || cfg.TLSKeyFile != ""
+	host, _, listenErr := net.SplitHostPort(cfg.Listen)
+	if listenErr != nil || tls && (cfg.TLSCertFile == "" || cfg.TLSKeyFile == "") ||
+		!tls && (!cfg.AllowLoopbackHTTP || !net.ParseIP(host).IsLoopback()) {
+		return errors.New("listener needs TLS or explicitly enabled literal loopback")
+	}
+	serveToken, err := loadToken(cfg.ServeTokenFile)
+	if err != nil {
+		return err
+	}
+	registryToken, err := loadToken(cfg.Registry.TokenFile)
+	if err != nil {
+		return err
+	}
+	registry, err := transport.New(cfg.Registry.URL, registryToken, timeout, cfg.AllowLoopbackHTTP)
+	if err != nil {
+		return err
+	}
+	control, err := bind(ctx, cfg.Control, cfg.Scope, registry, cfg.AllowLoopbackHTTP)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Transport: &http.Transport{ForceAttemptHTTP2: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer client.CloseIdleConnections()
+	s := &server{
+		lifetime: ctx, scope: cfg.Scope, control: control, serveKey: key(serveToken),
+		requestTimeout: timeout, candidateTimeout: candidateTimeout, client: client,
+	}
+	if cfg.Candidate != nil {
+		inspectToken, err := loadToken(cfg.InspectTokenFile)
+		if err != nil {
+			return err
+		}
+		candidate, err := bind(ctx, *cfg.Candidate, cfg.Scope, registry, cfg.AllowLoopbackHTTP)
+		if err != nil {
+			return err
+		}
+		if inspectToken == serveToken || candidate.pipeline == control.pipeline || strings.EqualFold(candidate.host, control.host) ||
+			candidate.token == control.token || candidate.token == serveToken || candidate.token == inspectToken ||
+			candidate.token == registryToken || control.token == serveToken || control.token == inspectToken ||
+			cfg.JournalPath == "" {
+			return errors.New("shadow comparison requires separate treatment bindings, credentials and a journal")
+		}
+		db, err := bolt.Open(cfg.JournalPath, 0600, &bolt.Options{Timeout: timeout})
+		if err != nil {
+			return errors.New("shadow journal unavailable")
+		}
+		defer db.Close()
+		s.candidate, s.inspectKey, s.journal = candidate, key(inspectToken), db
+		s.bucket = []byte(strings.Join([]string{cfg.Scope.OrganizationID, cfg.Scope.ProjectID, cfg.Scope.EnvironmentID}, "/"))
+		if err := db.Update(func(tx *bolt.Tx) error {
+			_, err := tx.CreateBucketIfNotExists(s.bucket)
+			return err
+		}); err != nil {
+			return errors.New("shadow journal initialization failed")
+		}
+		s.slots = make(chan struct{}, cfg.MaxInFlight)
+	}
+
+	options := []sdktrace.TracerProviderOption{sdktrace.WithSampler(sdktrace.NeverSample())}
+	if cfg.OTLPTracesURL != "" {
+		u, err := serviceURL(cfg.OTLPTracesURL, cfg.AllowLoopbackHTTP, true)
+		if err != nil {
+			return err
+		}
+		exporter, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(u.String()), otlptracehttp.WithTimeout(timeout))
+		if err != nil {
+			return errors.New("shadow trace exporter unavailable")
+		}
+		options = []sdktrace.TracerProviderOption{sdktrace.WithBatcher(exporter)}
+	}
+	provider := sdktrace.NewTracerProvider(options...)
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		_ = provider.Shutdown(ctx)
+	}()
+	s.tracer = provider.Tracer("thinkpixelxp/shadow")
+	listener := &http.Server{Addr: cfg.Listen, Handler: s, ReadTimeout: timeout,
+		ReadHeaderTimeout: timeout, IdleTimeout: timeout, MaxHeaderBytes: 16 << 10,
+		BaseContext: func(net.Listener) context.Context { return ctx }}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-ctx.Done()
+		s.stop()
+		shutdown, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		if listener.Shutdown(shutdown) != nil {
+			_ = listener.Close()
+		}
+	}()
+	if tls {
+		err = listener.ListenAndServeTLS(cfg.TLSCertFile, cfg.TLSKeyFile)
+	} else {
+		err = listener.ListenAndServe()
+	}
+	cancel()
+	<-done
+	s.workers.Wait()
+	if !errors.Is(err, http.ErrServerClosed) {
+		return errors.New("shadow listener unavailable")
+	}
+	return nil
+}

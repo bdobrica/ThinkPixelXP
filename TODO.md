@@ -322,18 +322,12 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — Shadow execution
 
-- [ ] Define shadow execution API.
-- [ ] Clone/copy eligible production inputs.
-- [ ] Run candidate asynchronously.
-- [ ] Suppress candidate user output.
-- [ ] Define side-effect policy.
-- [ ] Redirect writes to isolated sandbox by default.
-- [ ] Emit `execution.purpose=shadow`.
-- [ ] Record shadow cost.
-- [ ] Record shadow latency.
-- [ ] Record fallback/tool/guardrail behavior.
-- [ ] Allow trace comparison serving vs shadow.
-- [ ] Make clear in UI that shadow results are not causal user effects.
+- [ ] Integrate the stateless turn contract with governed ThinkPixel serving
+      and qualify it against isolated AR execution and the deployed trace backend.
+- [ ] Define input eligibility and any state copy for stateful serving traffic.
+- [ ] Define scoped write redirection for scenarios that need sandbox mutations.
+- [ ] Record fallback, tool, and guardrail behavior.
+- [ ] Present shadow diagnostics in the comparison UI with their operational interpretation.
 
 ---
 
