@@ -64,8 +64,8 @@ member is present and equal to the expected JSON value under the same exact
 comparison rules as above. A missing or different returned member scores `false`.
 An explicit `null` matches an explicit `null`. Other top-level fields and
 `expected_outcomes` do not affect the score. The evaluation envelope pins the
-selected published evaluator ID and version for each arm. The runtime adapter
-and evidence wire contracts are the same for both evaluator implementations.
+selected published evaluator ID and version for each arm. The field evaluator
+uses the existing runtime adapter and evidence wire contracts.
 
 ### Final-state schema evaluator
 
@@ -92,6 +92,25 @@ with no coercion or application of defaults. Scenario expectations and terminal
 existing scoreless statuses. Each evaluation identifies the immutable published
 evaluator version. Changing the schema requires publishing a new evaluator
 version. The runtime adapter and evidence use the existing wire contracts.
+
+### Tool-call count evaluator
+
+Publish a deterministic evaluator version with these artifacts.
+
+| Evaluator field | Content |
+| --- | --- |
+| `implementation` | Exact bytes `{"algorithm":"thinkpixel-xp-tool-call-count","version":"1.0.0"}` with no trailing newline. |
+| `configuration` | A JSON object with one required integer, `tool_calls`, from 0 through 9007199254740991. See the [configuration schema](../../contracts/offline/v1/tool-call-count-1.0.schema.json). |
+| `output_schema` | Exact bytes `{"type":"boolean"}` with no trailing newline. |
+
+XP verifies the scoped published artifacts by digest and validates the
+configuration before dispatch. After receipt and cap validation, a completed
+trial scores `true` when the terminal receipt's `tool_calls` equals the
+configured count, and `false` when it differs. The scenario's `max_tool_calls`
+continues to constrain execution. The assertion uses measured usage and ignores
+scenario expectations, `final_state`, and `outcomes`. Failed and diverged
+trials retain their scoreless statuses. Each saved evaluation pins the selected
+published evaluator version.
 
 ## Runtime adapter
 

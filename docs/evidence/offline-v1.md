@@ -370,3 +370,15 @@ string `ticket_status` and scores `true`. The candidate completes with a numeric
 `ticket_status` and scores `false`. Both saved evaluations pin `state-check`
 version 3 and match the durable ingress records byte for byte. A version
 referencing an external schema file fails before dispatch.
+
+## Tool-call count evaluator acceptance
+
+`make verify-offline` publishes `state-check` version 4 with the exact-count
+configuration from the [tool-call quick start](../offline.md#assert-exactly-one-tool-call).
+It runs the shell example verbatim through the production `xp-offline` CLI and
+the ThinkPixel adapter with disposable AG and AR fixtures, a PostgreSQL
+registry, scoped artifacts, and event ingress. Both arms complete within the
+same one-call cap. The control writes the ticket once and scores `true`. The
+candidate leaves the initial Workspace intact, reports zero calls, and scores
+`false`. Both saved evaluations pin `state-check` version 4 and match durable
+ingress byte for byte.

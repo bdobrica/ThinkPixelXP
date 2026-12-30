@@ -21,8 +21,8 @@ approved ThinkPixelAG agent version, and its ThinkPixelAR runtime and profile.
 3. Publish a snapshot scenario with at least one turn, a USD cap, and model
    input of up to 16 KiB. The input reaches the harness as a JSON object encoded
    as text. Have each treatment return one JSON object as its last completed
-   assistant message. The evaluator compares that object with
-   `expected_outcomes`. Leave `expected_state` empty for a model-only trial.
+   assistant message. For the exact JSON evaluator, set `expected_outcomes`
+   to the expected object. Leave `expected_state` empty for a model-only trial.
 
 Build and start the adapter from the repository root.
 

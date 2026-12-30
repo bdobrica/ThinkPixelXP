@@ -322,7 +322,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — Deterministic evaluators
 
-- [ ] Support tool-call assertions.
 - [ ] Support budget/latency assertions.
 - [ ] Store large evaluation artifacts in S3/RustFS.
 

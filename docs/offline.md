@@ -146,6 +146,50 @@ The control returns `{"ticket_status":"resolved"}` and scores `true`. The
 candidate returns `{"ticket_status":7}` and scores `false`. Both evaluations
 complete and identify `state-check` version 3 in `payload.evaluator`.
 
+## Assert exactly one tool call
+
+Using the environment from the quick start, publish `state-check` version 4
+as a deterministic evaluator. Use the [evaluator definition example](../contracts/v1/examples/evaluator.json)
+with your scope and the [tool-call count artifacts](contracts/offline.md#tool-call-count-evaluator),
+then POST it to the scoped `/evaluators` endpoint. Store this JSON as its
+configuration artifact.
+
+<!-- offline-tool-call-count-config -->
+```json
+{"tool_calls":1}
+```
+
+Publish `check-ticket-tool-count` with one trial per arm, `max_turns: 1`,
+`max_tool_calls: 1`, a cost cap, and empty `expected_state` and
+`expected_outcomes`. Configure the control to use the authorized ticket tool
+once and the candidate to complete without calling it. Run the comparison in
+a directory you own.
+
+<!-- offline-tool-call-count-acceptance -->
+```sh
+cat > tool-count-run.json <<'JSON'
+{
+  "schema_version": "1.1.0",
+  "dataset_id": "support-synthetic",
+  "dataset_version": 1,
+  "scenario_id": "check-ticket-tool-count",
+  "control": {"pipeline_id": "support", "pipeline_version": 1},
+  "candidate": {"pipeline_id": "support", "pipeline_version": 2},
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 4}
+}
+JSON
+
+xp-offline run tool-count-run.json tool-count-compare-001
+for arm in control candidate; do
+  cat "tool-count-compare-001/$arm.json"
+  printf '\n'
+done
+```
+
+Both trials complete within the scenario's cap. The control scores `true`
+for one call and the candidate scores `false` for zero calls. Both saved
+evaluations identify `state-check` version 4 in `payload.evaluator`.
+
 ## Compare a tool-enabled scenario
 
 Publish a synthetic scenario with a fresh Workspace fixture, one trial per
@@ -287,6 +331,8 @@ The field-check example also verifies the saved evaluator version for both arms
 and runs the same scenario with version 1 to verify exact comparison.
 The schema example publishes the documented schema, checks a valid state and
 a wrong-type state, and verifies the evaluator version on both saved results.
+The tool-call count example checks one call versus zero through the ThinkPixel
+adapter and verifies the published evaluator version on both saved results.
 The target runs the tool-enabled example through the production ThinkPixel adapter.
 The disposable AG and AR fixtures authorize one ticket write per trial and
 reject a second write before it reaches the Workspace. Each evaluation resolves

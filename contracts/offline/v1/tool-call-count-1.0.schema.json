@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:evaluators:tool-call-count:1.0.0",
+  "title": "Tool-call count evaluator configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool_calls"],
+  "properties": {
+    "tool_calls": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+  }
+}

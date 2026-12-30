@@ -32,7 +32,7 @@ type toolTrialFixture struct {
 	workspace                                        atomic.Pointer[string]
 }
 
-func startToolComparison(t *testing.T, ctx context.Context, root string, scope xp.Scope, registryURL, registryToken, callerToken string, seed []byte) (*httptest.Server, []*toolTrialFixture, *tracetest.InMemoryExporter) {
+func startToolComparison(t *testing.T, ctx context.Context, root string, scope xp.Scope, registryURL, registryToken, callerToken string, seed []byte, ticketUpdates [2]string) (*httptest.Server, []*toolTrialFixture, *tracetest.InMemoryExporter) {
 	t.Helper()
 	registry, err := transport.New(registryURL, registryToken, 5*time.Second, true)
 	if err != nil {
@@ -85,6 +85,7 @@ func startToolComparison(t *testing.T, ctx context.Context, root string, scope x
 			SourceReference: "ticket-fixture", InitialDigest: initial, ToolCalls: 1}
 		bindings, trials = append(bindings, binding), append(trials, trial)
 		state := ""
+		var toolCalls int
 		reply := func(w http.ResponseWriter, status int, value any) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(status)
@@ -146,13 +147,13 @@ func startToolComparison(t *testing.T, ctx context.Context, root string, scope x
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			dir, digest, err := runTicketTool(r.Context(), root, seed, pin.PipelineVersion)
+			dir, digest, calls, err := runTicketTrial(r.Context(), root, seed, ticketUpdates[i-1])
 			if err != nil {
 				t.Error(err)
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
-			state = digest
+			state, toolCalls = digest, calls
 			trial.workspace.Store(&dir)
 			reply(w, 201, map[string]any{"id": trial.execution, "session_id": trial.session, "authority_mode": "thinkpixelag"})
 		})
@@ -170,7 +171,7 @@ func startToolComparison(t *testing.T, ctx context.Context, root string, scope x
 			event(w, "assistant.message.delta", trial.execution, trial.attempt, "harness-adapter", map[string]any{"message_id": "1", "text": "{}"})
 			event(w, "assistant.message.completed", trial.execution, trial.attempt, "harness-adapter", map[string]any{"message_id": "1"})
 			event(w, "execution.completed", trial.execution, trial.attempt, "agent-runtime", map[string]any{"state": "SUCCEEDED",
-				"model_cost_nano_usd": 1234, "tool_calls": 1, "final_workspace_artifact_digest": state})
+				"model_cost_nano_usd": 1234, "tool_calls": toolCalls, "final_workspace_artifact_digest": state})
 		})
 		mux.HandleFunc("GET "+execution, func(w http.ResponseWriter, r *http.Request) {
 			if read(w, r, arToken, nil) && r.URL.Query().Get("include") == "compute_release" {
@@ -213,39 +214,37 @@ func startToolComparison(t *testing.T, ctx context.Context, root string, scope x
 	return server, trials, traces
 }
 
-// runTicketTool is part of the disposable runtime fixture. The trial caps
-// narrow its one configured Workspace operation before each write.
-func runTicketTool(ctx context.Context, root string, seed []byte, version int64) (string, string, error) {
+// runTicketTrial leaves the initial Workspace intact when there is no ticket update.
+// The disposable runtime fixture limits authorized writes to one per trial.
+func runTicketTrial(ctx context.Context, root string, seed []byte, update string) (string, string, int, error) {
 	dir, err := os.MkdirTemp(root, "ticket-workspace-")
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
 	file := filepath.Join(dir, "ticket.json")
 	if err := os.WriteFile(file, seed, 0600); err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
-	var used bool
+	var calls int
 	invoke := func(state string) (bool, error) {
-		if used || ctx.Err() != nil {
+		if calls != 0 || ctx.Err() != nil {
 			return false, nil
 		}
-		used = true
+		calls++
 		body, _ := json.Marshal(map[string]string{"ticket_status": state})
 		return true, os.WriteFile(file, body, 0600)
 	}
-	status := "pending"
-	if version == 1 {
-		status = "resolved"
-	}
-	if allowed, err := invoke(status); err != nil || !allowed {
-		return "", "", fmt.Errorf("authorized fixture tool did not run: %v", err)
-	}
-	if allowed, err := invoke("second-write"); err != nil || allowed {
-		return "", "", fmt.Errorf("the fixture tool crossed its call ceiling: %v", err)
+	if update != "" {
+		if allowed, err := invoke(update); err != nil || !allowed {
+			return "", "", 0, fmt.Errorf("authorized fixture tool did not run: %v", err)
+		}
+		if allowed, err := invoke("second-write"); err != nil || allowed {
+			return "", "", 0, fmt.Errorf("the fixture tool crossed its call ceiling: %v", err)
+		}
 	}
 	body, err := os.ReadFile(file)
 	if err != nil {
-		return "", "", fmt.Errorf("fixture Workspace outcome unavailable: %v", err)
+		return "", "", 0, fmt.Errorf("fixture Workspace outcome unavailable: %v", err)
 	}
-	return dir, objectstore.Digest(body), nil
+	return dir, objectstore.Digest(body), calls, nil
 }

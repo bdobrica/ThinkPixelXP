@@ -21,9 +21,11 @@ const (
 	finalStateFieldImplementation  = `{"algorithm":"thinkpixel-xp-final-state-field","version":"1.0.0"}`
 	finalStateFieldConfiguration   = "urn:thinkpixel:xp:evaluators:final-state-field:1.0.0"
 	finalStateSchemaImplementation = `{"algorithm":"thinkpixel-xp-final-state-schema","version":"1.0.0"}`
+	toolCallCountImplementation    = `{"algorithm":"thinkpixel-xp-tool-call-count","version":"1.0.0"}`
+	toolCallCountConfiguration     = "urn:thinkpixel:xp:evaluators:tool-call-count:1.0.0"
 )
 
-// scoreTrial binds an evaluator to the published scenario before any dispatch.
+// scoreTrial scores a confirmed completed trial using the selected published evaluator.
 type scoreTrial func(terminal document) bool
 
 func (r Runner) resolveEvaluator(ctx context.Context, ref evaluatorReference, scenario document) (scoreTrial, error) {
@@ -83,6 +85,20 @@ func (r Runner) resolveEvaluator(ctx context.Context, ref evaluatorReference, sc
 		}
 		return func(terminal document) bool {
 			return schema.Validate(terminal["final_state"]) == nil
+		}, nil
+	case toolCallCountImplementation:
+		body := []byte(artifacts["configuration"])
+		invalidCount := errors.New("offline tool-call count evaluator requires a configuration with one nonnegative integer tool_calls within receipt bounds")
+		if !contracts.BoundedNumbers(body) {
+			return nil, invalidCount
+		}
+		configuration, err := contracts.Validate(toolCallCountConfiguration, body)
+		if err != nil {
+			return nil, invalidCount
+		}
+		want := integer(configuration["tool_calls"])
+		return func(terminal document) bool {
+			return integer(terminal["tool_calls"]) == want
 		}, nil
 	default:
 		return nil, errors.New("offline evaluator implementation is unavailable or unsupported")
