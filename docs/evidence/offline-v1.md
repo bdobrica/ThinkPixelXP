@@ -163,4 +163,27 @@ passed `make verify-go` and the PostgreSQL-backed Responses acceptance test
 that forwarded the configured function and refused an over-budget provider
 dispatch. That test used a temporary upstream fixture.
 
-Live qualification of the tool-enabled comparison on the homelab remains open.
+### Homelab deployment preflight
+
+On 2026-12-30, AG `0.1.0-rc.3`, AR `v0.1.0-rc.3`, TG
+`v0.1.0-rc.3`, and LLMGW `v0.1.0-rc.4` were ready on the homelab. The
+deployed AR profile specified two tool calls and had no `Execution.BudgetRoute`.
+Its standing TG endpoint returned HTTP 404 for `GET /mcp/tool-budget/v1`.
+
+A disposable Pod used the same TG release image
+(`sha256:4f1a4927003d6166ca92353828b768889c87c02e43b7df6eb8d2d6f1408d13db`)
+with external per-Run configuration and the published read-only
+`github.pull.get@1.0.1` tool. The HTTPS receipt reported an open one-call
+budget. A request using an unreserved call ID returned
+`authorization_denied`. The close receipt reported zero acquired slots,
+and a subsequent MCP request returned HTTP 401. The probe stopped before
+connector dispatch. Its Pod, configuration, and network policies were removed.
+
+The ticket comparison still requires a one-call AR deployment and an approved
+tool that can update the trial Workspace. The deployed GitHub tools operate on
+pull requests. This preflight did not dispatch an XP comparison or observe a
+first successful tool call, a second-call attempt after that success, or final
+Workspace digests.
+
+The local `make verify-offline` and `make verify` gates passed after the
+homelab preflight.

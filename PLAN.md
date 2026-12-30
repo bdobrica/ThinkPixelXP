@@ -395,7 +395,10 @@ verified the model-only path.
 
 Remaining deliverables:
 
-- Qualify the one-call tool-enabled comparison on the live ThinkPixel stack.
+- Qualify the one-call tool-enabled comparison with a bounded AR deployment,
+  a per-Run TG budget receipt, and an approved Workspace tool. Check second-call
+  denial and final Workspace digests in the live comparison.
+- Qualify repeated trials on the live ThinkPixel stack.
 - Add deterministic evaluators and retain trial and trajectory artifacts.
 - Use recorded tool responses during replay and return the v1 `replay_diverged`
   (`REPLAY_DIVERGED`) result for unsupported replay branches.

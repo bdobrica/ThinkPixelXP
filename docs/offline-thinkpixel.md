@@ -97,3 +97,12 @@ invocation with AG. AR confirms the budget usage, reads the Workspace digest
 after stopping the harness, and confirms compute release. XP scores the digest
 and records the evaluation. The scoped AR events retain the usage and digest
 for operator inspection.
+
+Before dispatching a comparison, check that the configured TG origin supports
+the one-call budget receipt. AR reads it with the exact Run bearer. The TG
+`v0.1.0-rc.3` standing multi-Run endpoint returns HTTP 404 on that route. Use
+the per-Run gateway configuration for this release. [TG receipt contract](https://github.com/bdobrica/ThinkPixelTG/blob/v0.1.0-rc.3/docs/contracts/mcp.md#one-call-budget-receipt)
+
+For the ticket example, select a tool that can update the approved file inside
+the Run's Workspace through the runtime's authorized interfaces. The deployed
+GitHub tools operate on pull requests.

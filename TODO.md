@@ -318,7 +318,8 @@ The [live homelab comparison](docs/evidence/offline-v1.md#live-governed-homelab-
 verified equivalent starting state, budget enforcement, sandbox release and
 durable evaluation evidence for one governed model-only trial per arm.
 
-- [ ] Qualify the one-call tool-enabled comparison on the live ThinkPixel stack.
+- [ ] Qualify the one-call tool-enabled comparison on the live ThinkPixel stack with a bounded AR profile, a per-Run TG gateway receipt, and an approved tool that can update the trial Workspace. Verify denial of the second call, final Workspace digests, and durable XP evidence. See the [deployment preflight](docs/evidence/offline-v1.md#homelab-deployment-preflight).
+- [ ] Qualify repeated trials on the live ThinkPixel stack.
 - [ ] Correlate offline trials with normal runtime OTel traces.
 - [ ] Define replay mode using recorded tool responses and return `REPLAY_DIVERGED` when a candidate leaves recorded interaction coverage.
 
