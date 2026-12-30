@@ -14,7 +14,9 @@ import (
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/datasets"
 	store "thinkpixelxp/objectstore"
+	"thinkpixelxp/offline/replay"
 	xp "thinkpixelxp/sdk/go/assignment"
+	"thinkpixelxp/sdk/go/telemetry"
 )
 
 const Schema = "urn:thinkpixel:xp:offline:1.0.0#/$defs/"
@@ -36,6 +38,18 @@ type Registry interface {
 // A transport error provides no execution identity and must not trigger a retry.
 type Runtime interface {
 	Execute(context.Context, []byte) ([]byte, error)
+}
+
+// RuntimeWithTrace can return diagnostic correlation from the same execution.
+type RuntimeWithTrace interface {
+	Runtime
+	ExecuteWithTrace(context.Context, []byte) (RuntimeReceipt, error)
+}
+
+// RuntimeReceipt pairs the existing terminal body with optional runtime trace context.
+type RuntimeReceipt struct {
+	Body  []byte
+	Trace *telemetry.TraceCorrelation
 }
 
 type Runner struct {
@@ -64,21 +78,23 @@ type selection struct {
 	Control        xp.PipelineReference `json:"control"`
 	Candidate      xp.PipelineReference `json:"candidate"`
 	Evaluator      evaluatorReference   `json:"evaluator"`
+	Recording      xp.ArtifactReference `json:"recording"`
 }
 
 type Result struct {
-	Arm         string               `json:"arm"`
-	Dataset     xp.ArtifactReference `json:"dataset"`
-	ScenarioID  string               `json:"scenario_id"`
-	Pipeline    xp.PipelineReference `json:"pipeline"`
-	TrialID     string               `json:"trial_id"`
-	TrialIndex  int64                `json:"trial_index"`
-	ExecutionID string               `json:"execution_id,omitempty"`
-	EventID     string               `json:"event_id,omitempty"`
-	Status      string               `json:"status"`
-	Score       *bool                `json:"score,omitempty"`
-	FailureCode string               `json:"failure_code,omitempty"`
-	Accepted    bool                 `json:"accepted_by_ingress"`
+	Arm          string               `json:"arm"`
+	Dataset      xp.ArtifactReference `json:"dataset"`
+	ScenarioID   string               `json:"scenario_id"`
+	Pipeline     xp.PipelineReference `json:"pipeline"`
+	TrialID      string               `json:"trial_id"`
+	TrialIndex   int64                `json:"trial_index"`
+	ExecutionID  string               `json:"execution_id,omitempty"`
+	EventID      string               `json:"event_id,omitempty"`
+	EvaluationID string               `json:"evaluation_id,omitempty"`
+	Status       string               `json:"status"`
+	Score        *bool                `json:"score,omitempty"`
+	FailureCode  string               `json:"failure_code,omitempty"`
+	Accepted     bool                 `json:"accepted_by_ingress"`
 }
 
 type document = map[string]any
@@ -191,7 +207,7 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 	if len(request) > datasets.MaxBytes || !contracts.BoundedNumbers(request) {
 		return nil, errors.New("offline request is invalid or too large")
 	}
-	doc, err := contracts.Validate(RepeatedSchema+"SupportedRun", request)
+	doc, err := contracts.Validate(replay.Schema+"SupportedRun", request)
 	var run selection
 	if err != nil || json.Unmarshal(wire(doc), &run) != nil || run.Control == run.Candidate {
 		return nil, errors.New("offline request requires a scenario and two distinct published pipeline versions")
@@ -201,8 +217,19 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 		return nil, err
 	}
 	trialCount := int64(1)
-	if run.SchemaVersion == "1.1.0" {
+	if run.SchemaVersion != "1.0.0" {
 		trialCount = integer(scenario["trial_count"])
+	}
+	var recording []byte
+	if run.SchemaVersion == "1.2.0" {
+		recording, err = r.ReadArtifact(ctx, run.Recording)
+		if err != nil {
+			return nil, errors.New("scoped tool recording unavailable")
+		}
+		source := replay.Scenario{Scope: r.Scope, DatasetDigest: dataset.Digest, ID: run.ScenarioID}
+		if _, err := replay.Load(source, run.Recording, recording, integer(scenario["max_tool_calls"])); err != nil {
+			return nil, err
+		}
 	}
 	arms := []struct {
 		name     string
@@ -221,7 +248,7 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 				result.Status, result.FailureCode = "not_started", "trial_intent_unavailable"
 				return append(results, result), err
 			}
-			result, err = r.execute(ctx, scenario, run, result, executions)
+			result, err = r.execute(ctx, scenario, run, result, executions, recording)
 			results = append(results, result)
 			if err != nil {
 				return results, fmt.Errorf("%s trial %d (%s): %w", arm.name, index, result.TrialID, err)
@@ -229,46 +256,72 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 			executions[result.ExecutionID] = struct{}{}
 		}
 	}
+	var failed bool
 	for _, outcome := range results {
-		if outcome.Status == "failed" {
-			return results, errors.New("one or more offline trials failed")
+		switch outcome.Status {
+		case "replay_diverged":
+			return results, replay.ErrDiverged
+		case "failed":
+			failed = true
 		}
+	}
+	if failed {
+		return results, errors.New("one or more offline trials failed")
 	}
 	return results, nil
 }
 
-func (r Runner) execute(ctx context.Context, scenario document, run selection, result Result, executions map[string]struct{}) (Result, error) {
+func runtimeReceipt(ctx context.Context, runtime Runtime, request []byte) (RuntimeReceipt, error) {
+	if traced, ok := runtime.(RuntimeWithTrace); ok {
+		return traced.ExecuteWithTrace(ctx, request)
+	}
+	body, err := runtime.Execute(ctx, request)
+	return RuntimeReceipt{Body: body}, err
+}
+
+func (r Runner) execute(ctx context.Context, scenario document, run selection, result Result, executions map[string]struct{}, recording []byte) (Result, error) {
 	trial, cancel := context.WithTimeout(ctx, r.TrialTimeout)
 	defer cancel()
 	deadline, _ := trial.Deadline()
-	body, err := r.Runtime.Execute(trial, wire(document{
+	request := document{
 		"schema_version": run.SchemaVersion, "scope": r.Scope, "trial_id": result.TrialID, "execution_purpose": "offline",
 		"pipeline": result.Pipeline, "dataset": result.Dataset, "scenario_id": result.ScenarioID, "trial_index": result.TrialIndex,
 		"input": scenario["input"], "initial_state": scenario["initial_state"], "initial_state_bytes_base64": scenario["initial_state_bytes_base64"],
 		"max_turns": scenario["max_turns"], "max_tool_calls": scenario["max_tool_calls"], "max_cost": scenario["max_cost"],
 		"deadline": deadline.UTC().Format(time.RFC3339Nano),
-	}))
+	}
+	purpose, terminalSchema := "offline", Schema+"Terminal"
+	artifacts := []xp.ArtifactReference{}
+	if recording != nil {
+		purpose, terminalSchema = "replay", replay.Schema+"Terminal"
+		request["execution_purpose"] = purpose
+		request["recording"], request["recording_bytes_base64"] = run.Recording, recording
+		artifacts = append(artifacts, run.Recording)
+	}
+	receipt, err := runtimeReceipt(trial, r.Runtime, wire(request))
 	if err != nil || trial.Err() != nil {
 		result.FailureCode = "runtime_unconfirmed"
 		return result, errors.New("runtime did not confirm a terminal trial")
 	}
+	body := receipt.Body
 	if len(body) > datasets.MaxBytes || !contracts.BoundedNumbers(body) {
 		result.FailureCode = "runtime_terminal_rejected"
 		return result, errors.New("runtime terminal response rejected")
 	}
-	terminal, err := contracts.Validate(Schema+"Terminal", body)
+	terminal, err := contracts.Validate(terminalSchema, body)
 	var scope xp.Scope
 	var pipeline xp.PipelineReference
 	execution, _ := terminal["execution_id"].(string)
 	_, seen := executions[execution]
 	if err != nil || json.Unmarshal(wire(terminal["scope"]), &scope) != nil || scope != r.Scope ||
 		json.Unmarshal(wire(terminal["pipeline"]), &pipeline) != nil || pipeline != result.Pipeline ||
-		terminal["trial_id"] != result.TrialID || seen {
+		terminal["trial_id"] != result.TrialID || seen || (recording != nil && terminal["recording_digest"] != run.Recording.Digest) {
 		result.FailureCode = "runtime_terminal_rejected"
 		return result, errors.New("runtime terminal response rejected")
 	}
 	result.ExecutionID = execution
 	result.EventID = "offline-" + result.TrialID
+	result.EvaluationID = "scenario-" + result.TrialID
 	result.Status = "failed"
 	var stop bool
 	initial := scenario["initial_state"].(document)
@@ -281,6 +334,8 @@ func (r Runner) execute(ctx context.Context, scenario document, run selection, r
 		result.FailureCode, stop = "trial_limit_mismatch", true
 	case terminal["status"] == "failed":
 		result.FailureCode = "runtime_trial_failed"
+	case terminal["status"] == "replay_diverged":
+		result.Status, result.FailureCode = "replay_diverged", replay.ErrDiverged.Error()
 	default:
 		result.Status = "completed"
 		score := matches(scenario["expected_state"].(document), terminal["final_state"]) &&
@@ -288,8 +343,8 @@ func (r Runner) execute(ctx context.Context, scenario document, run selection, r
 		result.Score = &score
 	}
 	payload := document{
-		"evaluation_id": "scenario-" + result.TrialID, "evaluator": run.Evaluator, "status": result.Status, "artifacts": []any{},
-		"target": document{"execution_id": result.ExecutionID, "execution_purpose": "offline", "pipeline": result.Pipeline,
+		"evaluation_id": result.EvaluationID, "evaluator": run.Evaluator, "status": result.Status, "artifacts": artifacts,
+		"target": document{"execution_id": result.ExecutionID, "execution_purpose": purpose, "pipeline": result.Pipeline,
 			"dataset": result.Dataset, "scenario_id": result.ScenarioID, "trial_index": result.TrialIndex},
 	}
 	if result.Score == nil {
@@ -297,10 +352,16 @@ func (r Runner) execute(ctx context.Context, scenario document, run selection, r
 	} else {
 		payload["score"] = *result.Score
 	}
-	event := wire(document{
+	envelope := document{
 		"schema_version": "1.0.0", "event_id": result.EventID, "scope": r.Scope, "event_type": "evaluation",
 		"execution_purpose": "evaluation", "producer_id": r.Producer, "occurred_at": time.Now().UTC().Format(time.RFC3339Nano), "payload": payload,
-	})
+	}
+	if receipt.Trace != nil {
+		if _, err := contracts.Validate(contracts.Semantic+"TraceCorrelation", wire(receipt.Trace)); err == nil {
+			envelope["trace"] = receipt.Trace
+		}
+	}
+	event := wire(envelope)
 	if _, err := backbone.Parse(event); err != nil {
 		return result, errors.New("could not create valid evaluation evidence")
 	}

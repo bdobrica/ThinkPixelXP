@@ -4,8 +4,10 @@ The [1.0.0 schema](../../contracts/offline/v1/offline.schema.json) defines
 `Run`, `Trial`, and `Terminal`. The
 [1.1.0 schema](../../contracts/offline/v1/offline-1.1.schema.json) adds
 repeated-trial `Run` and `Trial` versions. Both use the same `1.0.0` terminal
-receipt and evaluation envelope. The existing dataset and registry releases
-supply the published inputs. MUST and MUST NOT are normative.
+receipt. The [1.2.0 schema](../../contracts/offline/v1/offline-1.2.schema.json)
+adds replay-specific `Run`, `Trial`, `Terminal`, and `Recording` documents.
+All versions use the existing evaluation envelope and published dataset and
+registry inputs. MUST and MUST NOT are normative.
 
 ## Inputs and comparison
 
@@ -19,6 +21,7 @@ exact digest.
 | --- | --- |
 | `1.0.0` | One `1.0.0` trial at index zero per arm. |
 | `1.1.0` | One `1.1.0` trial per arm at every index from zero through the scenario's published `trial_count - 1`. |
+| `1.2.0` | One replay trial per arm at each published index using the same recording and a fresh cursor. |
 
 The runner dispatches sequentially, control then candidate at each index.
 Every trial gets its own correlation ID, deadline, and full published per-trial
@@ -81,6 +84,14 @@ Runtime and publication adapters can be implemented independently of any specifi
 ThinkPixel runtime. The v1 endpoint is an adapter contract, separate from the
 ThinkPixelAR API.
 
+On a confirmed `200` receipt the authenticated adapter MAY return a single
+W3C `traceparent` response header from the runtime span that handled the
+identified execution. Each trial MUST have its own trace if reported. The
+adapter MUST NOT echo caller trace context or substitute a trace for receipt
+delivery. XP copies the validated trace and span IDs into the existing
+evaluation envelope's `trace` field. Missing or invalid trace context leaves
+that field absent. Sampling and export never determine evidence custody.
+
 The [ThinkPixel reference adapter](../offline-thinkpixel.md) supports both trial
 versions and implements one governed AR turn per trial. A trusted deployment
 binding authorizes the exact scoped pipeline manifest, whole-runtime component
@@ -93,6 +104,61 @@ For that binding, `final_state` is the object with the single
 final-state object and preserves the existing receipt shape.
 It uses authenticated AG Run admission and AR's governed Session, Execution,
 event replay, and compute release APIs.
+
+## Recorded tool replay
+
+The `1.2.0` run selects a scoped immutable `recording` artifact by digest and
+media type `application/vnd.thinkpixel.xp.tool-recording+json`. A recording is
+at most 256 KiB and contains only reviewed synthetic, curated, or redacted data.
+It binds its exact dataset snapshot digest and scenario ID under the authorized
+scope. The `interactions` array is in call order. Each entry contains an
+immutable `tool_id` and `tool_version`, an `arguments` JSON object, and the
+recorded `response` JSON object in the runtime's tool response format. Store
+the exact bytes in scoped artifact storage and keep the artifact under retention
+for all referencing evaluations.
+
+```json
+{
+  "schema_version": "1.2.0",
+  "scope": {"organization_id": "demo", "project_id": "support", "environment_id": "test"},
+  "dataset_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "scenario_id": "check-ticket-by-replay",
+  "interactions": [
+    {
+      "tool_id": "ticket-lookup",
+      "tool_version": "1",
+      "arguments": {"ticket": "T-001"},
+      "response": {"ticket_status": "resolved"}
+    }
+  ]
+}
+```
+
+XP verifies the artifact, scope, snapshot, scenario, and that the recording
+fits the scenario's tool-call ceiling before dispatch. It supplies the
+reference and exact base64-encoded bytes in `recording` and
+`recording_bytes_base64` on a `1.2.0` trial with purpose `replay`.
+The runtime MUST verify the recording again against the authorized scope,
+trial identity, and applicable tool-call ceiling. The recording grants no
+access to tools or other authority. An adapter without replay support MUST
+reject this version before executing.
+
+The runtime MUST isolate the tool-response path from live providers and apply
+its regular authorization and caps. The next call must match the next recorded
+tool ID, version, and complete arguments by exact JSON value. A mismatch or
+call after the end MUST stop replay without a response or live fallback. A
+successful execution that ends before consuming the sequence also diverges.
+The Go `offline/replay` package implements verification and a per-trial
+playback cursor for adapters. Replay evaluates the actual isolated final state
+and outcomes; historical responses do not reenact external effects.
+
+A `1.2.0` terminal receipt MUST echo the recording digest in
+`recording_digest`. A confirmed coverage miss returns `replay_diverged`
+without final state or outcomes. XP records `replay_diverged` with
+`failure_code: "REPLAY_DIVERGED"` and no score, continues with remaining
+trials, and exits nonzero. The evaluation target has purpose `replay` and the
+evaluation artifacts include the recording reference. Unconfirmed executions
+retain the same recovery rules as ordinary trials.
 
 ## Evidence and recovery
 
@@ -109,7 +175,7 @@ evaluation and lets the remaining trials proceed. A comparison with any failed
 trial exits nonzero.
 
 Each confirmed trial yields an ordinary v1 `Evaluation` envelope with purpose
-`evaluation` and an `offline` target containing the dataset digest, scenario ID,
+`evaluation` and a target containing the execution purpose, dataset digest, scenario ID,
 trial index, pipeline reference, and runtime-owned execution ID. No assignment,
 final state, fixture, or raw runtime response enters the evidence envelope. The
 operator CLI saves it before submitting it to the existing authenticated ingress.

@@ -97,6 +97,12 @@ independently authorizes execution, prepares fresh isolated state, enforces caps
 before effects, and owns teardown. Offline trials create no online assignments
 and do not add a remote operation to SDK decisions.
 
+For replay, XP verifies the scoped immutable recording and retains its reference
+in evaluation evidence. A replay-capable runtime owns tool routing, authorized
+playback, and divergence detection. Access to a recording grants no Run or
+tool authority. The adapter can return the normal runtime execution trace for
+an evaluation; trace correlation is diagnostic and independent of custody.
+
 The [ThinkPixel adapter](docs/offline-thinkpixel.md) uses public AG and AR APIs
 for one turn under a separately admitted Run. LLMGW authorizes each provider
 request against the bounded execution key. A tool-enabled binding requires TG

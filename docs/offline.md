@@ -103,6 +103,60 @@ In the acceptance fixture the control resolves the ticket and the candidate
 sets it to pending. Expect a control score of `true` and a candidate score of
 `false`. Each trial gets a fresh Workspace and its own call budget.
 
+## Find the runtime trace for an evaluation
+
+Use the evaluation ID from the trial summary or the saved envelope's
+`payload.evaluation_id`. With the results directory from the tool comparison
+above, set `EVALUATION_ID` to that value and run the lookup.
+
+<!-- offline-trace-acceptance -->
+```sh
+xp-offline trace "$EVALUATION_ID" tool-compare-001
+```
+
+Look up the returned `trace_id` in your runtime's trace backend. The response
+includes the runtime execution ID and, when available, the `span_id` for opening
+the exact span. Each trial has its own runtime trace. The runtime adapter must
+report trace context and the runtime must be configured to export and retain the
+span for backend lookup.
+
+## Replay recorded tool responses
+
+Use an adapter that supports `1.2.0` replay and isolates tool calls from live
+providers. Store a curated, secret-free
+[tool recording](contracts/offline.md#recorded-tool-replay) as an immutable
+artifact in the scenario's scope. Set `RECORDING_DIGEST` to the stored
+artifact digest, including its `sha256:` prefix. Select a scenario whose
+expectations can be evaluated from recorded responses and isolated state.
+
+<!-- offline-replay-acceptance -->
+```sh
+cat > replay.json <<JSON
+{
+  "schema_version": "1.2.0",
+  "dataset_id": "support-synthetic",
+  "dataset_version": 1,
+  "scenario_id": "check-ticket-by-replay",
+  "control": {"pipeline_id": "support", "pipeline_version": 1},
+  "candidate": {"pipeline_id": "support", "pipeline_version": 2},
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 1},
+  "recording": {
+    "digest": "$RECORDING_DIGEST",
+    "media_type": "application/vnd.thinkpixel.xp.tool-recording+json"
+  }
+}
+JSON
+
+xp-offline run replay.json replay-001
+```
+
+In the acceptance example the control consumes the recorded lookups and scores
+`true`. The candidate sends different arguments on its second call. Its
+summary and saved evaluation show `status: "replay_diverged"` and
+`failure_code: "REPLAY_DIVERGED"` with no score. The CLI exits nonzero after
+retaining both results. Each envelope identifies its replay execution and
+recording, and carries runtime trace context when supplied.
+
 ## Recover an interrupted run
 
 After a confirmed runtime failure, the comparison runs the remaining trials and
@@ -143,6 +197,9 @@ saved envelopes against durable ingress records. It also checks compatibility
 with one-trial runs, runtime denial, over-cap reporting, and ingress failure.
 It also runs the tool-enabled example through the production ThinkPixel adapter.
 The disposable AG and AR fixtures authorize one ticket write per trial and
-reject a second write before it reaches the Workspace. See the
+reject a second write before it reaches the Workspace. Each evaluation resolves
+to its own exported runtime span. The replay example uses the same production
+CLI and a replay-capable runtime fixture. It checks matching responses, explicit
+candidate divergence, and refusal of mismatched recordings and receipts. See the
 [ThinkPixel configuration](offline-thinkpixel.md#one-governed-tool-call) for the
 reference adapter's requirements.

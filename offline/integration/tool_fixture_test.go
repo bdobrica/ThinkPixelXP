@@ -14,6 +14,10 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/objectstore"
@@ -28,7 +32,7 @@ type toolTrialFixture struct {
 	workspace                                        atomic.Pointer[string]
 }
 
-func startToolComparison(t *testing.T, ctx context.Context, root string, scope xp.Scope, registryURL, registryToken, callerToken string, seed []byte) (*httptest.Server, []*toolTrialFixture) {
+func startToolComparison(t *testing.T, ctx context.Context, root string, scope xp.Scope, registryURL, registryToken, callerToken string, seed []byte) (*httptest.Server, []*toolTrialFixture, *tracetest.InMemoryExporter) {
 	t.Helper()
 	registry, err := transport.New(registryURL, registryToken, 5*time.Second, true)
 	if err != nil {
@@ -36,6 +40,10 @@ func startToolComparison(t *testing.T, ctx context.Context, root string, scope x
 	}
 	govToken, arToken := rand.Text(), rand.Text()
 	mux := http.NewServeMux()
+	traces := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(traces))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	tracer := provider.Tracer("disposable-runtime")
 	fixture := httptest.NewServer(mux)
 	t.Cleanup(fixture.Close)
 	gov, err := thinkpixel.NewService(fixture.URL, govToken, true)
@@ -124,6 +132,9 @@ func startToolComparison(t *testing.T, ctx context.Context, root string, scope x
 			}
 		})
 		mux.HandleFunc("POST "+session+"/executions", func(w http.ResponseWriter, r *http.Request) {
+			ctx, span := tracer.Start(r.Context(), "runtime.create_execution", trace.WithSpanKind(trace.SpanKindServer))
+			defer span.End()
+			propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(w.Header()))
 			var request struct {
 				Run string `json:"run_reference"`
 			}
@@ -199,7 +210,7 @@ func startToolComparison(t *testing.T, ctx context.Context, root string, scope x
 	}
 	server := httptest.NewServer(adapter)
 	t.Cleanup(server.Close)
-	return server, trials
+	return server, trials, traces
 }
 
 // runTicketTool is part of the disposable runtime fixture. The trial caps

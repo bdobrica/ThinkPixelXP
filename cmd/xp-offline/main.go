@@ -98,8 +98,11 @@ func trialFileStem(trial offline.Result) string {
 }
 
 func run(ctx context.Context, args []string, output io.Writer) error {
+	if len(args) == 3 && args[0] == "trace" {
+		return findTrace(args[1], args[2], output)
+	}
 	if len(args) != 3 || args[0] != "run" {
-		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY")
+		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY\n       xp-offline trace EVALUATION_ID RESULTS_DIRECTORY")
 	}
 	scope := xp.Scope{OrganizationID: os.Getenv("XP_ORGANIZATION_ID"), ProjectID: os.Getenv("XP_PROJECT_ID"), EnvironmentID: os.Getenv("XP_ENVIRONMENT_ID")}
 	producer := os.Getenv("XP_OFFLINE_PRODUCER_ID")

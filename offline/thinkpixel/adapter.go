@@ -196,7 +196,10 @@ func (a *Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(result)
+	if result.traceparent != "" {
+		w.Header().Set("Traceparent", result.traceparent)
+	}
+	_, _ = w.Write(result.body)
 }
 
 // Only whole-runtime treatment bundles are qualified by this adapter. Each
@@ -221,7 +224,12 @@ func (b Binding) matches(scope xp.Scope, raw []byte) bool {
 
 type record = map[string]any
 
-func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) ([]byte, error) {
+type terminalResponse struct {
+	body        []byte
+	traceparent string
+}
+
+func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (terminalResponse, error) {
 	key := d.RequestDigest[7:]
 	// Different trial IDs create fresh sessions even for the same fixture.
 	var session struct {
@@ -235,21 +243,21 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 		"source": record{"kind": "artifact", "reference": b.SourceReference, "digest": b.InitialDigest},
 	}, http.StatusCreated, &session); err != nil || !runtimeID.MatchString(session.ID) ||
 		session.Authority != "thinkpixelag" || session.Runtime != b.RuntimeSpec || session.Profile != b.Profile {
-		return nil, errors.New("governed sandbox session unavailable")
+		return terminalResponse{}, errors.New("governed sandbox session unavailable")
 	}
 	d.Session = session.ID
 	if err := a.save(t, d, false); err != nil {
-		return nil, err
+		return terminalResponse{}, err
 	}
 	sessionPath := "/v1/sessions/" + d.Session
 	version, err := readyVersion(ctx, b.Runtime, sessionPath, d.Session)
 	if err != nil {
-		return nil, err
+		return terminalResponse{}, err
 	}
 
 	seconds := min(int64(time.Until(t.Deadline.Add(-a.cleanup))/time.Second)-1, 604800)
 	if seconds < 1 {
-		return nil, errors.New("trial deadline elapsed")
+		return terminalResponse{}, errors.New("trial deadline elapsed")
 	}
 	var run struct {
 		ID       string `json:"id"`
@@ -266,7 +274,7 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 		"constraints":              record{"max_execution_time_seconds": seconds, "max_tool_calls": b.ToolCalls, "max_budget_usd_microunits": t.MaxCost.Micros},
 	}, http.StatusCreated, &run)
 	if err != nil || !runtimeID.MatchString(run.ID) {
-		return nil, errors.New("Run admission unavailable")
+		return terminalResponse{}, errors.New("Run admission unavailable")
 	}
 	d.Run = run.ID
 	var terminal bool
@@ -280,37 +288,38 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 	}()
 	if run.Agent != b.AgentID || run.Version != b.VersionDigest || run.State != "ADMITTED" ||
 		run.Envelope.Deadline.After(t.Deadline) || !run.Envelope.Deadline.After(time.Now()) {
-		return nil, errors.New("Run admission did not bind the approved version and deadline")
+		return terminalResponse{}, errors.New("Run admission did not bind the approved version and deadline")
 	}
 	if err := a.save(t, d, false); err != nil {
-		return nil, err
+		return terminalResponse{}, err
 	}
 	var execution struct {
 		ID        string `json:"id"`
 		Session   string `json:"session_id"`
 		Authority string `json:"authority_mode"`
 	}
-	if err := b.Runtime.read(ctx, http.MethodPost, sessionPath+"/executions", key, strconv.Quote(strconv.FormatUint(version, 10)),
-		record{"run_reference": d.Run, "input": string(t.Input)}, http.StatusCreated, &execution); err != nil ||
+	headers, err := b.Runtime.readResponse(ctx, http.MethodPost, sessionPath+"/executions", key, strconv.Quote(strconv.FormatUint(version, 10)),
+		record{"run_reference": d.Run, "input": string(t.Input)}, http.StatusCreated, &execution)
+	if err != nil ||
 		!runtimeID.MatchString(execution.ID) || execution.Session != d.Session || execution.Authority != "thinkpixelag" {
-		return nil, errors.New("governed execution was not confirmed")
+		return terminalResponse{}, errors.New("governed execution was not confirmed")
 	}
 	d.Execution = execution.ID
 	if err := a.save(t, d, false); err != nil {
-		return nil, err
+		return terminalResponse{}, err
 	}
 	executionPath := "/v1/executions/" + d.Execution
 	observed, err := readOutcome(ctx, b.Runtime, executionPath, d, b.InitialDigest, b.ToolCalls)
 	if err != nil {
-		return nil, err
+		return terminalResponse{}, err
 	}
 	if err := a.waitComputeRelease(ctx, b.Runtime, executionPath, d, observed.state); err != nil {
-		return nil, err
+		return terminalResponse{}, err
 	}
 	terminal = true
 	micros := observed.nanoUSD/1000 + (observed.nanoUSD%1000+999)/1000
 	if micros > t.MaxCost.Micros {
-		return nil, errors.New("measured model cost exceeded the approved cap")
+		return terminalResponse{}, errors.New("measured model cost exceeded the approved cap")
 	}
 	response := record{"schema_version": "1.0.0", "scope": t.Scope, "trial_id": t.ID, "execution_id": d.Execution,
 		"pipeline": t.Pipeline, "initial_state_digest": b.InitialDigest, "turns": 1, "tool_calls": observed.toolCalls,
@@ -324,7 +333,12 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 		}
 		response["final_state"] = finalState
 	}
-	return json.Marshal(response)
+	body, err := json.Marshal(response)
+	var parent string
+	if values := headers.Values("Traceparent"); len(values) == 1 && len(values[0]) <= 512 {
+		parent = values[0]
+	}
+	return terminalResponse{body: body, traceparent: parent}, err
 }
 
 func readyVersion(ctx context.Context, runtime *Service, path, id string) (uint64, error) {

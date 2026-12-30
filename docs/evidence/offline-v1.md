@@ -241,3 +241,27 @@ The operator removed the disposable controllers, gateways, fixture endpoints,
 scratch mounts, and imported guest references. The synthetic LLMGW provider
 was disabled and its models deprecated with the metering records retained.
 The standing AG policy remained on activation 26.
+
+## Evaluation trace lookup and recorded replay
+
+The `make verify-offline` gate runs the operator quick starts through the
+production `xp-offline` binary with a disposable PostgreSQL registry, temporary
+scoped artifacts, event ingress, and external runtime fixtures.
+
+- The tool-enabled comparison links each retained evaluation to the distinct
+  OpenTelemetry span exported by the fixture's execution-create handler. The
+  acceptance check uses the saved evaluation ID and `xp-offline trace`, then
+  matches the returned trace and span IDs to the runtime exporter and evidence.
+- The replay comparison gives both arms independent cursors over one scoped
+  recording. The control completes the sequence and scores `true`. The
+  candidate changes the second call's arguments and receives no response.
+  Ingress retains the `replay_diverged` evaluation with `REPLAY_DIVERGED`,
+  no score, and the recording reference. A recording for a different scenario
+  is rejected before dispatch, and a mismatched terminal recording digest
+  stops the comparison without evaluation evidence for that execution.
+
+The trace backend check uses a disposable OpenTelemetry exporter. Live retained
+trace lookup and governed replay through the ThinkPixel deployment remain
+qualification work.
+
+`make verify` also passed with the pinned Python development requirements.

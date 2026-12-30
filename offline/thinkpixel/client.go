@@ -70,26 +70,31 @@ func (s *Service) request(ctx context.Context, method, path, key, version, accep
 }
 
 func (s *Service) read(ctx context.Context, method, path, key, version string, body any, status int, result any) error {
+	_, err := s.readResponse(ctx, method, path, key, version, body, status, result)
+	return err
+}
+
+func (s *Service) readResponse(ctx context.Context, method, path, key, version string, body any, status int, result any) (http.Header, error) {
 	res, err := s.request(ctx, method, path, key, version, "application/json", body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != status {
-		return errors.New("runtime service refused request")
+		return nil, errors.New("runtime service refused request")
 	}
 	if result == nil {
-		return nil
+		return res.Header, nil
 	}
 	media, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
-		return errors.New("invalid runtime service response type")
+		return nil, errors.New("invalid runtime service response type")
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
 	if err != nil || len(data) > 1<<20 || json.Unmarshal(data, result) != nil {
-		return errors.New("invalid runtime service response")
+		return nil, errors.New("invalid runtime service response")
 	}
-	return nil
+	return res.Header, nil
 }
 
 type event struct {

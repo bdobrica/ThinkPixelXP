@@ -193,7 +193,14 @@ func TestOfflineComparison(t *testing.T) {
 		"workspace_artifact_digest": objectstore.Digest([]byte(`{"ticket_status":"resolved"}`)),
 	}
 	toolScenario["expected_outcomes"] = map[string]any{}
-	draft["scenarios"] = []any{scenario, toolScenario}
+	replayScenario := maps.Clone(scenario)
+	const replayScenarioID = "check-ticket-by-replay"
+	replayScenario["scenario_id"] = replayScenarioID
+	replayScenario["input"] = map[string]any{"request": "Check the synthetic ticket using recorded lookups"}
+	replayScenario["trial_count"], replayScenario["max_tool_calls"] = 1, 2
+	replayScenario["expected_state"] = map[string]any{}
+	replayScenario["expected_outcomes"] = map[string]any{"ticket_status": "resolved"}
+	draft["scenarios"] = []any{scenario, toolScenario, replayScenario}
 	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
 	if err != nil {
 		t.Fatal(err)
@@ -459,7 +466,7 @@ func TestOfflineComparison(t *testing.T) {
 	}
 	t.Run("tool-enabled quick start", func(t *testing.T) {
 		dir := t.TempDir()
-		server, trials := startToolComparison(t, ctx, dir, scope, registry.URL, registryToken, runtimeToken, initial)
+		server, trials, traces := startToolComparison(t, ctx, dir, scope, registry.URL, registryToken, runtimeToken, initial)
 		t.Setenv("XP_OFFLINE_RUNTIME_URL", server.URL)
 		cmd := exec.CommandContext(ctx, "sh", "-eu", "-c", quickStart(t, "offline-tool-acceptance"))
 		cmd.Dir = dir
@@ -468,6 +475,10 @@ func TestOfflineComparison(t *testing.T) {
 			t.Fatalf("tool-enabled quick start failed: %s (%v)", output, err)
 		}
 		decoder := json.NewDecoder(bytes.NewReader(output))
+		spans := traces.GetSpans()
+		if len(spans) != 2 || spans[0].SpanContext.TraceID() == spans[1].SpanContext.TraceID() {
+			t.Fatal("expected an independent exported runtime trace per arm")
+		}
 		for i, arm := range []string{"control", "candidate"} {
 			var result offline.Result
 			pipeline := xp.PipelineReference{PipelineID: "support", PipelineVersion: int64(i + 1)}
@@ -491,6 +502,34 @@ func TestOfflineComparison(t *testing.T) {
 			if err != nil || readErr != nil || !ok || !bytes.Equal(retained.Body, saved) || bytes.Contains(saved, []byte("ticket_status")) {
 				t.Fatalf("%s evaluation envelope did not match durable ingress custody", arm)
 			}
+			var envelope struct {
+				Payload struct {
+					EvaluationID string `json:"evaluation_id"`
+				} `json:"payload"`
+				Trace struct {
+					TraceID string `json:"trace_id"`
+					SpanID  string `json:"span_id"`
+				} `json:"trace"`
+			}
+			if json.Unmarshal(saved, &envelope) != nil || envelope.Payload.EvaluationID == "" {
+				t.Fatal("missing evaluation identity")
+			}
+			lookup := exec.CommandContext(ctx, "sh", "-eu", "-c", quickStart(t, "offline-trace-acceptance"))
+			lookup.Dir = dir
+			lookup.Env = append(os.Environ(), "EVALUATION_ID="+envelope.Payload.EvaluationID)
+			body, err := lookup.CombinedOutput()
+			var link struct {
+				EvaluationID string `json:"evaluation_id"`
+				ExecutionID  string `json:"execution_id"`
+				TraceID      string `json:"trace_id"`
+				SpanID       string `json:"span_id"`
+			}
+			span := spans[i].SpanContext
+			if err != nil || json.Unmarshal(body, &link) != nil || link.EvaluationID != envelope.Payload.EvaluationID ||
+				link.ExecutionID != trial.execution || link.TraceID != span.TraceID().String() || link.SpanID != span.SpanID().String() ||
+				link.TraceID != envelope.Trace.TraceID || link.SpanID != envelope.Trace.SpanID {
+				t.Fatalf("%s evaluation did not resolve to its exported runtime span: %s (%v)", arm, body, err)
+			}
 		}
 		for _, arm := range []string{"control", "candidate"} {
 			var inspected json.RawMessage
@@ -502,6 +541,9 @@ func TestOfflineComparison(t *testing.T) {
 		if decoder.Decode(new(any)) != io.EOF {
 			t.Fatal("unexpected output after the tool evaluation envelopes")
 		}
+	})
+	t.Run("recorded tool replay quick start", func(t *testing.T) {
+		verifyReplay(t, ctx, scope, published.Snapshot, fixture, replayScenarioID, runtimeToken, initial, artifact, outbox)
 	})
 	t.Run("ingress failure preserves the event and stops dispatch", func(t *testing.T) {
 		rejectIngress.Store(true)

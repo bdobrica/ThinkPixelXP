@@ -62,6 +62,16 @@ The AR Session's Workspace remains isolated after compute release. A repeated
 trial ID conflicts, including after process restart. Reconcile recorded AG Run
 and AR Execution IDs before starting a replacement comparison.
 
+For trace lookup XP uses the W3C context from AR's normal execution-create
+response. It identifies the AR server span for that execution. Backend lookup
+requires export and retention in the runtime deployment. The AR rc.3 executable
+creates these spans but does not configure an exporter. Its context remains
+available in XP evidence even on deployments without retained trace storage.
+
+Recorded replay requires an adapter whose runtime can authorize and intercept
+tool calls before any live provider access. This adapter currently accepts
+`1.0.0` and `1.1.0` and rejects replay requests before Run admission.
+
 The reference path requires AR's governed Session and Execution API,
 `include=compute_release` projection, and bounded-key support in both the AR
 controller and the sandbox's agentd build. It also requires LLMGW's version 1

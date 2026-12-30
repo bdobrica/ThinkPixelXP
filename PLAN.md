@@ -392,12 +392,13 @@ Run authorization, isolation and pre-effect cap enforcement. The
 turn per trial with zero tools or one tool invocation and a final Workspace
 digest. The [live homelab comparison](docs/evidence/offline-v1.md#live-tool-enabled-repeated-comparison)
 verified the tool-call cap and final-state evaluation across repeated trials.
+The [operator workflow](docs/offline.md) includes evaluation-to-runtime trace
+lookup and recorded response replay through a replay-capable adapter.
 
 Remaining deliverables:
 
 - Add deterministic evaluators and retain trial and trajectory artifacts.
-- Use recorded tool responses during replay and return the v1 `replay_diverged`
-  (`REPLAY_DIVERGED`) result for unsupported replay branches.
+- Qualify retained AR trace lookup and replay through the governed ThinkPixel runtime.
 
 Exit criteria:
 
