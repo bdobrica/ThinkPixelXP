@@ -322,15 +322,7 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — Model judge
 
-- [ ] Define model-evaluator interface.
-- [ ] Integrate published `EvaluatorDefinition` artifacts into judge execution.
-- [ ] Run judge asynchronously.
-- [ ] Mark judge traffic `execution.purpose=evaluation`.
-- [ ] Exclude judge traffic from production experiment exposure by default.
-- [ ] Create human-labelled calibration dataset.
-- [ ] Report judge/human agreement.
-- [ ] Report basic false-positive/false-negative counts.
-- [ ] Preserve historical judge provenance.
+- [ ] Broaden the human-labelled calibration beyond the [three-case Jev pilot](docs/evidence/async-judge-v1.md#live-jev-pilot) and review false passes and agreement before selecting a default.
 
 ---
 

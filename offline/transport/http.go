@@ -97,6 +97,10 @@ func (e *Endpoint) Publish(ctx context.Context, envelope []byte) error {
 }
 
 func (e *Endpoint) call(ctx context.Context, method, path string, body []byte, want int) ([]byte, http.Header, error) {
+	return e.request(ctx, method, path, body, want, datasets.MaxBytes, false)
+}
+
+func (e *Endpoint) request(ctx context.Context, method, path string, body []byte, want int, limit int64, external bool) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, method, e.base+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, nil, errors.New("invalid offline HTTP request")
@@ -106,7 +110,14 @@ func (e *Endpoint) call(ctx context.Context, method, path string, body []byte, w
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	response, err := e.http.Do(req)
+	client := e.http
+	if external {
+		propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(req.Header))
+		sanitized := *e.http
+		sanitized.Transport = telemetry.ExternalTransport{Base: e.http.Transport}
+		client = &sanitized
+	}
+	response, err := client.Do(req)
 	if err != nil {
 		return nil, nil, errors.New("offline HTTP request unavailable")
 	}
@@ -121,8 +132,8 @@ func (e *Endpoint) call(ctx context.Context, method, path string, body []byte, w
 	if err != nil || media != "application/json" {
 		return nil, nil, errors.New("offline HTTP response must be JSON")
 	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, datasets.MaxBytes+1))
-	if err != nil || len(data) > datasets.MaxBytes {
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil || int64(len(data)) > limit {
 		return nil, nil, errors.New("offline HTTP response unavailable or too large")
 	}
 	return data, response.Header, nil

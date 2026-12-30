@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:judge:1.0.0",
+  "title": "XP binary judge artifact formats",
+  "$defs": {
+    "Implementation": {
+      "type": "object",
+      "properties": {
+        "adapter": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "version": {"type": "string", "minLength": 1, "maxLength": 64}
+      },
+      "required": ["adapter", "version"],
+      "additionalProperties": false
+    },
+    "Configuration": {
+      "type": "object",
+      "maxProperties": 0
+    },
+    "Model": {
+      "type": "object",
+      "properties": {
+        "model": {"type": "string", "minLength": 1, "maxLength": 128}
+      },
+      "required": ["model"],
+      "additionalProperties": false
+    },
+    "Prompt": {
+      "type": "object",
+      "properties": {
+        "question": {"type": "string", "minLength": 1, "maxLength": 4096}
+      },
+      "required": ["question"],
+      "additionalProperties": false
+    },
+    "Rubric": {
+      "type": "object",
+      "properties": {
+        "pass": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "fail": {"type": "string", "minLength": 1, "maxLength": 4096}
+      },
+      "required": ["pass", "fail"],
+      "additionalProperties": false
+    },
+    "Input": {
+      "type": "object",
+      "properties": {
+        "execution_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "evidence": {"type": "string", "minLength": 1, "maxLength": 8192},
+        "answer": {"type": "string", "minLength": 1, "maxLength": 8192}
+      },
+      "required": ["execution_id", "evidence", "answer"],
+      "additionalProperties": false
+    }
+  }
+}

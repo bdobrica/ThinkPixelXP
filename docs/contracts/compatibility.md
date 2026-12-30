@@ -131,3 +131,9 @@ the existing evaluation envelope.
 All supported offline adapter releases can produce the required measurements.
 Retention is opt-in. The directory backend and historical evaluations without
 summary references remain supported.
+
+[Offline judge artifacts](judge.md) have a separate `1.0.0` schema. The judge
+worker uses existing model evaluator definitions, scoped `ArtifactReference`
+entries, and semantic v1 evaluation envelopes. Historical evidence and
+deterministic evaluator versions require no migration. A change to an immutable
+judge binding requires a new evaluator version.

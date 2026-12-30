@@ -414,14 +414,13 @@ Exit criteria:
 
 Goal: add semantic evaluation without treating the judge as ground truth.
 
-Deliver:
+Use the existing evaluator registry and [offline judge worker](docs/judge.md)
+for scoped asynchronous judgments with pinned model, prompt, rubric and output schema.
 
-- evaluator registry;
-- publication and resolution of judge prompt/model/rubric/output-schema artifacts using the v1 evaluator contract;
-- asynchronous evaluation workers;
-- evaluation traffic classified with `execution.purpose=evaluation`;
-- small human-labelled calibration dataset;
-- agreement/confusion metrics.
+Remaining:
+
+- expand the [pinned Jev pilot](docs/evidence/async-judge-v1.md#live-jev-pilot) with broader human-labelled offline trials;
+- review false passes and agreement before selecting a default.
 
 Exit criteria:
 

@@ -78,7 +78,12 @@ func quickStart(t *testing.T, marker string) string {
 
 func documentedExample(t *testing.T, marker, language string) string {
 	t.Helper()
-	doc, err := os.ReadFile("../../docs/offline.md")
+	return documentedBlock(t, "offline.md", marker, language)
+}
+
+func documentedBlock(t *testing.T, name, marker, language string) string {
+	t.Helper()
+	doc, err := os.ReadFile(filepath.Join("../../docs", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +92,7 @@ func documentedExample(t *testing.T, marker, language string) string {
 	_, after, found := strings.Cut(strings.ReplaceAll(string(doc), "\r\n", "\n"), fence)
 	script, _, closed := strings.Cut(after, "\n```")
 	if !found || !closed || strings.TrimSpace(script) == "" {
-		t.Fatalf("docs/offline.md is missing the %s example", marker)
+		t.Fatalf("docs/%s is missing the %s example", name, marker)
 	}
 	return script
 }
@@ -569,6 +574,9 @@ func TestOfflineComparison(t *testing.T) {
 	}) {
 		return
 	}
+	t.Run("model judge quick start", func(t *testing.T) {
+		qualifyJudge(t, ctx, scope, filepath.Join(workDir, "compare-001"), outbox, artifact, publish, &rejectIngress)
+	})
 	checkEvaluatorExample := func(t *testing.T, marker, scenarioID, resultsDir string, version int64) string {
 		t.Helper()
 		dir := t.TempDir()

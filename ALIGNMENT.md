@@ -113,6 +113,13 @@ the exact bytes in scoped artifact storage and references their digest from
 evaluation evidence. Runtime traces and detailed execution payloads stay under
 runtime custody.
 
+The [asynchronous judge contract](docs/contracts/judge.md) pins a published
+evaluator and creates standalone evaluation evidence for a completed offline
+target. The optional Jev adapter maps one binary rubric onto a dedicated,
+operator-authorized evaluation endpoint. It owns neither Run admission nor
+platform provider routing. Judge work carries evaluation trace purpose and
+creates no production assignments or exposures.
+
 The [ThinkPixel adapter](docs/offline-thinkpixel.md) uses public AG and AR APIs
 for one turn under a separately admitted Run. LLMGW authorizes each provider
 request against the bounded execution key. A tool-enabled binding requires TG

@@ -52,7 +52,8 @@ Expected output is `assigned A`. See the [SDK guide](docs/sdk.md) to integrate
 assignment and the [control-plane guide](docs/control-plane.md) to publish snapshots.
 
 To compare two published pipelines on one scenario, follow the
-[offline operator quick start](docs/offline.md#quick-start).
+[offline operator quick start](docs/offline.md#quick-start). To submit a model
+judgment for a completed synthetic trial, see the [judge quick start](docs/judge.md).
 
 ## Key concepts
 

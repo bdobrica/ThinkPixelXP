@@ -51,12 +51,20 @@ func readFile(path string, limit int64) ([]byte, error) {
 	return body, nil
 }
 
-func endpoint(name string, timeout time.Duration) (*transport.Endpoint, error) {
+func endpointToken(name string) (string, error) {
 	body, err := readFile(os.Getenv(name+"_TOKEN_FILE"), 4096)
 	if err != nil {
-		return nil, fmt.Errorf("%s_TOKEN_FILE is required and must be readable", name)
+		return "", fmt.Errorf("%s_TOKEN_FILE is required and must be readable", name)
 	}
-	client, err := transport.New(os.Getenv(name+"_URL"), strings.TrimSpace(string(body)), timeout, os.Getenv("XP_ALLOW_LOOPBACK_HTTP") == "1")
+	return strings.TrimSpace(string(body)), nil
+}
+
+func endpoint(name string, timeout time.Duration) (*transport.Endpoint, error) {
+	token, err := endpointToken(name)
+	if err != nil {
+		return nil, err
+	}
+	client, err := transport.New(os.Getenv(name+"_URL"), token, timeout, os.Getenv("XP_ALLOW_LOOPBACK_HTTP") == "1")
 	if err != nil {
 		return nil, fmt.Errorf("%s_URL or credential rejected: %w", name, err)
 	}
@@ -102,6 +110,9 @@ func configuredScope() xp.Scope {
 }
 
 func run(ctx context.Context, args []string, output io.Writer) error {
+	if len(args) > 0 && args[0] == "judge" {
+		return judgeCommand(ctx, args[1:], output)
+	}
 	if len(args) == 3 && args[0] == "trace" {
 		return findTrace(args[1], args[2], output)
 	}
@@ -109,7 +120,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		return readTrajectory(ctx, args[1], output)
 	}
 	if len(args) != 3 || args[0] != "run" {
-		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY\n       xp-offline trace EVALUATION_ID RESULTS_DIRECTORY\n       xp-offline trajectory EVALUATION.json")
+		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY\n       xp-offline trace EVALUATION_ID RESULTS_DIRECTORY\n       xp-offline trajectory EVALUATION.json\n       xp-offline judge {submit|work|result} ...")
 	}
 	scope := configuredScope()
 	producer := os.Getenv("XP_OFFLINE_PRODUCER_ID")
