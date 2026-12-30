@@ -58,6 +58,8 @@ type Runner struct {
 	Begin func(Result) error
 	// Record retains the exact evaluation envelope and obtains durable ingress custody.
 	Record func(ctx context.Context, trial Result, envelope []byte) error
+	// StoreTrajectory optionally retains exact, immutable artifact bytes in Scope.
+	StoreTrajectory func(context.Context, xp.ArtifactReference, []byte) error
 }
 
 type evaluatorReference struct {
@@ -313,6 +315,13 @@ func (r Runner) execute(ctx context.Context, scenario document, run selection, r
 		result.Status = "completed"
 		value := score(terminal)
 		result.Score = &value
+	}
+	if r.StoreTrajectory != nil && !stop {
+		ref, err := r.retainTrajectory(ctx, result, terminal)
+		if err != nil {
+			return result, err
+		}
+		artifacts = append(artifacts, ref)
 	}
 	payload := document{
 		"evaluation_id": result.EvaluationID, "evaluator": run.Evaluator, "status": result.Status, "artifacts": artifacts,

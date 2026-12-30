@@ -409,3 +409,17 @@ pin `state-check` version 6 and match durable ingress byte for byte. The check
 also verifies that the latency evaluator rejects a legacy run before dispatch
 and that a missing duration leaves the trial unconfirmed with only its trial
 intent on disk.
+
+## Retained trajectory summary acceptance
+
+`make verify-offline` runs the [trajectory quick start](../offline.md#retrieve-retained-trajectory-summaries)
+verbatim through the production CLI with disposable RustFS, a PostgreSQL
+registry, XP event ingress, and an external timed runtime fixture. Each arm's
+saved evaluation contains one SHA-256 summary reference and matches its durable
+ingress record byte for byte. After the run exits, two fresh CLI invocations use
+those evaluations to retrieve the exact stored bytes. The summaries identify
+their own evaluations and report 400 ms for control and 650 ms for candidate,
+with only the allowlisted metadata despite extra fixture state and outcome fields.
+Lookup rejects a summary from the other arm and an evaluation from another
+scope. S3 write refusal stops the comparison after the first execution, leaving
+its trial intent and no evaluation in ingress.

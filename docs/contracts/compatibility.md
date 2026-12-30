@@ -125,3 +125,9 @@ trial, and terminal documents. Adapters implementing earlier releases reject
 the new trial before execution. Earlier runs continue to require their
 original terminal schemas. The latency evaluator requires `1.3.0` and uses
 the existing evaluation envelope.
+
+[Trajectory summaries](offline.md#retained-trajectory-summaries) use their own
+`1.0.0` document schema and existing `ArtifactReference` entries in v1 evaluations.
+All supported offline adapter releases can produce the required measurements.
+Retention is opt-in. The directory backend and historical evaluations without
+summary references remain supported.

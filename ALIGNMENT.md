@@ -107,6 +107,12 @@ For [timed trials](docs/contracts/offline.md#timed-trial-receipts), the runtime
 measures pipeline execution and reports duration in its versioned terminal
 receipt. XP validates that receipt and uses the published threshold for scoring.
 
+For [retained trajectory summaries](docs/contracts/offline.md#retained-trajectory-summaries),
+XP projects bounded execution metadata from verified terminal receipts. It keeps
+the exact bytes in scoped artifact storage and references their digest from
+evaluation evidence. Runtime traces and detailed execution payloads stay under
+runtime custody.
+
 The [ThinkPixel adapter](docs/offline-thinkpixel.md) uses public AG and AR APIs
 for one turn under a separately admitted Run. LLMGW authorizes each provider
 request against the bounded execution key. A tool-enabled binding requires TG

@@ -320,12 +320,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ---
 
-## P1 — Deterministic evaluators
-
-- [ ] Store large evaluation artifacts in S3/RustFS.
-
----
-
 ## P1 — Model judge
 
 - [ ] Define model-evaluator interface.

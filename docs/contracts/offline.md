@@ -318,3 +318,35 @@ Ingress `202` acknowledges durable custody. If custody is uncertain, replay the
 exact saved envelope through that ingress with the same producer credential. The
 event ID and content stay fixed across delivery retries. Only the runtime can
 reconcile trial execution. Offline evidence creates no production population.
+
+## Retained trajectory summaries
+
+With trajectory retention enabled, XP builds one
+[version `1.0.0` summary](../../contracts/offline/v1/trajectory-summary-1.0.schema.json)
+per trial whose terminal identity, fixture digest, and usage checks pass. This
+includes confirmed runtime failures and replay divergence. Repeated trials each
+get their own summary. Unconfirmed trials and inconsistent receipts produce no
+summary.
+
+The summary MUST be at most 1024 bytes. It contains the XP evaluation ID, arm,
+evaluation status, and allowlisted terminal measurements for turns, tool calls,
+cost, and duration when available. It MUST omit raw receipts, inputs, prompts,
+tool interactions, fixture bytes, final state and outcomes, and trace payloads.
+It provides aggregate trajectory information. Step-level detail remains with
+the runtime.
+
+XP MUST obtain successful immutable storage in the scoped S3 `artifacts` family
+before it saves or submits the evaluation. The evaluation adds an
+`ArtifactReference` in `payload.artifacts` with the exact-byte SHA-256 digest and
+media type `application/vnd.thinkpixel.xp.trajectory-summary+json`, without a
+locator. Replay evaluations can also reference their input recording. Readers
+MUST authorize scope independently and verify the digest before exposing bytes.
+The CLI also checks the summary schema, evaluation ID, and status against the
+saved envelope.
+
+With retention enabled, a failed upload stops further dispatch and leaves the
+trial intent for reconciliation. No evaluation is saved or submitted for that
+trial. A successful upload followed by a failure to save evidence can leave an
+unreferenced summary. The [storage retention rules](storage.md#retention-and-tenant-isolation)
+apply to all summaries. Keep every referenced object available for the lifetime
+of its evidence. XP performs no cleanup or trial retry on failure.

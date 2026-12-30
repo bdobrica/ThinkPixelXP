@@ -399,9 +399,8 @@ matched both evaluation IDs to their retained AR execution-create spans.
 The [governed replay check](docs/evidence/offline-v1.md#homelab-governed-recorded-playback)
 verified one covered read and one uncovered call without live tool access.
 
-Remaining deliverables:
-
-- Retain trial and trajectory artifacts.
+Operators can [retain trial trajectory summaries](docs/offline.md#retrieve-retained-trajectory-summaries)
+in scoped S3-compatible storage and retrieve each summary from its evaluation.
 
 Exit criteria:
 

@@ -81,6 +81,11 @@ verification bypass is configured by the CLI. Production services must use scope
 non-root identities and the [tenant policy](contracts/storage.md#retention-and-tenant-isolation).
 Current service startup enables reads, not deletion hooks or public presigning.
 
+The offline runner can [retain trajectory summaries](offline.md#retrieve-retained-trajectory-summaries)
+using the same S3 settings. Enable retention with `XP_OFFLINE_RETAIN_TRAJECTORY=1`
+and grant conditional `PutObject` alongside `GetObject` in the scoped `artifacts`
+prefix. Retrieval needs only `GetObject` in that prefix.
+
 ## Compatibility gates
 
 ```sh

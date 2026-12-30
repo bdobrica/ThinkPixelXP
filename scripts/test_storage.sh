@@ -39,5 +39,9 @@ for attempt in {1..60}; do
 done
 curl --silent --fail "$XP_S3_ENDPOINT/health/ready" >/dev/null
 go run ./cmd/xp-storage create-bucket
+if (( $# > 0 )); then
+  XP_TEST_S3=1 "$@"
+  exit
+fi
 XP_TEST_S3=1 go test -race -count=1 -v ./objectstore/...
 XP_TEST_DATASETS=1 go test -race -count=1 -v ./datasets

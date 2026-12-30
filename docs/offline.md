@@ -277,6 +277,44 @@ In the acceptance example, the runtime reports 400 ms for the control and
 candidate scores `false`. Both saved evaluations identify `state-check`
 version 6 in `payload.evaluator`.
 
+## Retrieve retained trajectory summaries
+
+Use the [trial duration example](#assert-a-maximum-trial-duration) to publish
+the scenario and evaluator. Configure `XP_ARTIFACT_BACKEND=s3` and the
+[S3 settings](storage.md#configuration-and-production-boundary). Give the
+runner scoped permission to read and conditionally create objects in the
+`artifacts` prefix. Use a new results directory.
+
+<!-- offline-trajectory-acceptance -->
+```sh
+cat > trajectory-run.json <<'JSON'
+{
+  "schema_version": "1.3.0",
+  "dataset_id": "support-synthetic",
+  "dataset_version": 1,
+  "scenario_id": "check-ticket-latency",
+  "control": {"pipeline_id": "support", "pipeline_version": 1},
+  "candidate": {"pipeline_id": "support", "pipeline_version": 2},
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 6}
+}
+JSON
+
+XP_OFFLINE_RETAIN_TRAJECTORY=1 xp-offline run trajectory-run.json trajectory-compare-001
+for arm in control candidate; do
+  xp-offline trajectory "trajectory-compare-001/$arm.json"
+  printf '\n'
+done
+```
+
+After the run exits, `xp-offline trajectory` reads the saved evaluation,
+downloads its summary from the same scope, and verifies the digest before
+printing the JSON bytes. Retrieval needs only the configured scope and S3
+read credentials. Each summary identifies its evaluation and arm and reports
+the trial's status, turn count, tool-call count, cost, and duration when the
+runtime supplied one. The example reports 400 ms for control and 650 ms for
+candidate. See the [retention contract](contracts/offline.md#retained-trajectory-summaries)
+for the digest reference and storage requirements.
+
 ## Compare a tool-enabled scenario
 
 Publish a synthetic scenario with a fresh Workspace fixture, one trial per
@@ -379,24 +417,25 @@ one-call comparison, use the
 ## Recover an interrupted run
 
 After a confirmed runtime failure, the comparison runs the remaining trials and
-exits nonzero. An unconfirmed trial, inconsistent receipt, or unconfirmed ingress
-custody stops dispatch.
-The `.trial.json` files retain dispatch identities, and their matching `.json`
-files retain the exact event bodies when execution is confirmed. Index zero uses
+exits nonzero. An unconfirmed trial, inconsistent receipt, failed trajectory upload,
+or unconfirmed ingress custody stops dispatch.
+The `.trial.json` files retain dispatch identities. Matching `.json` files
+retain the exact event bodies for evaluations the runner saved. Index zero uses
 `control.json` and `candidate.json`. Later indices append a three-digit suffix
 such as `control-001.json`.
 
 When ingress does not confirm custody, use the saved envelope to retry delivery
-with the same producer credential. For an unconfirmed trial, use the saved
-trial ID to reconcile with the runtime before running again. Starting a new
-comparison creates new trials.
+with the same producer credential. A failed trajectory upload leaves the trial
+intent. Use its trial ID to reconcile with the runtime before running again,
+as for an unconfirmed trial. Starting a new comparison creates new trials.
 
 ## Optional settings
 
 | Setting | Default and use |
 | --- | --- |
-| `XP_OFFLINE_REQUEST_TIMEOUT` | `30s` per publication read, artifact read, or event submission. |
+| `XP_OFFLINE_REQUEST_TIMEOUT` | `30s` per publication read, artifact read or write, or event submission. |
 | `XP_OFFLINE_TRIAL_TIMEOUT` | `2m` per runtime trial, including preparation and teardown. |
+| `XP_OFFLINE_RETAIN_TRAJECTORY` | `0` by default. `1` enables trajectory retention for runs with `XP_ARTIFACT_BACKEND=s3`. |
 | `XP_ALLOW_LOOPBACK_HTTP` | HTTPS by default. `1` enables HTTP for literal loopback origins. |
 
 Set positive Go durations such as `45s`. The per-scenario turn, tool-call, and cost
@@ -408,10 +447,10 @@ caps come from the published snapshot. Runtime policy can impose stricter limits
 make verify-offline
 ```
 
-The target requires Go and Docker. It runs the quick start above verbatim with the
-production CLI, a disposable PostgreSQL registry, scoped artifact storage, XP
-event ingress, and an external runtime fixture. The fixture makes the control
-score `true` and the candidate score `false`. The test checks all summaries and
+The target requires Go and Docker. It runs the quick starts verbatim with the
+production CLI, a disposable PostgreSQL registry, scoped artifact storage,
+XP event ingress, and external runtime fixtures. The initial fixture makes the
+control score `true` and the candidate score `false`. The test checks all summaries and
 saved envelopes against durable ingress records. It also checks compatibility
 with one-trial runs, runtime denial, over-cap reporting, and ingress failure.
 The field-check example also verifies the saved evaluator version for both arms
@@ -420,6 +459,9 @@ The schema example publishes the documented schema, checks a valid state and
 a wrong-type state, and verifies the evaluator version on both saved results.
 The tool-call count example checks one call versus zero through the ThinkPixel
 adapter and verifies the published evaluator version on both saved results.
+The trajectory example stores each arm's redacted summary in disposable RustFS
+and verifies both exact-byte lookups after the runner exits. It also checks that
+write refusal stops further dispatch and leaves only the trial intent.
 The target runs the tool-enabled example through the production ThinkPixel adapter.
 The disposable AG and AR fixtures authorize one ticket write per trial and
 reject a second write before it reaches the Workspace. Each evaluation resolves

@@ -23,7 +23,7 @@ verify-postgres:
 	bash scripts/test_postgres.sh
 
 verify-offline:
-	bash scripts/test_postgres.sh ./offline/integration
+	bash scripts/test_storage.sh bash scripts/test_postgres.sh ./offline/integration
 
 verify-nats:
 	bash scripts/test_nats.sh

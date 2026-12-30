@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -31,6 +32,7 @@ import (
 	"thinkpixelxp/ledger"
 	"thinkpixelxp/ledger/controladapter"
 	"thinkpixelxp/objectstore"
+	"thinkpixelxp/objectstore/s3"
 	"thinkpixelxp/offline"
 	xp "thinkpixelxp/sdk/go/assignment"
 )
@@ -238,6 +240,8 @@ func TestOfflineComparison(t *testing.T) {
 	costScenario["scenario_id"] = costScenarioID
 	latencyScenario := maps.Clone(schemaScenario)
 	const latencyScenarioID = "check-ticket-latency"
+	const privateState = "synthetic-private-state-value"
+	const privateOutcome = "synthetic-private-outcome-value"
 	latencyScenario["scenario_id"] = latencyScenarioID
 	toolScenario := maps.Clone(scenario)
 	const toolScenarioID = "resolve-ticket-with-tool"
@@ -361,7 +365,8 @@ func TestOfflineComparison(t *testing.T) {
 			state, outcomes = map[string]any{}, map[string]any{}
 			cost["micros"] = map[string]int{"1": 10, "2": 25}[version]
 		case latencyScenarioID:
-			state, outcomes = map[string]any{}, map[string]any{}
+			state = map[string]any{"ticket_details": privateState}
+			outcomes = map[string]any{"receipt_notes": privateOutcome}
 		}
 		toolCalls := 0
 		if excessiveUsage.Load() && index == 1 {
@@ -418,6 +423,7 @@ func TestOfflineComparison(t *testing.T) {
 	t.Setenv("XP_OFFLINE_PRODUCER_ID", producer)
 	t.Setenv("XP_OFFLINE_REQUEST_TIMEOUT", "")
 	t.Setenv("XP_OFFLINE_TRIAL_TIMEOUT", "")
+	t.Setenv("XP_OFFLINE_RETAIN_TRAJECTORY", "")
 	for _, endpoint := range []struct{ name, url, token string }{
 		{"CONTROL", registry.URL, registryToken}, {"RUNTIME", runtime.URL, runtimeToken}, {"EVENTS", events.URL, producerToken},
 	} {
@@ -724,6 +730,140 @@ func TestOfflineComparison(t *testing.T) {
 		if entries, err := os.ReadDir(results); err != nil || len(entries) != 1 || entries[0].Name() != "control.trial.json" {
 			t.Fatal("missing receipt duration left evaluation evidence")
 		}
+	})
+	t.Run("retained trajectory quick start", func(t *testing.T) {
+		if os.Getenv("XP_TEST_S3") != "1" {
+			t.Skip("run make verify-offline for a disposable RustFS bucket")
+		}
+		endpoint, err := url.Parse(os.Getenv("XP_S3_ENDPOINT"))
+		if err != nil || endpoint.Hostname() != "127.0.0.1" || os.Getenv("XP_S3_BUCKET") != "xp-storage-compatibility" {
+			t.Fatal("dedicated loopback RustFS bucket required")
+		}
+		client, err := s3.FromEnvironment()
+		if err != nil {
+			t.Fatal(err)
+		}
+		objects, err := client.ForScope(scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(artifactDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			body, err := os.ReadFile(filepath.Join(artifactDir, entry.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := objectstore.Key{Family: "artifacts", Digest: "sha256:" + entry.Name()}
+			if err := objects.PutObject(ctx, key, body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Setenv("XP_ARTIFACT_BACKEND", "s3")
+		dir := t.TempDir()
+		before := calls.Load()
+		command := exec.CommandContext(ctx, "sh", "-eu", "-c", quickStart(t, "offline-trajectory-acceptance"))
+		command.Dir = dir
+		output, err := command.CombinedOutput()
+		if err != nil || calls.Load() != before+2 {
+			t.Fatalf("trajectory quick start: %s (%v)", output, err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(output))
+		var results [2]offline.Result
+		for i, arm := range []string{"control", "candidate"} {
+			result := &results[i]
+			if err := decoder.Decode(result); err != nil || result.Arm != arm || !result.Accepted || result.Status != "completed" ||
+				result.EvaluationID == "" || result.Score == nil || *result.Score != (i == 0) {
+				t.Fatalf("invalid %s trial summary: %s (%v)", arm, output, err)
+			}
+		}
+		var evaluations [2][]byte
+		var digests [2]string
+		for i, result := range results {
+			saved, err := os.ReadFile(filepath.Join(dir, "trajectory-compare-001", result.Arm+".json"))
+			retained, found, readErr := outbox.Get(result.EventID)
+			if err != nil || readErr != nil || !found || !bytes.Equal(saved, retained.Body) {
+				t.Fatal("saved trajectory evaluation did not match durable ingress")
+			}
+			evaluations[i] = saved
+			var envelope struct {
+				Payload struct {
+					EvaluationID string                 `json:"evaluation_id"`
+					Artifacts    []xp.ArtifactReference `json:"artifacts"`
+				} `json:"payload"`
+			}
+			if json.Unmarshal(saved, &envelope) != nil || envelope.Payload.EvaluationID != result.EvaluationID || len(envelope.Payload.Artifacts) != 1 {
+				t.Fatal("expected exactly one trajectory reference on each evaluation")
+			}
+			ref := envelope.Payload.Artifacts[0]
+			if ref.MediaType != "application/vnd.thinkpixel.xp.trajectory-summary+json" || ref.Locator != nil {
+				t.Fatal("trajectory references must carry only media type and digest")
+			}
+			digests[i] = ref.Digest
+			stored, err := objects.GetObject(ctx, objectstore.Key{Family: "artifacts", Digest: ref.Digest})
+			var downloaded json.RawMessage
+			if err != nil || decoder.Decode(&downloaded) != nil || !bytes.Equal(downloaded, stored) || objectstore.Digest(stored) != ref.Digest {
+				t.Fatalf("retrieved %s bytes did not match the retained digest: %v", result.Arm, err)
+			}
+			want := map[string]any{
+				"schema_version": "1.0.0", "evaluation_id": result.EvaluationID, "arm": result.Arm,
+				"status": "completed", "turns": json.Number("1"), "tool_calls": json.Number("0"),
+				"cost": map[string]any{"currency": "USD", "micros": json.Number("40")}, "duration_ms": [...]json.Number{"400", "650"}[i],
+			}
+			summary, err := contracts.Validate("urn:thinkpixel:xp:offline:trajectory-summary:1.0.0", stored)
+			if err != nil || !contracts.EqualValue(summary, want) {
+				t.Fatalf("%s summary must contain only the expected redacted trajectory fields", result.Arm)
+			}
+		}
+		if decoder.Decode(new(any)) != io.EOF || digests[0] == digests[1] {
+			t.Fatal("expected exactly two distinct trajectory summaries")
+		}
+		// A hash-valid summary from the other arm must not resolve for this evaluation.
+		swapped := filepath.Join(dir, "swapped.json")
+		if err := os.WriteFile(swapped, bytes.Replace(evaluations[0], []byte(digests[0]), []byte(digests[1]), 1), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if output, err := exec.CommandContext(ctx, bin, "trajectory", swapped).Output(); err == nil || len(output) != 0 {
+			t.Fatal("an unrelated trajectory was exposed")
+		}
+		t.Run("different scope", func(t *testing.T) {
+			t.Setenv("XP_PROJECT_ID", "different-project")
+			if output, err := exec.CommandContext(ctx, bin, "trajectory", filepath.Join(dir, "trajectory-compare-001", "control.json")).Output(); err == nil || len(output) != 0 {
+				t.Fatal("trajectory lookup allowed an evaluation from another scope")
+			}
+		})
+		t.Run("storage refuses retention", func(t *testing.T) {
+			proxy := httputil.NewSingleHostReverseProxy(endpoint)
+			readOnly := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+				proxy.ServeHTTP(w, r)
+			}))
+			defer readOnly.Close()
+			t.Setenv("XP_S3_ENDPOINT", readOnly.URL)
+			t.Setenv("XP_OFFLINE_RETAIN_TRAJECTORY", "1")
+			resultsDir := filepath.Join(dir, "storage-refused")
+			before := calls.Load()
+			command := exec.CommandContext(ctx, bin, "run", filepath.Join(dir, "trajectory-run.json"), resultsDir)
+			output, err := command.Output()
+			exit, failed := err.(*exec.ExitError)
+			var result offline.Result
+			if !failed || !bytes.Contains(exit.Stderr, []byte("could not retain trajectory summary")) || calls.Load() != before+1 ||
+				json.Unmarshal(output, &result) != nil || result.Status != "completed" || result.Accepted {
+				t.Fatalf("storage refusal must stop dispatch after the first confirmed trial: %s (%v)", output, err)
+			}
+			entries, err := os.ReadDir(resultsDir)
+			if err != nil || len(entries) != 1 || entries[0].Name() != "control.trial.json" {
+				t.Fatal("storage refusal must leave only the durable trial intent")
+			}
+			if _, found, err := outbox.Get(result.EventID); err != nil || found {
+				t.Fatal("an evaluation reached ingress without its trajectory artifact")
+			}
+		})
 	})
 	t.Run("tool-enabled quick start", func(t *testing.T) {
 		dir := t.TempDir()

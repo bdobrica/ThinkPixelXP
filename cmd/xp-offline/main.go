@@ -97,14 +97,21 @@ func trialFileStem(trial offline.Result) string {
 	return fmt.Sprintf("%s-%03d", trial.Arm, trial.TrialIndex)
 }
 
+func configuredScope() xp.Scope {
+	return xp.Scope{OrganizationID: os.Getenv("XP_ORGANIZATION_ID"), ProjectID: os.Getenv("XP_PROJECT_ID"), EnvironmentID: os.Getenv("XP_ENVIRONMENT_ID")}
+}
+
 func run(ctx context.Context, args []string, output io.Writer) error {
 	if len(args) == 3 && args[0] == "trace" {
 		return findTrace(args[1], args[2], output)
 	}
-	if len(args) != 3 || args[0] != "run" {
-		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY\n       xp-offline trace EVALUATION_ID RESULTS_DIRECTORY")
+	if len(args) == 2 && args[0] == "trajectory" {
+		return readTrajectory(ctx, args[1], output)
 	}
-	scope := xp.Scope{OrganizationID: os.Getenv("XP_ORGANIZATION_ID"), ProjectID: os.Getenv("XP_PROJECT_ID"), EnvironmentID: os.Getenv("XP_ENVIRONMENT_ID")}
+	if len(args) != 3 || args[0] != "run" {
+		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY\n       xp-offline trace EVALUATION_ID RESULTS_DIRECTORY\n       xp-offline trajectory EVALUATION.json")
+	}
+	scope := configuredScope()
 	producer := os.Getenv("XP_OFFLINE_PRODUCER_ID")
 	if !cp.ValidScope(scope) || !cp.ValidID(producer) {
 		return errors.New("configure the XP scope and XP_OFFLINE_PRODUCER_ID")
@@ -137,6 +144,26 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	if err != nil {
 		return errors.New("configured offline artifact resolver unavailable")
 	}
+	var storeTrajectory func(context.Context, xp.ArtifactReference, []byte) error
+	switch os.Getenv("XP_OFFLINE_RETAIN_TRAJECTORY") {
+	case "", "0":
+	case "1":
+		s3Resolver, ok := resolver.(artifacts.Resolver)
+		if !ok {
+			return errors.New("trajectory retention requires XP_ARTIFACT_BACKEND=s3")
+		}
+		store, err := s3Resolver.Client.ForScope(scope)
+		if err != nil {
+			return err
+		}
+		storeTrajectory = func(ctx context.Context, ref xp.ArtifactReference, body []byte) error {
+			ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+			defer cancel()
+			return store.PutObject(ctx, objectstore.Key{Family: "artifacts", Digest: ref.Digest}, body)
+		}
+	default:
+		return errors.New("XP_OFFLINE_RETAIN_TRAJECTORY must be 0 or 1")
+	}
 	resultsDir := args[2]
 	if err := os.Mkdir(resultsDir, 0700); err != nil {
 		return errors.New("could not create new private results directory")
@@ -161,6 +188,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	}
 	runner := offline.Runner{
 		Scope: scope, Producer: producer, Registry: registry, ReadArtifact: read, Runtime: runtime, TrialTimeout: trialTimeout,
+		StoreTrajectory: storeTrajectory,
 		Begin: func(trial offline.Result) error {
 			body, err := json.Marshal(trial)
 			if err != nil || saveResult(resultsDir, trialFileStem(trial)+".trial.json", body) != nil {
