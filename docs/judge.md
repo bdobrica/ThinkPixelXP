@@ -1,5 +1,71 @@
 # Judge a synthetic offline trial
 
+## Try and publish a judge
+
+Start with one completed synthetic offline trial. Set `JUDGE_SOURCE` to its
+saved evaluation envelope. Use the same scope, artifact store, and service
+configuration as the [offline quick start](offline.md#quick-start). Store a
+scoped judge input artifact with the same
+`execution_id`, evidence “Refunded 15 USD to the original payment method.”
+and answer “We refunded 15 USD.” Set `JUDGE_INPUT_DIGEST` to that artifact's
+digest. Use the [worker settings below](#worker-configuration) and set
+`JUDGE_PUBLISH_TOKEN_FILE` to a control credential with publication access.
+The CLI also needs write access to the configured scoped artifact store.
+Review the synthetic evidence and answer before sending them to the judge.
+
+Run this in a private working directory. Both drafts use the same trial.
+
+<!-- judge-tree-acceptance -->
+```sh
+cat > judge.json <<'JSON'
+{
+  "schema_version": "1.0.0",
+  "model": "jev-1.16.0",
+  "checks": [
+    {"id": "refund-amount", "question": "Does the answer state the refund amount and currency shown in the evidence?"}
+  ]
+}
+JSON
+xp-offline judge try "$JUDGE_SOURCE" judge.json "$JUDGE_INPUT_DIGEST" > basic.json
+
+cat > judge.json <<'JSON'
+{
+  "schema_version": "1.0.0",
+  "model": "jev-1.16.0",
+  "checks": [
+    {"id": "refund-amount", "question": "Does the answer state the refund amount and currency shown in the evidence?"},
+    {"id": "payment-method", "question": "Does the answer explicitly state that the refund went to the original payment method?"}
+  ]
+}
+JSON
+xp-offline judge try "$JUDGE_SOURCE" judge.json "$JUDGE_INPUT_DIGEST" > strict.json
+cat basic.json strict.json
+
+XP_OFFLINE_CONTROL_TOKEN_FILE="$JUDGE_PUBLISH_TOKEN_FILE" \
+  xp-offline judge publish judge.json refund-check 1
+job=$(xp-offline judge submit "$JUDGE_SOURCE" refund-check 1 "$JUDGE_INPUT_DIGEST")
+xp-offline judge work "$job"
+xp-offline judge result "$job" > judgment.json
+xp-offline judge explain "$job"
+```
+
+In this example, the basic judge should pass. The stricter judge should
+record `refund-amount → payment-method → fail`. Each step shows Jev's answer
+and where XP went next. The saved judgment pins `refund-check` version 1 and
+the decision path's digest. `judge explain` verifies that digest and displays
+the retained path. The path shows how XP derived the verdict from Jev's
+answers. Each answer is still a model judgment.
+
+Checks pass in order and stop at the first failure by default. To branch,
+set a check's `on_pass` or `on_fail` to a later check ID or to `pass` or
+`fail` to end the judgment. Use `pass_when` and `fail_when` to override the
+criteria for an individual check. Use descriptive IDs so the saved path is
+easy to read. `XP_JUDGE_MAX_CHECKS` defaults to 8. The inference deadline is
+`XP_OFFLINE_REQUEST_TIMEOUT` for the whole path. Publish any edited judge
+under a new version.
+
+## Use an existing single-question judge
+
 Use the offline CLI to queue a model judgment for one completed trial. The worker
 scores whether a synthetic support reply accurately explains the resolution in
 the supplied evidence.
@@ -30,17 +96,7 @@ two text fields, `evidence` and `answer`. Set `JUDGE_INPUT_DIGEST` to its
 `sha256:…` digest. The worker uses those two fields as the only trial data
 sent to Jev.
 
-Set `XP_JUDGE_QUEUE` to the database path in a private local directory. Give
-the worker `XP_JUDGE_JEV_URL` (for example, `https://api.typesafe.ai`) and
-`XP_JUDGE_JEV_TOKEN_FILE` with the dedicated key issued for that endpoint.
-An origin uses `/v1/systemone`. For an authorized System One-compatible
-gateway, supply its full request URL. `XP_OFFLINE_REQUEST_TIMEOUT` defaults to
-30 seconds and also bounds the judge request. Configure
-`XP_JUDGE_OTLP_TRACES_URL` with your trusted OTLP/HTTP trace endpoint (full
-URL, including the trace path) to export purpose-tagged traces. The worker
-inherits the scope and ingress producer settings from `xp-offline`.
-
-## Quick start
+### Run a published single-question judge
 
 Submit returns a job ID as soon as the job is saved. The worker can run later
 in a separate process with the same scope and queue path. This example starts
@@ -58,6 +114,18 @@ Look for `payload.score` and `payload.evaluator`. A completed judgment pins the
 published evaluator version and keeps the original offline execution target.
 Its own trace identifies the judge call. The original evaluation still holds
 any runtime trace from the trial.
+
+## Worker configuration
+
+Set `XP_JUDGE_QUEUE` to the database path in a private local directory. Give
+the worker `XP_JUDGE_JEV_URL` (for example, `https://api.typesafe.ai`) and
+`XP_JUDGE_JEV_TOKEN_FILE` with the dedicated key issued for that endpoint.
+An origin uses `/v1/systemone`. For an authorized System One-compatible
+gateway, supply its full request URL. `XP_OFFLINE_REQUEST_TIMEOUT` defaults to
+30 seconds. Configure `XP_JUDGE_OTLP_TRACES_URL` with your trusted OTLP/HTTP
+trace endpoint (full URL, including the trace path) to export purpose-tagged
+traces. The worker inherits scope and ingress producer settings from
+`xp-offline`.
 
 ## Calibrate the judge
 

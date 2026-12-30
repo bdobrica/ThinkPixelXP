@@ -577,6 +577,9 @@ func TestOfflineComparison(t *testing.T) {
 	t.Run("model judge quick start", func(t *testing.T) {
 		qualifyJudge(t, ctx, scope, filepath.Join(workDir, "compare-001"), outbox, artifact, publish, &rejectIngress)
 	})
+	t.Run("decision tree judge quick start", func(t *testing.T) {
+		qualifyDecisionTree(t, ctx, filepath.Join(workDir, "compare-001", "control.json"), outbox, artifact, operatorToken)
+	})
 	checkEvaluatorExample := func(t *testing.T, marker, scenarioID, resultsDir string, version int64) string {
 		t.Helper()
 		dir := t.TempDir()

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:judge-tree:1.0.0",
+  "title": "XP decision-tree judge",
+  "$defs": {
+    "ID": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+    "Digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "Definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "model", "checks"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "model": {"type": "string", "pattern": "^jev-[0-9]+\\.[0-9]+\\.[0-9]+$", "maxLength": 128},
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "question"],
+            "properties": {
+              "id": {"$ref": "#/$defs/ID"},
+              "question": {"type": "string", "minLength": 1, "maxLength": 4096},
+              "pass_when": {"type": "string", "minLength": 1, "maxLength": 4096},
+              "fail_when": {"type": "string", "minLength": 1, "maxLength": 4096},
+              "on_pass": {"$ref": "#/$defs/ID"},
+              "on_fail": {"$ref": "#/$defs/ID"}
+            }
+          }
+        }
+      }
+    },
+    "Path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "judge_digest", "input_digest", "model", "steps", "status"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "judge_digest": {"$ref": "#/$defs/Digest"},
+        "input_digest": {"$ref": "#/$defs/Digest"},
+        "model": {"type": "string", "minLength": 1, "maxLength": 128},
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["check", "answer", "next"],
+            "properties": {
+              "check": {"$ref": "#/$defs/ID"},
+              "answer": {"enum": ["pass", "fail"]},
+              "next": {"$ref": "#/$defs/ID"}
+            }
+          }
+        },
+        "status": {"enum": ["completed", "failed"]},
+        "score": {"type": "boolean"},
+        "failure_code": {"enum": ["judge_call_failed", "judge_score_schema_mismatch"]},
+        "failed_check": {"$ref": "#/$defs/ID"}
+      },
+      "if": {"properties": {"status": {"const": "completed"}}},
+      "then": {"required": ["score"], "not": {"anyOf": [{"required": ["failure_code"]}, {"required": ["failed_check"]}]}},
+      "else": {"required": ["failure_code"], "not": {"required": ["score"]}}
+    }
+  }
+}

@@ -4,7 +4,7 @@ Date: 2026-12-30
 
 ## Disposable CLI acceptance
 
-`make verify-offline` executes the [judge quick start](../judge.md#quick-start)
+`make verify-offline` executes the [single-question quick start](../judge.md#run-a-published-single-question-judge)
 verbatim against a temporary PostgreSQL registry, scoped artifacts, XP ingress,
 a System One HTTP fixture, and an OTLP/HTTP receiver. Submission saves a job
 before inference. The worker sends the pinned revision, prompt, and rubric, and
@@ -46,3 +46,25 @@ assignments or exposures.
 The [calibration example](../judge.md#calibrate-the-judge) reported agreement on
 3 of 3 cases, 0 of 2 false passes, and 0 of 1 false fails. This pilot covers
 one evidence record and three answers. Jev remains opt-in.
+
+## Decision-tree acceptance
+
+The [decision-tree quick start](../judge.md#try-and-publish-a-judge) ran
+verbatim with the production CLI against a disposable PostgreSQL registry,
+scoped artifacts, and XP ingress. It used one synthetic trial. The evidence
+confirmed a 15 USD refund to the original payment method, and the reply said
+“We refunded 15 USD.”
+
+| Judge | Ordered Jev answers | Verdict |
+| --- | --- | --- |
+| Basic draft | `refund-amount` pass | Pass |
+| Strict draft | `refund-amount` pass → `payment-method` fail | Fail |
+| Published `refund-check` v1 | `refund-amount` pass → `payment-method` fail | Fail |
+
+The fixture checked the exact questions received and the resulting branch
+order. A separate disposable run sent the same synthetic example and
+questions to the configured hosted Jev gateway. The pinned `jev-1.16.0`
+returned the same answers shown above. The published evaluation kept the
+original offline target, pinned evaluator version 1, and matched the ingress
+envelope. A separate CLI invocation verified the retained path digest and
+retrieved the same path as the strict draft.

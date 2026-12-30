@@ -320,12 +320,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ---
 
-## P1 — Model judge
-
-- [ ] Broaden the human-labelled calibration beyond the [three-case Jev pilot](docs/evidence/async-judge-v1.md#live-jev-pilot) and review false passes and agreement before selecting a default.
-
----
-
 ## P1 — Shadow execution
 
 - [ ] Define shadow execution API.

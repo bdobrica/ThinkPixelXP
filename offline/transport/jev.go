@@ -40,7 +40,8 @@ func NewJev(endpointURL, token string, timeout time.Duration, allowLoopback bool
 var jevRevision = regexp.MustCompile(`^jev-[0-9]+\.[0-9]+\.[0-9]+$`)
 
 func (j Jev) ValidateBinding(binding judge.Binding) error {
-	if binding.Adapter != "thinkpixel-xp-jev-binary" || binding.Version != "1.0.0" || !jevRevision.MatchString(binding.Model) {
+	if (binding.Adapter != "thinkpixel-xp-jev-binary" && binding.Adapter != judge.TreeAdapter) ||
+		binding.Version != "1.0.0" || !jevRevision.MatchString(binding.Model) {
 		return errors.New("judge binding requires a supported Jev adapter and an exact model revision")
 	}
 	return nil

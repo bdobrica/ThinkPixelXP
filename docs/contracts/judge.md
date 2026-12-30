@@ -57,3 +57,41 @@ The result preserves the original offline trial target and pins the exact
 evaluator version. Its trace is the judge span, distinct from any runtime
 trace in the source envelope. Trace export is optional and does not determine
 evidence validity.
+
+## Operator-authored decision trees
+
+[ADR 0017](../adr/0017-operator-authored-judge-trees.md) adds an opt-in
+`thinkpixel-xp-jev-tree` binding at version `1.0.0`. The
+[tree schema](../../contracts/offline/v1/judge-tree-1.0.schema.json) defines the
+judge file and retained path. A file pins a Jev revision and supplies an
+ordered set of checks with unique IDs. `pass` and `fail` are reserved verdicts.
+Destinations must be verdicts or later check IDs. Defaults go to the next
+check after a pass and terminate after a fail. A pass at the last check
+defaults to the pass verdict. The configured check-count limit and the
+single inference deadline bound the entire path.
+
+`judge try` reads a local judge file and the same scope- and execution-bound
+input as a published job. It writes a report to stdout and creates no
+evaluation envelope or registry version. `judge publish` stores the exact
+file in the configured scoped artifact store. Configuration, prompt and
+rubric pin the same file digest. Separate artifacts pin the binding, model
+and boolean output schema. Publication requires a scoped control write
+credential. The existing registry enforces immutable, increasing versions.
+
+The worker runs the same decision logic used for drafts and retains a
+`application/vnd.thinkpixel.xp.judge-path+json` artifact under the evaluation's
+scope. Its report binds the judge file, curated input, and model, and lists
+each answered check, Jev's answer, and XP's selected destination. A provider
+error preserves the answered prefix and the failed check ID without scoring
+the job. If path storage fails, the worker records a failed evaluation with
+`judge_path_storage_failed` and no score. The evaluation root span contains
+one child client span per attempted check. Each is tagged with the check ID
+and `execution.purpose=evaluation`.
+
+`judge explain` reads the saved evaluation and verifies the scoped artifact
+digest before showing the path. The path is evidence of the answers and
+branching that produced the verdict. It contains no question or trial text
+and no raw provider response. The operator can consult the pinned judge file
+and input under their existing artifact access. For directory storage, the
+scope directory must already exist and the registry and worker need access
+to the stored files.

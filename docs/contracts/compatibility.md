@@ -137,3 +137,7 @@ worker uses existing model evaluator definitions, scoped `ArtifactReference`
 entries, and semantic v1 evaluation envelopes. Historical evidence and
 deterministic evaluator versions require no migration. A change to an immutable
 judge binding requires a new evaluator version.
+
+The decision-tree binding opts into its own [judge file and path schemas](judge.md#operator-authored-decision-trees).
+The retained path uses the existing artifact list in semantic v1 evidence.
+Earlier single-question evaluator artifacts and results retain their formats.

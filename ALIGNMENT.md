@@ -120,6 +120,11 @@ operator-authorized evaluation endpoint. It owns neither Run admission nor
 platform provider routing. Judge work carries evaluation trace purpose and
 creates no production assignments or exposures.
 
+The [decision-tree binding](docs/contracts/judge.md#operator-authored-decision-trees)
+lets the operator try a local judge file and publish it through the same
+registry. XP owns the branching and retains a scoped decision path. Jev only
+answers the question at each visited check.
+
 The [ThinkPixel adapter](docs/offline-thinkpixel.md) uses public AG and AR APIs
 for one turn under a separately admitted Run. LLMGW authorizes each provider
 request against the bounded execution key. A tool-enabled binding requires TG

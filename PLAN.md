@@ -417,14 +417,15 @@ Goal: add semantic evaluation without treating the judge as ground truth.
 Use the existing evaluator registry and [offline judge worker](docs/judge.md)
 for scoped asynchronous judgments with pinned model, prompt, rubric and output schema.
 
-Remaining:
-
-- expand the [pinned Jev pilot](docs/evidence/async-judge-v1.md#live-jev-pilot) with broader human-labelled offline trials;
-- review false passes and agreement before selecting a default.
+Operators can try and refine a local judge file on the same offline trial, then
+publish it with pinned questions and branches. Published tree judgments retain
+the decision path. Operators can calibrate their judges against labelled
+examples for their own use case.
 
 Exit criteria:
 
 - every score can be traced to an evaluator version;
+- a tree judgment shows the ordered answers and branches that produced its verdict;
 - judge traffic cannot enter the production experiment being judged;
 - a judge change cannot silently rewrite historical score meaning.
 

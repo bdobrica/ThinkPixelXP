@@ -25,7 +25,9 @@ import (
 )
 
 const judgeUsage = "usage: xp-offline judge submit EVALUATION.json EVALUATOR_ID VERSION INPUT_DIGEST\n" +
-	"       xp-offline judge work JOB_ID\n       xp-offline judge result JOB_ID"
+	"       xp-offline judge work JOB_ID\n       xp-offline judge result JOB_ID\n" +
+	"       xp-offline judge try EVALUATION.json JUDGE.json INPUT_DIGEST\n" +
+	"       xp-offline judge publish JUDGE.json EVALUATOR_ID VERSION\n       xp-offline judge explain JOB_ID"
 
 func judgeCommand(ctx context.Context, args []string, output io.Writer) error {
 	if len(args) == 0 {
@@ -34,6 +36,20 @@ func judgeCommand(ctx context.Context, args []string, output io.Writer) error {
 	scope := configuredScope()
 	queue := judge.Queue{Scope: scope, Path: os.Getenv("XP_JUDGE_QUEUE")}
 	switch args[0] {
+	case "try":
+		if len(args) != 4 {
+			return errors.New(judgeUsage)
+		}
+		return tryJudge(ctx, scope, args[1], args[2], args[3], output)
+	case "publish":
+		if len(args) != 4 {
+			return errors.New(judgeUsage)
+		}
+		version, err := strconv.ParseInt(args[3], 10, 32)
+		if err != nil || version < 1 || !cp.ValidID(args[2]) || !cp.ValidScope(scope) {
+			return errors.New("configure the XP scope and supply a valid judge evaluator ID and version")
+		}
+		return publishJudge(ctx, scope, args[1], judge.Evaluator{ID: args[2], Version: version}, output)
 	case "submit":
 		if len(args) != 5 {
 			return errors.New(judgeUsage)
@@ -58,7 +74,7 @@ func judgeCommand(ctx context.Context, args []string, output io.Writer) error {
 		}
 		_, err = fmt.Fprintln(output, job.ID)
 		return err
-	case "work", "result":
+	case "work", "result", "explain":
 		if len(args) != 2 {
 			return errors.New(judgeUsage)
 		}
@@ -71,6 +87,9 @@ func judgeCommand(ctx context.Context, args []string, output io.Writer) error {
 		}
 		if record.State != "saved" {
 			return fmt.Errorf("judge result unavailable while job is %s", record.State)
+		}
+		if args[0] == "explain" {
+			return explainJudge(ctx, scope, record.Event, output)
 		}
 		_, err = fmt.Fprintln(output, string(record.Event))
 		return err
@@ -113,41 +132,12 @@ func executeJudge(ctx context.Context, queue judge.Queue, job judge.Job, timeout
 	if err != nil {
 		return nil, err
 	}
-	token, err := endpointToken("XP_JUDGE_JEV")
+	worker, closeWorker, err := configureJudgeWorker(ctx, queue.Scope, timeout)
 	if err != nil {
 		return nil, err
 	}
-	jev, err := transport.NewJev(os.Getenv("XP_JUDGE_JEV_URL"), token, timeout, os.Getenv("XP_ALLOW_LOOPBACK_HTTP") == "1")
-	if err != nil {
-		return nil, fmt.Errorf("XP_JUDGE_JEV_URL or credential rejected: %w", err)
-	}
-	resolver, err := artifacts.FromEnvironment()
-	if err != nil {
-		return nil, errors.New("configured judge artifact resolver unavailable")
-	}
-	provider, err := judgeTraces(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_ = provider.Shutdown(ctx)
-	}()
-	worker := judge.Worker{
-		Scope: queue.Scope, Producer: producer, Registry: registry,
-		Adapter: jev, Tracer: provider.Tracer("thinkpixelxp.judge"),
-		ReadArtifact: func(ctx context.Context, ref xp.ArtifactReference) ([]byte, error) {
-			ctx, cancel := context.WithTimeout(ctx, timeout)
-			defer cancel()
-			file, err := resolver.Open(ctx, queue.Scope, ref)
-			if err != nil {
-				return nil, err
-			}
-			defer file.Close()
-			return io.ReadAll(io.LimitReader(file, judge.MaxArtifactBytes+1))
-		},
-	}
+	defer closeWorker()
+	worker.Producer, worker.Registry = producer, registry
 	prepared, err := worker.Prepare(ctx, job)
 	if err != nil {
 		return nil, err
@@ -163,6 +153,46 @@ func executeJudge(ctx context.Context, queue judge.Queue, job judge.Job, timeout
 		return nil, errors.New("could not save judge result after dispatch")
 	}
 	return event, nil
+}
+
+func configureJudgeWorker(ctx context.Context, scope xp.Scope, timeout time.Duration) (judge.Worker, func(), error) {
+	token, err := endpointToken("XP_JUDGE_JEV")
+	if err != nil {
+		return judge.Worker{}, nil, err
+	}
+	jev, err := transport.NewJev(os.Getenv("XP_JUDGE_JEV_URL"), token, timeout, os.Getenv("XP_ALLOW_LOOPBACK_HTTP") == "1")
+	if err != nil {
+		return judge.Worker{}, nil, fmt.Errorf("XP_JUDGE_JEV_URL or credential rejected: %w", err)
+	}
+	resolver, err := artifacts.FromEnvironment()
+	if err != nil {
+		return judge.Worker{}, nil, errors.New("configured judge artifact resolver unavailable")
+	}
+	limit, err := judgeMaxChecks()
+	if err != nil {
+		return judge.Worker{}, nil, err
+	}
+	provider, err := judgeTraces(ctx)
+	if err != nil {
+		return judge.Worker{}, nil, err
+	}
+	worker := judge.Worker{
+		Scope: scope, Adapter: jev, Tracer: provider.Tracer("thinkpixelxp.judge"),
+		MaxChecks: limit, InferenceTimeout: timeout,
+		ReadArtifact: func(ctx context.Context, ref xp.ArtifactReference) ([]byte, error) {
+			return readJudgeArtifact(ctx, resolver, scope, ref, timeout)
+		},
+		WriteArtifact: func(ctx context.Context, ref xp.ArtifactReference, body []byte) error {
+			ctx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			return artifacts.Put(ctx, resolver, scope, ref, body)
+		},
+	}
+	return worker, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = provider.Shutdown(ctx)
+	}, nil
 }
 
 func judgeTraces(ctx context.Context) (*sdktrace.TracerProvider, error) {

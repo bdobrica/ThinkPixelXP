@@ -96,6 +96,17 @@ func (e *Endpoint) Publish(ctx context.Context, envelope []byte) error {
 	return err
 }
 
+func (e *Endpoint) PublishEvaluator(ctx context.Context, scope xp.Scope, body []byte) error {
+	if !cp.ValidScope(scope) {
+		return errors.New("invalid registry scope")
+	}
+	path := "/v1/organizations/" + scope.OrganizationID + "/projects/" + scope.ProjectID + "/environments/" + scope.EnvironmentID + "/evaluators"
+	ctx, cancel := context.WithTimeout(ctx, e.timeout)
+	defer cancel()
+	_, _, err := e.call(ctx, http.MethodPost, path, body, http.StatusNoContent)
+	return err
+}
+
 func (e *Endpoint) call(ctx context.Context, method, path string, body []byte, want int) ([]byte, http.Header, error) {
 	return e.request(ctx, method, path, body, want, datasets.MaxBytes, false)
 }
@@ -125,7 +136,7 @@ func (e *Endpoint) request(ctx context.Context, method, path string, body []byte
 	if response.StatusCode != want {
 		return nil, nil, errors.New("offline HTTP request returned status " + strconv.Itoa(response.StatusCode))
 	}
-	if want == http.StatusAccepted {
+	if want == http.StatusAccepted || want == http.StatusNoContent {
 		return nil, nil, nil
 	}
 	media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))

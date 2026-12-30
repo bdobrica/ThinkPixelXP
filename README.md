@@ -52,8 +52,8 @@ Expected output is `assigned A`. See the [SDK guide](docs/sdk.md) to integrate
 assignment and the [control-plane guide](docs/control-plane.md) to publish snapshots.
 
 To compare two published pipelines on one scenario, follow the
-[offline operator quick start](docs/offline.md#quick-start). To submit a model
-judgment for a completed synthetic trial, see the [judge quick start](docs/judge.md).
+[offline operator quick start](docs/offline.md#quick-start). To try a judge on
+a completed trial and inspect its decision path, see the [judge quick start](docs/judge.md).
 
 ## Key concepts
 
@@ -62,7 +62,7 @@ judgment for a completed synthetic trial, see the [judge quick start](docs/judge
 - An **Assignment** records the treatment selected for a Subject; an **Exposure** records when treatment-specific behavior could actually affect execution.
 - The MVP uses **Intent-to-Treat (ITT)** as the primary online analysis rule. Runtime fallback or protocol deviation does not silently move an observation to another variant.
 - A **Trace** explains execution. The **experiment ledger** records durable assignment, exposure, outcome, feedback, and evaluation evidence. `trace_id` correlates the two; it is not the experiment event identifier.
-- An **Evaluator** is a versioned measurement instrument. Deterministic checks are preferred where the outcome is directly observable; model-based judges retain model, prompt, rubric, and calibration provenance.
+- An **Evaluator** is a versioned measurement instrument. Use deterministic checks where the outcome is directly observable. Model-based judges pin the model, prompts, and rubrics. Decision-tree judges also retain the answers and branches that led to a verdict.
 - **Offline**, **shadow**, and **online** evaluation share pipeline identity and evidence contracts while retaining different meanings: controlled scenario performance, production-like candidate behavior, and randomized treatment effect.
 
 ### Evaluation lifecycle
