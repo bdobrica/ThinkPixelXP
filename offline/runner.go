@@ -144,9 +144,6 @@ func (r Runner) prepare(ctx context.Context, run selection) (document, xp.Artifa
 	if scenario == nil {
 		return nil, dataset, errors.New("scenario not found in published snapshot")
 	}
-	if len(scenario["expected_state"].(document)) == 0 && len(scenario["expected_outcomes"].(document)) == 0 {
-		return nil, dataset, errors.New("selected scenario supplies no expected state or outcomes")
-	}
 	for _, pipeline := range []xp.PipelineReference{run.Control, run.Candidate} {
 		if _, _, err := r.published(ctx, cp.Pipelines, contracts.Semantic+"PipelineManifest", "pipeline", pipeline.PipelineID, pipeline.PipelineVersion); err != nil {
 			return nil, dataset, err

@@ -205,6 +205,26 @@ func Validate(schemaID string, data []byte) (map[string]any, error) {
 	return normalized, nil
 }
 
+// CompileStandaloneSchema compiles a schema from artifact bytes without loading
+// external resources or sharing the published wire schema cache.
+func CompileStandaloneSchema(data []byte) (*jsonschema.Schema, error) {
+	if !strictJSON(data) || !BoundedNumbers(data) {
+		return nil, errors.New("invalid schema document")
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	const uri = "urn:thinkpixel:xp:offline:evaluator-configuration"
+	c := jsonschema.NewCompiler()
+	c.DefaultDraft(jsonschema.Draft2020)
+	c.UseLoader(offlineLoader{})
+	if err := c.AddResource(uri, doc); err != nil {
+		return nil, err
+	}
+	return c.Compile(uri)
+}
+
 // BoundedNumbers bounds numeric expansion before schema validation and exact rational comparison.
 // This is a transport resource limit, not a revision of the semantic JSON schema.
 func BoundedNumbers(body []byte) bool {

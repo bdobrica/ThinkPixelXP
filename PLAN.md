@@ -402,7 +402,7 @@ verified one covered read and one uncovered call without live tool access.
 Remaining deliverables:
 
 - Extend [deterministic evaluation](docs/contracts/offline.md#final-state-field-evaluator)
-  with JSON schema, tool-call, budget, and latency checks.
+  with tool-call, budget, and latency checks.
 - Retain trial and trajectory artifacts.
 
 Exit criteria:

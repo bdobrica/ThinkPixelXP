@@ -10,7 +10,7 @@ Put `xp-offline` on your PATH. To build it from the repository root with Go
 
 Have a published dataset snapshot, two published pipeline versions, and a
 published [deterministic evaluator](contracts/offline.md#inputs-and-comparison)
-in the same scope. The scenario needs expected state or expected outcomes.
+in the same scope. The exact JSON evaluator needs expected state or expected outcomes.
 Use a [runtime adapter](contracts/offline.md#runtime-adapter) that supports
 `1.1.0` trial requests and can authorize and execute both pipeline versions.
 For ThinkPixel deployments, see the
@@ -99,6 +99,52 @@ In this example, both arms return an extra `attempts` field. The control
 returns `ticket_status: "resolved"` and scores `true`. The candidate returns
 `ticket_status: "pending"` and scores `false`. Both trials complete and both saved
 envelopes identify `state-check` version 2 in `payload.evaluator`.
+
+## Validate final state against a JSON Schema
+
+Using the environment from the quick start, publish `state-check` version 3 as
+a deterministic evaluator. Use the [evaluator definition example](../contracts/v1/examples/evaluator.json)
+with your scope and the [schema evaluator artifacts](contracts/offline.md#final-state-schema-evaluator),
+then POST it to the scoped `/evaluators` endpoint. Store the following JSON
+Schema as its configuration artifact.
+
+<!-- offline-final-state-schema -->
+```json
+{
+  "type": "object",
+  "required": ["ticket_status"],
+  "properties": {"ticket_status": {"type": "string"}}
+}
+```
+
+Publish a scenario `validate-ticket-state` with one trial per arm and both
+`expected_state` and `expected_outcomes` set to `{}`. Run the comparison in a
+directory you own.
+
+<!-- offline-schema-acceptance -->
+```sh
+cat > schema-run.json <<'JSON'
+{
+  "schema_version": "1.1.0",
+  "dataset_id": "support-synthetic",
+  "dataset_version": 1,
+  "scenario_id": "validate-ticket-state",
+  "control": {"pipeline_id": "support", "pipeline_version": 1},
+  "candidate": {"pipeline_id": "support", "pipeline_version": 2},
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 3}
+}
+JSON
+
+xp-offline run schema-run.json schema-compare-001
+for arm in control candidate; do
+  cat "schema-compare-001/$arm.json"
+  printf '\n'
+done
+```
+
+The control returns `{"ticket_status":"resolved"}` and scores `true`. The
+candidate returns `{"ticket_status":7}` and scores `false`. Both evaluations
+complete and identify `state-check` version 3 in `payload.evaluator`.
 
 ## Compare a tool-enabled scenario
 
@@ -239,6 +285,8 @@ saved envelopes against durable ingress records. It also checks compatibility
 with one-trial runs, runtime denial, over-cap reporting, and ingress failure.
 The field-check example also verifies the saved evaluator version for both arms
 and runs the same scenario with version 1 to verify exact comparison.
+The schema example publishes the documented schema, checks a valid state and
+a wrong-type state, and verifies the evaluator version on both saved results.
 The target runs the tool-enabled example through the production ThinkPixel adapter.
 The disposable AG and AR fixtures authorize one ticket write per trial and
 reject a second write before it reaches the Workspace. Each evaluation resolves

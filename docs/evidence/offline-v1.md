@@ -358,3 +358,15 @@ scores `true`. The candidate returns a pending ticket and scores `false`.
 Both saved envelopes pin published `state-check` version 2 and match the
 durable ingress records byte for byte. Running the same scenario with
 `state-check` version 1 scores both arms `false` under exact comparison.
+
+## Final-state schema evaluator acceptance
+
+`make verify-offline` publishes the schema from the
+[JSON Schema quick start](../offline.md#validate-final-state-against-a-json-schema)
+and runs its shell example verbatim through the production `xp-offline` binary.
+A disposable PostgreSQL registry, scoped artifacts, event ingress, and an
+external runtime fixture supply the environment. The control completes with a
+string `ticket_status` and scores `true`. The candidate completes with a numeric
+`ticket_status` and scores `false`. Both saved evaluations pin `state-check`
+version 3 and match the durable ingress records byte for byte. A version
+referencing an external schema file fails before dispatch.

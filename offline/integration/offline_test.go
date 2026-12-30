@@ -71,16 +71,21 @@ func example(t *testing.T, name string) map[string]any {
 
 func quickStart(t *testing.T, marker string) string {
 	t.Helper()
+	return documentedExample(t, marker, "sh")
+}
+
+func documentedExample(t *testing.T, marker, language string) string {
+	t.Helper()
 	doc, err := os.ReadFile("../../docs/offline.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Execute the operator's example directly so the test cannot drift from it.
-	fence := "<!-- " + marker + " -->\n```sh\n"
+	fence := "<!-- " + marker + " -->\n```" + language + "\n"
 	_, after, found := strings.Cut(strings.ReplaceAll(string(doc), "\r\n", "\n"), fence)
 	script, _, closed := strings.Cut(after, "\n```")
 	if !found || !closed || strings.TrimSpace(script) == "" {
-		t.Fatalf("docs/offline.md is missing the %s shell block", marker)
+		t.Fatalf("docs/offline.md is missing the %s example", marker)
 	}
 	return script
 }
@@ -180,6 +185,22 @@ func TestOfflineComparison(t *testing.T) {
 	fieldEvaluator["implementation"] = artifact([]byte(`{"algorithm":"thinkpixel-xp-final-state-field","version":"1.0.0"}`))
 	fieldEvaluator["configuration"] = artifact([]byte("{\"field\": \"ticket_status\"}\n"))
 	publish(http.MethodPost, "/evaluators", wire(t, fieldEvaluator))
+	schemaEvaluator := maps.Clone(evaluator)
+	schemaEvaluator["evaluator_version"] = 3
+	schemaEvaluator["implementation"] = artifact([]byte(`{"algorithm":"thinkpixel-xp-final-state-schema","version":"1.0.0"}`))
+	schemaEvaluator["configuration"] = artifact([]byte(documentedExample(t, "offline-final-state-schema", "json")))
+	publish(http.MethodPost, "/evaluators", wire(t, schemaEvaluator))
+	// A schema that exists on disk still cannot be loaded by reference.
+	externalSchemaPath := filepath.Join(root, "external-schema.json")
+	if err := os.WriteFile(externalSchemaPath, []byte(`{"type":"object"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	externalSchema := maps.Clone(schemaEvaluator)
+	externalSchema["evaluator_version"] = 4
+	externalSchema["configuration"] = artifact(wire(t, map[string]string{
+		"$ref": (&url.URL{Scheme: "file", Path: externalSchemaPath}).String(),
+	}))
+	publish(http.MethodPost, "/evaluators", wire(t, externalSchema))
 	initial := []byte(`{"ticket_status":"open"}`)
 	fixture := artifact(initial)
 	draft := example(t, "datasets/v1/draft.example.json")
@@ -193,6 +214,10 @@ func TestOfflineComparison(t *testing.T) {
 	const fieldScenarioID = "check-ticket-status"
 	fieldScenario["scenario_id"], fieldScenario["trial_count"] = fieldScenarioID, 1
 	fieldScenario["expected_outcomes"] = map[string]any{}
+	schemaScenario := maps.Clone(fieldScenario)
+	const schemaScenarioID = "validate-ticket-state"
+	schemaScenario["scenario_id"] = schemaScenarioID
+	schemaScenario["expected_state"] = map[string]any{}
 	toolScenario := maps.Clone(scenario)
 	const toolScenarioID = "resolve-ticket-with-tool"
 	toolScenario["scenario_id"] = toolScenarioID
@@ -209,7 +234,7 @@ func TestOfflineComparison(t *testing.T) {
 	replayScenario["trial_count"], replayScenario["max_tool_calls"] = 1, 2
 	replayScenario["expected_state"] = map[string]any{}
 	replayScenario["expected_outcomes"] = map[string]any{"ticket_status": "resolved"}
-	draft["scenarios"] = []any{scenario, fieldScenario, toolScenario, replayScenario}
+	draft["scenarios"] = []any{scenario, fieldScenario, schemaScenario, toolScenario, replayScenario}
 	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
 	if err != nil {
 		t.Fatal(err)
@@ -261,8 +286,11 @@ func TestOfflineComparison(t *testing.T) {
 		index, indexErr := trial["trial_index"].(json.Number).Int64()
 		cost := trial["max_cost"].(map[string]any)
 		expectedScenario := scenario
-		if trial["scenario_id"] == fieldScenarioID {
+		switch trial["scenario_id"] {
+		case fieldScenarioID:
 			expectedScenario = fieldScenario
+		case schemaScenarioID:
+			expectedScenario = schemaScenario
 		}
 		if err != nil || !bytes.Equal(seed, initial) || scopeOnWire != scope || deadlineErr != nil || !deadline.After(time.Now()) ||
 			pipeline["pipeline_id"] != "support" || version != "1" && version != "2" ||
@@ -284,10 +312,15 @@ func TestOfflineComparison(t *testing.T) {
 		if version == "1" {
 			state["ticket_status"] = "resolved"
 		}
-		if trial["scenario_id"] == fieldScenarioID {
+		switch trial["scenario_id"] {
+		case fieldScenarioID:
 			state["attempts"] = 1
 			if version == "2" {
 				state["ticket_status"] = "pending"
+			}
+		case schemaScenarioID:
+			if version == "2" {
+				state["ticket_status"] = 7
 			}
 		}
 		toolCalls := 0
@@ -483,31 +516,32 @@ func TestOfflineComparison(t *testing.T) {
 	}) {
 		return
 	}
-	t.Run("final-state field quick start", func(t *testing.T) {
+	checkEvaluatorExample := func(t *testing.T, marker, scenarioID, resultsDir string, version int64) string {
+		t.Helper()
 		dir := t.TempDir()
 		before := calls.Load()
-		command := exec.CommandContext(ctx, "sh", "-eu", "-c", quickStart(t, "offline-field-acceptance"))
+		command := exec.CommandContext(ctx, "sh", "-eu", "-c", quickStart(t, marker))
 		command.Dir = dir
 		output, err := command.CombinedOutput()
 		if err != nil {
-			t.Fatalf("field quick start failed: %s (%v)", output, err)
+			t.Fatalf("quick start failed: %s (%v)", output, err)
 		}
 		decoder := json.NewDecoder(bytes.NewReader(output))
 		arms := []string{"control", "candidate"}
 		var events [2][]byte
 		for i, arm := range arms {
 			var result offline.Result
-			if err := decoder.Decode(&result); err != nil || result.Arm != arm || result.TrialIndex != 0 || result.ScenarioID != fieldScenarioID ||
+			if err := decoder.Decode(&result); err != nil || result.Arm != arm || result.TrialIndex != 0 || result.ScenarioID != scenarioID ||
 				result.Status != "completed" || !result.Accepted || result.Score == nil || *result.Score != (i == 0) {
-				t.Fatalf("unexpected %s field result: %s (%v)", arm, output, err)
+				t.Fatalf("unexpected %s result: %s (%v)", arm, output, err)
 			}
-			saved, err := os.ReadFile(filepath.Join(dir, "field-compare-001", arm+".json"))
+			saved, err := os.ReadFile(filepath.Join(dir, resultsDir, arm+".json"))
 			if err != nil {
 				t.Fatal(err)
 			}
 			retained, found, err := outbox.Get(result.EventID)
 			if err != nil || !found || !bytes.Equal(saved, retained.Body) {
-				t.Fatalf("%s field evaluation did not match durable ingress custody: %v", arm, err)
+				t.Fatalf("%s evaluation did not match durable ingress custody: %v", arm, err)
 			}
 			var envelope struct {
 				Payload struct {
@@ -521,8 +555,8 @@ func TestOfflineComparison(t *testing.T) {
 			}
 			if err := json.Unmarshal(saved, &envelope); err != nil || envelope.Payload.EvaluationID == "" ||
 				envelope.Payload.EvaluationID != result.EvaluationID || envelope.Payload.Score == nil || *envelope.Payload.Score != (i == 0) ||
-				envelope.Payload.Evaluator.ID != "state-check" || envelope.Payload.Evaluator.Version != 2 {
-				t.Fatalf("%s evidence did not identify state-check version 2 and its score: %v", arm, err)
+				envelope.Payload.Evaluator.ID != "state-check" || envelope.Payload.Evaluator.Version != version {
+				t.Fatalf("%s evidence did not identify state-check version %d and its score: %v", arm, version, err)
 			}
 			events[i] = bytes.TrimSpace(saved)
 		}
@@ -533,8 +567,13 @@ func TestOfflineComparison(t *testing.T) {
 			}
 		}
 		if decoder.Decode(new(any)) != io.EOF || calls.Load() != before+2 {
-			t.Fatal("expected one field evaluation per arm")
+			t.Fatal("expected one evaluation per arm")
 		}
+		return dir
+	}
+	t.Run("final-state field quick start", func(t *testing.T) {
+		dir := checkEvaluatorExample(t, "offline-field-acceptance", fieldScenarioID, "field-compare-001", 2)
+		before := calls.Load()
 
 		// Run the same scenario and pipelines with the immutable exact evaluator.
 		original, err := os.ReadFile(filepath.Join(dir, "field-run.json"))
@@ -545,20 +584,36 @@ func TestOfflineComparison(t *testing.T) {
 		if err := os.WriteFile(exactRun, bytes.Replace(original, []byte(`"evaluator_version": 2`), []byte(`"evaluator_version": 1`), 1), 0600); err != nil {
 			t.Fatal(err)
 		}
-		output, err = exec.CommandContext(ctx, bin, "run", exactRun, filepath.Join(dir, "exact-results")).CombinedOutput()
+		output, err := exec.CommandContext(ctx, bin, "run", exactRun, filepath.Join(dir, "exact-results")).CombinedOutput()
 		if err != nil {
 			t.Fatalf("exact comparison failed: %s (%v)", output, err)
 		}
-		decoder = json.NewDecoder(bytes.NewReader(output))
-		for _, arm := range arms {
+		decoder := json.NewDecoder(bytes.NewReader(output))
+		for _, arm := range []string{"control", "candidate"} {
 			var result offline.Result
 			if err := decoder.Decode(&result); err != nil || result.Arm != arm || result.Status != "completed" ||
 				!result.Accepted || result.Score == nil || *result.Score {
 				t.Fatalf("exact comparison should score %s false with extra fields: %s (%v)", arm, output, err)
 			}
 		}
-		if decoder.Decode(new(any)) != io.EOF || calls.Load() != before+4 {
+		if decoder.Decode(new(any)) != io.EOF || calls.Load() != before+2 {
 			t.Fatal("expected one exact evaluation per arm")
+		}
+	})
+	t.Run("final-state schema quick start", func(t *testing.T) {
+		dir := checkEvaluatorExample(t, "offline-schema-acceptance", schemaScenarioID, "schema-compare-001", 3)
+		before := calls.Load()
+		original, err := os.ReadFile(filepath.Join(dir, "schema-run.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		externalRun := filepath.Join(dir, "external-schema-run.json")
+		if err := os.WriteFile(externalRun, bytes.Replace(original, []byte(`"evaluator_version": 3`), []byte(`"evaluator_version": 4`), 1), 0600); err != nil {
+			t.Fatal(err)
+		}
+		output, err := exec.CommandContext(ctx, bin, "run", externalRun, filepath.Join(dir, "external-schema-results")).CombinedOutput()
+		if err == nil || !bytes.Contains(output, []byte("requires a valid self-contained JSON Schema")) || calls.Load() != before {
+			t.Fatalf("schema with an external reference should fail before dispatch: %s (%v)", output, err)
 		}
 	})
 	t.Run("tool-enabled quick start", func(t *testing.T) {

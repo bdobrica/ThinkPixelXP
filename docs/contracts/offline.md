@@ -67,6 +67,32 @@ An explicit `null` matches an explicit `null`. Other top-level fields and
 selected published evaluator ID and version for each arm. The runtime adapter
 and evidence wire contracts are the same for both evaluator implementations.
 
+### Final-state schema evaluator
+
+Publish a deterministic evaluator version with these artifacts:
+
+| Evaluator field | Content |
+| --- | --- |
+| `implementation` | Exact bytes `{"algorithm":"thinkpixel-xp-final-state-schema","version":"1.0.0"}` with no trailing newline. |
+| `configuration` | A self-contained JSON Schema document for the terminal `final_state`. |
+| `output_schema` | Exact bytes `{"type":"boolean"}` with no trailing newline. |
+
+XP verifies the scoped published artifacts by digest and compiles the schema
+once before dispatch. Invalid schemas and unresolved references abort the run
+before either trial starts. JSON Schema defaults to Draft 2020-12 when
+`$schema` is omitted. References can resolve within the configuration or to
+bundled metaschemas. The evaluator performs no network or filesystem lookups
+to resolve schemas. Regex keywords support Go's regular expression syntax.
+Draft 2020-12 `format` is an annotation.
+
+Each completed trial scores `true` if its terminal `final_state` satisfies the
+schema and `false` if validation fails. The entire returned state is the instance,
+with no coercion or application of defaults. Scenario expectations and terminal
+`outcomes` do not affect the score. Failed and diverged trials retain their
+existing scoreless statuses. Each evaluation identifies the immutable published
+evaluator version. Changing the schema requires publishing a new evaluator
+version. The runtime adapter and evidence use the existing wire contracts.
+
 ## Runtime adapter
 
 The configured adapter serves `POST /v1/offline-trials` with JSON and independently

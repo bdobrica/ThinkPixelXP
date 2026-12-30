@@ -18,8 +18,9 @@ const (
 	EvaluatorConfiguration  = `{}`
 	EvaluatorOutputSchema   = `{"type":"boolean"}`
 
-	finalStateFieldImplementation = `{"algorithm":"thinkpixel-xp-final-state-field","version":"1.0.0"}`
-	finalStateFieldConfiguration  = "urn:thinkpixel:xp:evaluators:final-state-field:1.0.0"
+	finalStateFieldImplementation  = `{"algorithm":"thinkpixel-xp-final-state-field","version":"1.0.0"}`
+	finalStateFieldConfiguration   = "urn:thinkpixel:xp:evaluators:final-state-field:1.0.0"
+	finalStateSchemaImplementation = `{"algorithm":"thinkpixel-xp-final-state-schema","version":"1.0.0"}`
 )
 
 // scoreTrial binds an evaluator to the published scenario before any dispatch.
@@ -55,6 +56,9 @@ func (r Runner) resolveEvaluator(ctx context.Context, ref evaluatorReference, sc
 			return nil, errors.New("offline evaluator configuration is unavailable or unsupported")
 		}
 		expectedOutcomes := scenario["expected_outcomes"].(document)
+		if len(expectedState) == 0 && len(expectedOutcomes) == 0 {
+			return nil, errors.New("selected scenario supplies no expected state or outcomes")
+		}
 		return func(terminal document) bool {
 			return matches(expectedState, terminal["final_state"]) && matches(expectedOutcomes, terminal["outcomes"])
 		}, nil
@@ -71,6 +75,14 @@ func (r Runner) resolveEvaluator(ctx context.Context, ref evaluatorReference, sc
 		return func(terminal document) bool {
 			actual, exists := terminal["final_state"].(document)[field]
 			return exists && contracts.EqualValue(want, actual)
+		}, nil
+	case finalStateSchemaImplementation:
+		schema, err := contracts.CompileStandaloneSchema([]byte(artifacts["configuration"]))
+		if err != nil {
+			return nil, errors.New("offline final-state schema evaluator requires a valid self-contained JSON Schema")
+		}
+		return func(terminal document) bool {
+			return schema.Validate(terminal["final_state"]) == nil
 		}, nil
 	default:
 		return nil, errors.New("offline evaluator implementation is unavailable or unsupported")
