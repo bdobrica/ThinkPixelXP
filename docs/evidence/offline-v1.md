@@ -260,8 +260,54 @@ scoped artifacts, event ingress, and external runtime fixtures.
   is rejected before dispatch, and a mismatched terminal recording digest
   stops the comparison without evaluation evidence for that execution.
 
-The trace backend check uses a disposable OpenTelemetry exporter. Live retained
-trace lookup and governed replay through the ThinkPixel deployment remain
-qualification work.
+The acceptance test uses a disposable OpenTelemetry exporter. The
+[homelab trace check](#homelab-evaluation-to-trace-lookup) covers retained AR
+spans. Governed replay through the ThinkPixel deployment remains open.
 
 `make verify` also passed with the pinned Python development requirements.
+
+## Homelab evaluation-to-trace lookup
+
+On 2026-12-30, the production XP CLI from `a208279` ran against disposable
+ARM64 ThinkPixelAR controllers built from `06a54f4`. The controllers exported
+their normal execution-create HTTP server spans over OTLP/HTTP to Jaeger
+`2.12.0`, deployed with disk-backed Badger storage and a 48-hour span TTL.
+Jaeger's collector and query ports were cluster-private. The operator queried
+Jaeger through a Kubernetes port-forward carried over SSH.
+
+The comparison used the published `resolve-ticket` scenario in snapshot
+`sha256:0e9e6aec1b6362cfaaaf16a56ed6f30dd268d101d791e9321e29234e1c9aa9e3`.
+Each trial started from the same synthetic Workspace fixture and used one
+governed model turn in its own Kata sandbox. The isolated AG instance admitted
+the exact approved agent version, with zero tool calls and a USD 0.42 cap.
+LLMGW enforced the separate 128- and 256-token output ceilings before
+forwarding to the external synthetic model endpoint.
+
+For each retained evaluation, the operator ran `xp-offline trace`, opened the
+Jaeger span link, and matched the backend's span ID, service name and
+`thinkpixelar.execution.id` attribute to the returned values.
+
+| Arm and pipeline version | XP evaluation ID | AR Execution | Trace ID | Span ID | Score |
+| --- | --- | --- | --- | --- | --- |
+| Control, 9 | `scenario-MXNR7THVIXGSKLKFJDGQ7KTLCZ` | `01a2c79a-fbfd-737b-9c36-e2f45c437006` | `a2375ec0a6b91dd0404c5fc94e5a5a2e` | `94b59efc6f265780` | `true` |
+| Candidate, 10 | `scenario-TQPAH2IGLGDFA5YPRDMEISG5FG` | `01a2c79c-299f-766b-8533-e9d20523c10b` | `4e4137eccad63e6bae007e456ee129bc` | `385ea7500f4d940f` | `false` |
+
+Both Runs completed and both AR Executions succeeded with confirmed compute
+release. The synthetic candidate response deliberately differed from the
+expected answer. LLMGW disabled both bounded keys, and both saved envelopes
+matched the JetStream-backed inbox byte for byte. The two Jaeger span pages
+also loaded after a backend restart.
+
+Earlier attempts exposed a guest credential protocol mismatch, a synthetic
+model pricing and capabilities mismatch, and an unconfirmed harness stop.
+The operator reconciled the interrupted Runs, republished changed treatments
+as new versions, and configured automatic release with checkpointing disabled
+for the final single-turn comparison. The production CLI and runtime adapter
+were unchanged throughout.
+
+The operator removed the trial Workspaces, controllers, databases, and model
+fixture after the comparison. The private Jaeger service and its trace volume
+remain on the homelab under `thinkpixel-xp-traces`.
+
+`make verify-offline`, XP `make verify`, AR `go test ./...`, and the AR Go
+dependency inventory check passed.

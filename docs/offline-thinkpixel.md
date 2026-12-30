@@ -63,10 +63,13 @@ trial ID conflicts, including after process restart. Reconcile recorded AG Run
 and AR Execution IDs before starting a replacement comparison.
 
 For trace lookup XP uses the W3C context from AR's normal execution-create
-response. It identifies the AR server span for that execution. Backend lookup
-requires export and retention in the runtime deployment. The AR rc.3 executable
-creates these spans but does not configure an exporter. Its context remains
-available in XP evidence even on deployments without retained trace storage.
+response. It identifies the AR server span for that execution. Use an AR build
+with OTLP export support and set `OTEL_EXPORTER_OTLP_ENDPOINT` to the trusted
+collector's OTLP/HTTP base URL. Configure retention and operator access in the
+trace backend. In the retained span, `thinkpixelar.execution.id` should match the
+`execution_id` returned by `xp-offline trace`. The AR rc.3 executable provides
+W3C trace context without export support.
+[AR trace configuration](https://github.com/bdobrica/ThinkPixelAR/blob/main/docs/configuration.md#trace-export)
 
 Recorded replay requires an adapter whose runtime can authorize and intercept
 tool calls before any live provider access. This adapter currently accepts

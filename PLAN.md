@@ -394,11 +394,13 @@ digest. The [live homelab comparison](docs/evidence/offline-v1.md#live-tool-enab
 verified the tool-call cap and final-state evaluation across repeated trials.
 The [operator workflow](docs/offline.md) includes evaluation-to-runtime trace
 lookup and recorded response replay through a replay-capable adapter.
+The [homelab trace check](docs/evidence/offline-v1.md#homelab-evaluation-to-trace-lookup)
+matched both evaluation IDs to their retained AR execution-create spans.
 
 Remaining deliverables:
 
 - Add deterministic evaluators and retain trial and trajectory artifacts.
-- Qualify retained AR trace lookup and replay through the governed ThinkPixel runtime.
+- Qualify replay through the governed ThinkPixel runtime.
 
 Exit criteria:
 

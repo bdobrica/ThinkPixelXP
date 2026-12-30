@@ -120,6 +120,10 @@ the exact span. Each trial has its own runtime trace. The runtime adapter must
 report trace context and the runtime must be configured to export and retain the
 span for backend lookup.
 
+In Jaeger, open `/trace/<trace_id>?uiFind=<span_id>` on your trace backend.
+For ThinkPixelAR, compare the span's `thinkpixelar.execution.id` tag with
+`execution_id` from the lookup.
+
 ## Replay recorded tool responses
 
 Use an adapter that supports `1.2.0` replay and isolates tool calls from live
