@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:evaluators:trial-cost:1.0.0",
+  "title": "Trial cost evaluator configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["max_cost"],
+  "properties": {
+    "max_cost": {"$ref": "urn:thinkpixel:xp:datasets:1.0.0#/$defs/Cost"}
+  }
+}

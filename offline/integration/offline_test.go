@@ -195,13 +195,18 @@ func TestOfflineComparison(t *testing.T) {
 	toolCountEvaluator["implementation"] = artifact([]byte(`{"algorithm":"thinkpixel-xp-tool-call-count","version":"1.0.0"}`))
 	toolCountEvaluator["configuration"] = artifact([]byte(documentedExample(t, "offline-tool-call-count-config", "json")))
 	publish(http.MethodPost, "/evaluators", wire(t, toolCountEvaluator))
+	costEvaluator := maps.Clone(evaluator)
+	costEvaluator["evaluator_version"] = 5
+	costEvaluator["implementation"] = artifact([]byte(`{"algorithm":"thinkpixel-xp-trial-cost","version":"1.0.0"}`))
+	costEvaluator["configuration"] = artifact([]byte(documentedExample(t, "offline-trial-cost-config", "json")))
+	publish(http.MethodPost, "/evaluators", wire(t, costEvaluator))
 	// A schema that exists on disk still cannot be loaded by reference.
 	externalSchemaPath := filepath.Join(root, "external-schema.json")
 	if err := os.WriteFile(externalSchemaPath, []byte(`{"type":"object"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	externalSchema := maps.Clone(schemaEvaluator)
-	externalSchema["evaluator_version"] = 5
+	externalSchema["evaluator_version"] = 6
 	externalSchema["configuration"] = artifact(wire(t, map[string]string{
 		"$ref": (&url.URL{Scheme: "file", Path: externalSchemaPath}).String(),
 	}))
@@ -223,6 +228,9 @@ func TestOfflineComparison(t *testing.T) {
 	const schemaScenarioID = "validate-ticket-state"
 	schemaScenario["scenario_id"] = schemaScenarioID
 	schemaScenario["expected_state"] = map[string]any{}
+	costScenario := maps.Clone(schemaScenario)
+	const costScenarioID = "check-ticket-cost"
+	costScenario["scenario_id"] = costScenarioID
 	toolScenario := maps.Clone(scenario)
 	const toolScenarioID = "resolve-ticket-with-tool"
 	toolScenario["scenario_id"] = toolScenarioID
@@ -244,7 +252,7 @@ func TestOfflineComparison(t *testing.T) {
 	replayScenario["trial_count"], replayScenario["max_tool_calls"] = 1, 2
 	replayScenario["expected_state"] = map[string]any{}
 	replayScenario["expected_outcomes"] = map[string]any{"ticket_status": "resolved"}
-	draft["scenarios"] = []any{scenario, fieldScenario, schemaScenario, toolScenario, toolCountScenario, replayScenario}
+	draft["scenarios"] = []any{scenario, fieldScenario, schemaScenario, toolScenario, toolCountScenario, costScenario, replayScenario}
 	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
 	if err != nil {
 		t.Fatal(err)
@@ -294,13 +302,15 @@ func TestOfflineComparison(t *testing.T) {
 		seed, err := base64.StdEncoding.Strict().DecodeString(trial["initial_state_bytes_base64"].(string))
 		deadline, deadlineErr := time.Parse(time.RFC3339Nano, trial["deadline"].(string))
 		index, indexErr := trial["trial_index"].(json.Number).Int64()
-		cost := trial["max_cost"].(map[string]any)
+		cap := trial["max_cost"].(map[string]any)
 		expectedScenario := scenario
 		switch trial["scenario_id"] {
 		case fieldScenarioID:
 			expectedScenario = fieldScenario
 		case schemaScenarioID:
 			expectedScenario = schemaScenario
+		case costScenarioID:
+			expectedScenario = costScenario
 		}
 		if err != nil || !bytes.Equal(seed, initial) || scopeOnWire != scope || deadlineErr != nil || !deadline.After(time.Now()) ||
 			pipeline["pipeline_id"] != "support" || version != "1" && version != "2" ||
@@ -309,7 +319,7 @@ func TestOfflineComparison(t *testing.T) {
 			trial["scenario_id"] != expectedScenario["scenario_id"] || indexErr != nil || index < 0 || index >= int64(expectedScenario["trial_count"].(int)) ||
 			!contracts.EqualValue(trial["input"], expectedScenario["input"]) ||
 			trial["max_turns"] != json.Number("1") || trial["max_tool_calls"] != json.Number("0") ||
-			cost["currency"] != "USD" || cost["micros"] != json.Number("40") {
+			cap["currency"] != "USD" || cap["micros"] != json.Number("40") {
 			t.Error("runtime received mismatched trial inputs, identity, deadline or caps")
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -319,6 +329,8 @@ func TestOfflineComparison(t *testing.T) {
 		// immutable runtime treatments without adding a mode to the XP binary.
 		var state map[string]any
 		_ = json.Unmarshal(seed, &state)
+		outcomes := map[string]any{"resolved": version == "1"}
+		cost := maps.Clone(cap)
 		if version == "1" {
 			state["ticket_status"] = "resolved"
 		}
@@ -332,6 +344,9 @@ func TestOfflineComparison(t *testing.T) {
 			if version == "2" {
 				state["ticket_status"] = 7
 			}
+		case costScenarioID:
+			state, outcomes = map[string]any{}, map[string]any{}
+			cost["micros"] = map[string]int{"1": 10, "2": 25}[version]
 		}
 		toolCalls := 0
 		if excessiveUsage.Load() && index == 1 {
@@ -348,7 +363,7 @@ func TestOfflineComparison(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"schema_version": "1.0.0", "scope": scope, "trial_id": trial["trial_id"], "execution_id": execution,
 			"pipeline": pipeline, "initial_state_digest": fixture.Digest, "turns": 1, "tool_calls": toolCalls,
-			"cost": cost, "status": "completed", "final_state": state, "outcomes": map[string]any{"resolved": version == "1"},
+			"cost": cost, "status": "completed", "final_state": state, "outcomes": outcomes,
 		})
 	}))
 	defer runtime.Close()
@@ -625,7 +640,7 @@ func TestOfflineComparison(t *testing.T) {
 			t.Fatal(err)
 		}
 		externalRun := filepath.Join(dir, "external-schema-run.json")
-		if err := os.WriteFile(externalRun, bytes.Replace(original, []byte(`"evaluator_version": 3`), []byte(`"evaluator_version": 5`), 1), 0600); err != nil {
+		if err := os.WriteFile(externalRun, bytes.Replace(original, []byte(`"evaluator_version": 3`), []byte(`"evaluator_version": 6`), 1), 0600); err != nil {
 			t.Fatal(err)
 		}
 		output, err := exec.CommandContext(ctx, bin, "run", externalRun, filepath.Join(dir, "external-schema-results")).CombinedOutput()
@@ -647,6 +662,13 @@ func TestOfflineComparison(t *testing.T) {
 			if err != nil || string(state) != want {
 				t.Fatalf("pipeline version %d did not leave the expected Workspace state: %v", i+1, err)
 			}
+		}
+	})
+	t.Run("trial cost quick start", func(t *testing.T) {
+		before := calls.Load()
+		checkEvaluatorExample(t, "offline-trial-cost-acceptance", costScenarioID, "cost-compare-001", 5)
+		if calls.Load() != before+2 {
+			t.Fatal("expected one cost evaluation per arm")
 		}
 	})
 	t.Run("tool-enabled quick start", func(t *testing.T) {

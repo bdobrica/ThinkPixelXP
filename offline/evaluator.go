@@ -23,6 +23,8 @@ const (
 	finalStateSchemaImplementation = `{"algorithm":"thinkpixel-xp-final-state-schema","version":"1.0.0"}`
 	toolCallCountImplementation    = `{"algorithm":"thinkpixel-xp-tool-call-count","version":"1.0.0"}`
 	toolCallCountConfiguration     = "urn:thinkpixel:xp:evaluators:tool-call-count:1.0.0"
+	trialCostImplementation        = `{"algorithm":"thinkpixel-xp-trial-cost","version":"1.0.0"}`
+	trialCostConfiguration         = "urn:thinkpixel:xp:evaluators:trial-cost:1.0.0"
 )
 
 // scoreTrial scores a confirmed completed trial using the selected published evaluator.
@@ -99,6 +101,25 @@ func (r Runner) resolveEvaluator(ctx context.Context, ref evaluatorReference, sc
 		want := integer(configuration["tool_calls"])
 		return func(terminal document) bool {
 			return integer(terminal["tool_calls"]) == want
+		}, nil
+	case trialCostImplementation:
+		body := []byte(artifacts["configuration"])
+		invalidCost := errors.New("offline trial cost evaluator requires a max_cost with currency and whole micros within receipt bounds")
+		if !contracts.BoundedNumbers(body) {
+			return nil, invalidCost
+		}
+		configuration, err := contracts.Validate(trialCostConfiguration, body)
+		if err != nil {
+			return nil, invalidCost
+		}
+		limit := configuration["max_cost"].(document)
+		if limit["currency"] != scenario["max_cost"].(document)["currency"] {
+			return nil, errors.New("offline trial cost evaluator currency must match the selected scenario's cost currency")
+		}
+		maxMicros := integer(limit["micros"])
+		return func(terminal document) bool {
+			// Receipt validation has already required the scenario's currency.
+			return integer(terminal["cost"].(document)["micros"]) <= maxMicros
 		}, nil
 	default:
 		return nil, errors.New("offline evaluator implementation is unavailable or unsupported")

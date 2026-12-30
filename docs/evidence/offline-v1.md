@@ -382,3 +382,16 @@ same one-call cap. The control writes the ticket once and scores `true`. The
 candidate leaves the initial Workspace intact, reports zero calls, and scores
 `false`. Both saved evaluations pin `state-check` version 4 and match durable
 ingress byte for byte.
+
+## Trial cost evaluator acceptance
+
+`make verify-offline` publishes `state-check` version 5 with the
+[cost quick start](../offline.md#assert-a-maximum-trial-cost) configuration
+and runs its shell example verbatim through the production `xp-offline` CLI.
+A disposable PostgreSQL registry, scoped artifacts, event ingress, and an
+external runtime fixture supply the environment. The fixture verifies the
+40 USD micros cap in both trial requests. The control reports 10 USD micros
+and scores `true`. The candidate reports 25 USD micros and scores `false`
+against the evaluator's 20 USD micros threshold. Both evaluations complete,
+pin published `state-check` version 5, and match the durable ingress records
+byte for byte.

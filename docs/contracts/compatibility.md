@@ -114,3 +114,8 @@ under `contracts/offline/v1/`. It reads existing publication records and writes
 unchanged v1 Evaluation envelopes with standalone offline targets. Existing
 dataset, registry, and evidence readers require no migration. Runtime adapters
 must opt into the exact supported trial and terminal release.
+
+The [trial cost evaluator](offline.md#trial-cost-evaluator) selects a new
+implementation and configuration through an explicit evaluator publication.
+Existing evaluator artifacts, offline adapter releases, and evaluation
+envelopes retain their existing formats and semantics.

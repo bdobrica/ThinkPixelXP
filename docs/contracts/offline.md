@@ -112,6 +112,29 @@ scenario expectations, `final_state`, and `outcomes`. Failed and diverged
 trials retain their scoreless statuses. Each saved evaluation pins the selected
 published evaluator version.
 
+### Trial cost evaluator
+
+Publish a deterministic evaluator version with these artifacts.
+
+| Evaluator field | Content |
+| --- | --- |
+| `implementation` | Exact bytes `{"algorithm":"thinkpixel-xp-trial-cost","version":"1.0.0"}` with no trailing newline. |
+| `configuration` | A JSON object with one required `max_cost` containing `currency` and `micros` in the same format as the scenario cost cap. See the [configuration schema](../../contracts/offline/v1/trial-cost-1.0.schema.json). |
+| `output_schema` | Exact bytes `{"type":"boolean"}` with no trailing newline. |
+
+XP verifies the scoped published artifacts by digest and validates the
+configuration before dispatch. The evaluator's currency must match the
+scenario's cost currency. XP rejects a mismatch before dispatch.
+
+After receipt and cap validation, a completed trial scores `true` when the
+terminal receipt's measured cost is at most the configured amount, and
+`false` when it exceeds that amount. The comparison uses integer micros in
+the reported currency. The scenario's `max_cost` is the cap sent to the
+runtime for enforcement. Scenario expectations, `final_state`, and `outcomes`
+have no effect on the score. Failed and diverged trials retain their
+scoreless statuses. Each saved evaluation pins the selected published
+evaluator version using the existing evidence contract.
+
 ## Runtime adapter
 
 The configured adapter serves `POST /v1/offline-trials` with JSON and independently

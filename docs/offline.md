@@ -190,6 +190,50 @@ Both trials complete within the scenario's cap. The control scores `true`
 for one call and the candidate scores `false` for zero calls. Both saved
 evaluations identify `state-check` version 4 in `payload.evaluator`.
 
+## Assert a maximum trial cost
+
+Using the environment from the quick start, publish `state-check` version 5
+as a deterministic evaluator. Use the [evaluator definition example](../contracts/v1/examples/evaluator.json)
+with your scope and the [cost evaluator artifacts](contracts/offline.md#trial-cost-evaluator),
+then POST it to the scoped `/evaluators` endpoint. Store this JSON as its
+configuration artifact.
+
+<!-- offline-trial-cost-config -->
+```json
+{"max_cost":{"currency":"USD","micros":20}}
+```
+
+Publish `check-ticket-cost` with one trial per arm, `max_turns: 1`,
+`max_tool_calls: 0`, `max_cost` set to `{"currency":"USD","micros":40}`,
+and empty `expected_state` and `expected_outcomes`. Use a runtime adapter
+that reports measured cost in USD. Run the comparison in a directory you own.
+
+<!-- offline-trial-cost-acceptance -->
+```sh
+cat > cost-run.json <<'JSON'
+{
+  "schema_version": "1.1.0",
+  "dataset_id": "support-synthetic",
+  "dataset_version": 1,
+  "scenario_id": "check-ticket-cost",
+  "control": {"pipeline_id": "support", "pipeline_version": 1},
+  "candidate": {"pipeline_id": "support", "pipeline_version": 2},
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 5}
+}
+JSON
+
+xp-offline run cost-run.json cost-compare-001
+for arm in control candidate; do
+  cat "cost-compare-001/$arm.json"
+  printf '\n'
+done
+```
+
+In the acceptance example, the control reports 10 USD micros and scores
+`true`. The candidate reports 25 USD micros and scores `false`. Both trials
+complete within the 40 USD micros cap, and both saved evaluations identify
+`state-check` version 5 in `payload.evaluator`.
+
 ## Compare a tool-enabled scenario
 
 Publish a synthetic scenario with a fresh Workspace fixture, one trial per
