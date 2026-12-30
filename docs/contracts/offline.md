@@ -92,8 +92,8 @@ delivery. XP copies the validated trace and span IDs into the existing
 evaluation envelope's `trace` field. Missing or invalid trace context leaves
 that field absent. Sampling and export never determine evidence custody.
 
-The [ThinkPixel reference adapter](../offline-thinkpixel.md) supports both trial
-versions and implements one governed AR turn per trial. A trusted deployment
+The [ThinkPixel reference adapter](../offline-thinkpixel.md) supports offline and replay
+trials and implements one governed AR turn per trial. A trusted deployment
 binding authorizes the exact scoped pipeline manifest, whole-runtime component
 digest and either zero tools or one governed invocation. The binding's
 tool ceiling MUST fit under the published scenario cap. The tool-enabled
@@ -151,6 +151,13 @@ successful execution that ends before consuming the sequence also diverges.
 The Go `offline/replay` package implements verification and a per-trial
 playback cursor for adapters. Replay evaluates the actual isolated final state
 and outcomes; historical responses do not reenact external effects.
+
+The ThinkPixel reference adapter supports one recorded read-only interaction.
+Its trusted pipeline binding pins the recording digest in addition to the
+immutable runtime artifact. AR binds that digest to the governed execution
+and authenticates TG’s versioned replay budget receipt before dispatch and
+at close. XP accepts a replay terminal result only when AR reports the exact
+digest with confirmed usage and teardown.
 
 A `1.2.0` terminal receipt MUST echo the recording digest in
 `recording_digest`. A confirmed coverage miss returns `replay_diverged`

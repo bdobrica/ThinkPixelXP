@@ -311,3 +311,39 @@ remain on the homelab under `thinkpixel-xp-traces`.
 
 `make verify-offline`, XP `make verify`, AR `go test ./...`, and the AR Go
 dependency inventory check passed.
+
+## Homelab governed recorded playback
+
+On 2026-12-30, the production XP CLI ran one trial per arm against the published
+`resolve-ticket` scenario in snapshot
+`sha256:ce3441628805ec9df13536a971f0e6a4e8ca8135cf1932e6728295b4afb03426`.
+The two immutable runtime treatments used the same initial Workspace and the
+same recording, `sha256:f8eb7e6aba53ab094596ccd41cd2a54cc377b3410fc7fc59dd640307936fea77`.
+AR `0aeabec` and TG `f11686d` ran on the homelab with external configuration
+and fixtures. AG authorized one read-only `github.pull.get@1.0.1` invocation
+and a USD 0.42 cap per Run. The synthetic model requested the recorded arguments
+for the control and a different pull number for the candidate.
+
+| Arm and pipeline version | AG Run | AR Execution | XP evaluation ID | XP result |
+| --- | --- | --- | --- | --- |
+| Control, 9 | `01a2c7ba-9d53-79dd-971f-fb868552edd8` | `01a2c7ba-9e1e-78f0-af87-790e04e050ea` | `scenario-QF4A3CDTKUQWTA5STAT7ACPTD3` | `completed`, score `true` |
+| Candidate, 10 | `01a2c7bb-6580-792a-8c50-8ff0167d927f` | `01a2c7bb-6664-79f5-aae0-a0c14a267804` | `scenario-7E2MMJYK3YDART47WSFKRDW26P` | `replay_diverged`, `REPLAY_DIVERGED`, score absent |
+
+The control received the recorded response and passed the published Workspace
+and outcome checks. The candidate received no recorded payload. The CLI
+returned exit status 1 after both evaluation envelopes reached durable ingress.
+Both envelopes matched the JetStream-backed inbox byte for byte. AR confirmed
+compute release for both executions.
+
+TG recorded one AG-authorized invocation for each Run. The control had the
+recorded result and the candidate had no result. Neither invocation had a
+live connector, credential, or downstream result reference. The deployed TG
+had no live provider configuration or credential mounts and its only allowed
+egress was to AG, its database, and DNS. Both sandbox namespaces were empty
+after compute release.
+
+XP `make verify-offline` and `make verify` passed. AR and TG passed
+`go test ./...`. The AR OpenAPI check and the focused TG race checks passed.
+
+The disposable deployments, databases, and sandbox namespaces were removed.
+LLMGW retired the synthetic model and disabled its provider.

@@ -1,8 +1,8 @@
 # Run an offline comparison with ThinkPixelAR
 
 This adapter runs one governed turn per trial with either zero tools or one
-governed tool invocation. It supports both the single-pair `1.0.0` and repeated
-`1.1.0` run versions.
+governed tool invocation. It supports single-pair `1.0.0`, repeated `1.1.0`,
+and one-call recorded replay in `1.2.0`.
 Publish one runtime component per pipeline version. Its
 immutable artifact represents the complete approved treatment. Each version
 has a deployment binding for that artifact, the exact XP publication, the
@@ -42,7 +42,7 @@ dispatch digests and opaque correlation IDs for reconciliation.
 | `scope` | XP `organization_id`, `project_id`, and `environment_id`. |
 | `caller_token_file` | File containing the scope-specific adapter bearer token. |
 | `registry`, `governance` | Objects with an API origin `url` and `token_file`. |
-| `pipelines` | Array of approved bindings. Each entry contains `pipeline` with `pipeline_id` and `pipeline_version`, `manifest_digest` of the exact scoped registry GET body, `runtime_artifact_digest` of its single runtime component, `agent_id`, `agent_version_digest`, `runtime_spec_id`, `runtime_profile_id`, `source_reference`, `initial_state_digest`, and a `runtime` object with the AR origin `url` and `token_file`. Set optional `tool_calls` to `1` for the one-call profile. The default is zero. |
+| `pipelines` | Array of approved bindings. Each entry contains `pipeline` with `pipeline_id` and `pipeline_version`, `manifest_digest` of the exact scoped registry GET body, `runtime_artifact_digest` of its single runtime component, `agent_id`, `agent_version_digest`, `runtime_spec_id`, `runtime_profile_id`, `source_reference`, `initial_state_digest`, and a `runtime` object with the AR origin `url` and `token_file`. Set optional `tool_calls` to `1` for the one-call profile. The default is zero. For replay, also set `replay_recording_digest` to the exact recording artifact digest. |
 | `listen`, `tls_cert_file`, `tls_key_file` | Adapter listener, default `127.0.0.1:8082`, and its serving certificate and key. |
 | `allow_loopback_http` | Optional Boolean for literal loopback origins and listener. Defaults to false. |
 | `journal_path` | Exclusive journal file owned by the adapter. |
@@ -70,10 +70,6 @@ trace backend. In the retained span, `thinkpixelar.execution.id` should match th
 `execution_id` returned by `xp-offline trace`. The AR rc.3 executable provides
 W3C trace context without export support.
 [AR trace configuration](https://github.com/bdobrica/ThinkPixelAR/blob/main/docs/configuration.md#trace-export)
-
-Recorded replay requires an adapter whose runtime can authorize and intercept
-tool calls before any live provider access. This adapter currently accepts
-`1.0.0` and `1.1.0` and rejects replay requests before Run admission.
 
 The reference path requires AR's governed Session and Execution API,
 `include=compute_release` projection, and bounded-key support in both the AR
@@ -122,3 +118,31 @@ the per-Run gateway configuration for this release. [TG receipt contract](https:
 For the ticket example, select a tool that can update the approved file inside
 the Run's Workspace through the runtime's authorized interfaces. The deployed
 GitHub tools operate on pull requests.
+
+## Replay one governed tool response
+
+1. Publish a scenario with a one-call read-only tool workflow, then retain a
+   recording for that exact snapshot and scenario. Include one interaction
+   with the published tool ID, tool version, arguments, and response. Use a
+   secret-free response that validates against the tool's output schema.
+2. Configure a TG standing gateway with `standing_gateway.replay_recording_file`
+   pointing to the exact retained bytes, one pinned read-only tool, and a
+   trusted control token file. Give this gateway no live tool provider
+   configuration or credentials. Allow its network access to AG and storage.
+3. Configure each AR profile as in [One governed tool call](#one-governed-tool-call).
+   Point `Governed.TGControlEndpoint`, `Governed.TGControlTokenFile`, and
+   `Execution.MCPEndpoint` at the replay gateway and its control credential.
+   Include TG's CA in `Execution.ModelCAFile`. Use AR and TG builds with
+   `/mcp/tool-budget/v2` support. Both XP pipeline bindings must set
+   `tool_calls: 1` and the same `replay_recording_digest`.
+4. Run the [replay quick start](offline.md#replay-recorded-tool-responses).
+   For the one-call comparison, the covered arm must request the recorded
+   arguments. The uncovered arm can request different arguments that AG also
+   authorizes. Inspect `control.json` and `candidate.json` in the output directory.
+
+AG still authorizes each Run and each new invocation. AR checks TG's open
+receipt for the Run and exact recording before starting the sandbox, then
+closes the slot and verifies the bound receipt. XP records
+`REPLAY_DIVERGED` without a score when AR confirms divergence. The CLI
+exits nonzero after retaining both evaluation envelopes. An unavailable or
+inconsistent receipt leaves the trial unconfirmed.

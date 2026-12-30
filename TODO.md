@@ -318,8 +318,6 @@ The [live homelab comparison](docs/evidence/offline-v1.md#live-tool-enabled-repe
 verified two governed one-call trials per arm, second-call denial, final
 Workspace digests, compute release, and durable evaluation evidence.
 
-- [ ] Qualify the ThinkPixel runtime for the [recorded replay contract](docs/contracts/offline.md#recorded-tool-replay), including governed tool interception and isolation from live providers.
-
 ---
 
 ## P1 — Deterministic evaluators

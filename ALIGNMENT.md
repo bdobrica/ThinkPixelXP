@@ -109,7 +109,11 @@ request against the bounded execution key. A tool-enabled binding requires TG
 to enforce one logical invocation under AG authority. AR authenticates
 Workspace initialization, reads usage from the gateways, observes the final
 Workspace file digest for tool-enabled bindings, and confirms compute release.
-The XP adapter retains trial correlation and uses the existing terminal receipt.
+For governed replay, XP declares only the verified recording digest in the AR
+execution request. TG loads the paired artifact from operator configuration
+and owns playback under the existing tool authorization. AR verifies the
+Run-bound receipt and XP uses that execution evidence to score or record
+divergence.
 
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the

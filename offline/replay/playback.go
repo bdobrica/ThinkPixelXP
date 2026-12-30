@@ -77,6 +77,9 @@ func Load(s Scenario, ref xp.ArtifactReference, body []byte, maxCalls int64) (*P
 	return playback, nil
 }
 
+// InteractionCount returns the number of interactions verified at load time.
+func (p *Playback) InteractionCount() int { return len(p.steps) }
+
 // Call consumes the next matching interaction. An uncovered call permanently
 // closes coverage and returns no payload. There is no live tool fallback.
 func (p *Playback) Call(tool, version string, arguments []byte) (json.RawMessage, error) {

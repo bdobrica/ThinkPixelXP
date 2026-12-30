@@ -21,6 +21,7 @@ import (
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/objectstore"
 	"thinkpixelxp/offline"
+	"thinkpixelxp/offline/replay"
 	xp "thinkpixelxp/sdk/go/assignment"
 )
 
@@ -30,17 +31,18 @@ var runtimeID = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 var digest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 
 type Binding struct {
-	Pipeline        xp.PipelineReference `json:"pipeline"`
-	ArtifactDigest  string               `json:"runtime_artifact_digest"`
-	ManifestDigest  string               `json:"manifest_digest"`
-	AgentID         string               `json:"agent_id"`
-	VersionDigest   string               `json:"agent_version_digest"`
-	RuntimeSpec     string               `json:"runtime_spec_id"`
-	Profile         string               `json:"runtime_profile_id"`
-	SourceReference string               `json:"source_reference"`
-	InitialDigest   string               `json:"initial_state_digest"`
-	ToolCalls       uint64               `json:"tool_calls,omitempty"`
-	Runtime         *Service             `json:"-"`
+	Pipeline              xp.PipelineReference `json:"pipeline"`
+	ArtifactDigest        string               `json:"runtime_artifact_digest"`
+	ManifestDigest        string               `json:"manifest_digest"`
+	AgentID               string               `json:"agent_id"`
+	VersionDigest         string               `json:"agent_version_digest"`
+	RuntimeSpec           string               `json:"runtime_spec_id"`
+	Profile               string               `json:"runtime_profile_id"`
+	SourceReference       string               `json:"source_reference"`
+	InitialDigest         string               `json:"initial_state_digest"`
+	ToolCalls             uint64               `json:"tool_calls,omitempty"`
+	ReplayRecordingDigest string               `json:"replay_recording_digest,omitempty"`
+	Runtime               *Service             `json:"-"`
 }
 
 type Adapter struct {
@@ -75,7 +77,8 @@ func New(o Options) (*Adapter, error) {
 			!digest.MatchString(binding.ManifestDigest) || !digest.MatchString(binding.ArtifactDigest) || !runtimeID.MatchString(binding.AgentID) ||
 			!digest.MatchString(binding.VersionDigest) || !cp.ValidID(binding.RuntimeSpec) || !cp.ValidID(binding.Profile) ||
 			binding.SourceReference == "" || len(binding.SourceReference) > 128 ||
-			!digest.MatchString(binding.InitialDigest) || binding.ToolCalls > 1 || binding.Runtime == nil {
+			!digest.MatchString(binding.InitialDigest) || binding.ToolCalls > 1 || binding.Runtime == nil ||
+			(binding.ReplayRecordingDigest != "" && (binding.ToolCalls != 1 || !digest.MatchString(binding.ReplayRecordingDigest))) {
 			return nil, errors.New("invalid approved pipeline binding")
 		}
 		bindings[p] = binding
@@ -90,16 +93,21 @@ type cost struct {
 }
 
 type trial struct {
-	Scope    xp.Scope             `json:"scope"`
-	ID       string               `json:"trial_id"`
-	Pipeline xp.PipelineReference `json:"pipeline"`
-	Input    json.RawMessage      `json:"input"`
-	Initial  xp.ArtifactReference `json:"initial_state"`
-	Fixture  []byte               `json:"initial_state_bytes_base64"`
-	MaxTurns uint64               `json:"max_turns"`
-	MaxTools uint64               `json:"max_tool_calls"`
-	MaxCost  cost                 `json:"max_cost"`
-	Deadline time.Time            `json:"deadline"`
+	Version        string               `json:"schema_version"`
+	Dataset        xp.ArtifactReference `json:"dataset"`
+	ScenarioID     string               `json:"scenario_id"`
+	Recording      xp.ArtifactReference `json:"recording"`
+	RecordingBytes []byte               `json:"recording_bytes_base64"`
+	Scope          xp.Scope             `json:"scope"`
+	ID             string               `json:"trial_id"`
+	Pipeline       xp.PipelineReference `json:"pipeline"`
+	Input          json.RawMessage      `json:"input"`
+	Initial        xp.ArtifactReference `json:"initial_state"`
+	Fixture        []byte               `json:"initial_state_bytes_base64"`
+	MaxTurns       uint64               `json:"max_turns"`
+	MaxTools       uint64               `json:"max_tool_calls"`
+	MaxCost        cost                 `json:"max_cost"`
+	Deadline       time.Time            `json:"deadline"`
 }
 
 type dispatch struct {
@@ -159,7 +167,15 @@ func (a *Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if _, err := contracts.Validate(offline.RepeatedSchema+"SupportedTrial", raw); err != nil || json.Unmarshal(raw, &t) != nil {
+	if json.Unmarshal(raw, &t) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	schema := offline.RepeatedSchema + "SupportedTrial"
+	if t.Version == "1.2.0" {
+		schema = replay.Schema + "Trial"
+	}
+	if _, err := contracts.Validate(schema, raw); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -173,6 +189,18 @@ func (a *Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		t.Initial.Digest != binding.InitialDigest || objectstore.Digest(t.Fixture) != t.Initial.Digest {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		return
+	}
+	if t.Recording.Digest != binding.ReplayRecordingDigest {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	if t.Version == "1.2.0" {
+		player, err := replay.Load(replay.Scenario{Scope: t.Scope, DatasetDigest: t.Dataset.Digest, ID: t.ScenarioID},
+			t.Recording, t.RecordingBytes, int64(binding.ToolCalls))
+		if err != nil || player.InteractionCount() != 1 {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
 	}
 	ctx, cancel := context.WithDeadline(r.Context(), t.Deadline)
 	defer cancel()
@@ -298,8 +326,12 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 		Session   string `json:"session_id"`
 		Authority string `json:"authority_mode"`
 	}
+	request := record{"run_reference": d.Run, "input": string(t.Input)}
+	if t.Recording.Digest != "" {
+		request["replay_recording_digest"] = t.Recording.Digest
+	}
 	headers, err := b.Runtime.readResponse(ctx, http.MethodPost, sessionPath+"/executions", key, strconv.Quote(strconv.FormatUint(version, 10)),
-		record{"run_reference": d.Run, "input": string(t.Input)}, http.StatusCreated, &execution)
+		request, http.StatusCreated, &execution)
 	if err != nil ||
 		!runtimeID.MatchString(execution.ID) || execution.Session != d.Session || execution.Authority != "thinkpixelag" {
 		return terminalResponse{}, errors.New("governed execution was not confirmed")
@@ -309,7 +341,7 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 		return terminalResponse{}, err
 	}
 	executionPath := "/v1/executions/" + d.Execution
-	observed, err := readOutcome(ctx, b.Runtime, executionPath, d, b.InitialDigest, b.ToolCalls)
+	observed, err := readOutcome(ctx, b.Runtime, executionPath, d, b.InitialDigest, b.ToolCalls, t.Recording.Digest)
 	if err != nil {
 		return terminalResponse{}, err
 	}
@@ -324,7 +356,13 @@ func (a *Adapter) execute(ctx context.Context, t trial, b Binding, d dispatch) (
 	response := record{"schema_version": "1.0.0", "scope": t.Scope, "trial_id": t.ID, "execution_id": d.Execution,
 		"pipeline": t.Pipeline, "initial_state_digest": b.InitialDigest, "turns": 1, "tool_calls": observed.toolCalls,
 		"cost": cost{Currency: "USD", Micros: micros}, "status": "failed"}
-	if observed.state == "SUCCEEDED" && observed.outcomes != nil {
+	if t.Recording.Digest != "" {
+		response["schema_version"] = "1.2.0"
+		response["recording_digest"] = t.Recording.Digest
+	}
+	if observed.replayDiverged {
+		response["status"] = "replay_diverged"
+	} else if observed.state == "SUCCEEDED" && observed.outcomes != nil {
 		response["status"] = "completed"
 		response["outcomes"] = observed.outcomes
 		finalState := record{}
@@ -367,9 +405,10 @@ type outcome struct {
 	outcomes        json.RawMessage
 	toolCalls       uint64
 	workspaceDigest string
+	replayDiverged  bool
 }
 
-func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch, initialDigest string, toolLimit uint64) (outcome, error) {
+func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch, initialDigest string, toolLimit uint64, recordingDigest string) (outcome, error) {
 	var result outcome
 	var started string
 	var messages = make(map[string][]byte)
@@ -406,16 +445,23 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 			}
 		case "execution.completed", "execution.failed":
 			var receipt struct {
-				State     string  `json:"state"`
-				Cost      *uint64 `json:"model_cost_nano_usd"`
-				ToolCalls *uint64 `json:"tool_calls"`
-				Workspace string  `json:"final_workspace_artifact_digest"`
+				State           string  `json:"state"`
+				Reason          string  `json:"reason_code"`
+				RecordingDigest string  `json:"replay_recording_digest"`
+				Cost            *uint64 `json:"model_cost_nano_usd"`
+				ToolCalls       *uint64 `json:"tool_calls"`
+				Workspace       string  `json:"final_workspace_artifact_digest"`
 			}
 			if e.Attempt != started || started == "" || e.Source != "agent-runtime" ||
 				json.Unmarshal(e.Payload, &receipt) != nil || receipt.Cost == nil ||
 				!(receipt.State == "SUCCEEDED" && e.Type == "execution.completed" || receipt.State == "FAILED" && e.Type == "execution.failed") {
 				return false, errors.New("runtime did not confirm terminal model usage")
 			}
+			if receipt.RecordingDigest != recordingDigest ||
+				(receipt.Reason == "REPLAY_DIVERGED" && (recordingDigest == "" || receipt.State != "FAILED")) {
+				return false, errors.New("runtime did not confirm the requested recorded playback")
+			}
+			result.replayDiverged = receipt.Reason == "REPLAY_DIVERGED"
 			if toolLimit > 0 {
 				if receipt.ToolCalls == nil || *receipt.ToolCalls > toolLimit ||
 					(receipt.State == "SUCCEEDED" && !digest.MatchString(receipt.Workspace)) {

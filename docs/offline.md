@@ -159,7 +159,9 @@ In the acceptance example the control consumes the recorded lookups and scores
 summary and saved evaluation show `status: "replay_diverged"` and
 `failure_code: "REPLAY_DIVERGED"` with no score. The CLI exits nonzero after
 retaining both results. Each envelope identifies its replay execution and
-recording, and carries runtime trace context when supplied.
+recording, and carries runtime trace context when supplied. For a governed
+one-call comparison, use the
+[ThinkPixel replay configuration](offline-thinkpixel.md#replay-one-governed-tool-response).
 
 ## Recover an interrupted run
 

@@ -15,8 +15,10 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 
+	"thinkpixelxp/contracts"
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/objectstore"
+	"thinkpixelxp/offline/replay"
 	xp "thinkpixelxp/sdk/go/assignment"
 )
 
@@ -50,7 +52,9 @@ func TestAdapterConfirmsGovernedTrials(t *testing.T) {
 	deadline := time.Now().Add(time.Minute).UTC()
 	var admissions, dispatches, releaseChecks atomic.Int32
 	var toolLimit atomic.Uint64
-	var omitToolProof atomic.Bool
+	var omitToolProof, missingRecordingProof, diverged atomic.Bool
+	var replayDigest atomic.Value
+	replayDigest.Store("")
 	finalDigest := objectstore.Digest([]byte(`{"ticket_status":"resolved"}`))
 	eventFrame := func(w http.ResponseWriter, n int, eventType, source string, payload record, executionID, attemptID string) {
 		t.Helper()
@@ -112,6 +116,9 @@ func TestAdapterConfirmsGovernedTrials(t *testing.T) {
 		case "/v1/sessions/" + session + "/executions":
 			dispatches.Add(1)
 			request := read(r)
+			if supplied, _ := request["replay_recording_digest"].(string); supplied != replayDigest.Load().(string) {
+				t.Error("execution did not bind the recording digest")
+			}
 			if r.Header.Get("If-Match") != `"2"` || request["run_reference"] != run ||
 				!strings.Contains(request["input"].(string), "Resolve the ticket") {
 				t.Error("execution did not bind the prepared session and granted Run")
@@ -126,12 +133,25 @@ func TestAdapterConfirmsGovernedTrials(t *testing.T) {
 			if toolLimit.Load() == 1 && !omitToolProof.Load() {
 				payload["tool_calls"], payload["final_workspace_artifact_digest"] = 1, finalDigest
 			}
-			eventFrame(w, 6, "execution.completed", "agent-runtime", payload, execution, attempt)
+			if digest := replayDigest.Load().(string); digest != "" && !missingRecordingProof.Load() {
+				payload["replay_recording_digest"] = digest
+			}
+			eventType := "execution.completed"
+			if diverged.Load() {
+				eventType = "execution.failed"
+				payload["state"], payload["reason_code"] = "FAILED", "REPLAY_DIVERGED"
+				delete(payload, "final_workspace_artifact_digest")
+			}
+			eventFrame(w, 6, eventType, "agent-runtime", payload, execution, attempt)
 		case "/v1/executions/" + execution:
 			if r.URL.Query().Get("include") != "compute_release" {
 				t.Error("runtime must confirm compute release")
 			}
-			write(w, 200, record{"id": execution, "session_id": session, "run_reference": run, "state": "SUCCEEDED",
+			state := "SUCCEEDED"
+			if diverged.Load() {
+				state = "FAILED"
+			}
+			write(w, 200, record{"id": execution, "session_id": session, "run_reference": run, "state": state,
 				"compute_release_confirmed": releaseChecks.Add(1) > 1})
 		default:
 			http.NotFound(w, r)
@@ -231,4 +251,64 @@ func TestAdapterConfirmsGovernedTrials(t *testing.T) {
 	if denied := call(withTool); denied.Code != http.StatusServiceUnavailable {
 		t.Fatal("tool-enabled trial completed without a confirmed tool receipt and Workspace observation")
 	}
+	omitToolProof.Store(false)
+	recording, err := json.Marshal(record{"schema_version": "1.2.0", "scope": scope, "scenario_id": "resolve-ticket",
+		"dataset_digest": body["dataset"].(record)["digest"], "interactions": []record{{
+			"tool_id": "github.pull.get", "tool_version": "1.0.1",
+			"arguments": record{"pull_number": 1}, "response": record{"title": "Synthetic pull"},
+		}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := objectstore.Digest(recording)
+	opts.Bindings[0].ReplayRecordingDigest = digest
+	withReplay, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body["trial_id"] = "live-request-on-replay-binding"
+	before := admissions.Load()
+	if denied := call(withReplay); denied.Code != http.StatusUnprocessableEntity || admissions.Load() != before {
+		t.Fatal("live request reached a replay-only binding")
+	}
+	body["schema_version"], body["execution_purpose"] = "1.2.0", "replay"
+	body["recording"], body["recording_bytes_base64"] = xp.ArtifactReference{Digest: digest, MediaType: replay.MediaType}, recording
+	body["trial_id"] = "replay-on-live-binding"
+	if denied := call(withTool); denied.Code != http.StatusUnprocessableEntity || admissions.Load() != before {
+		t.Fatal("recorded request reached a live binding")
+	}
+	body["trial_id"] = "wrong-recording"
+	body["recording_bytes_base64"] = append(bytes.Clone(recording), '\n')
+	if denied := call(withReplay); denied.Code != http.StatusUnprocessableEntity || admissions.Load() != before {
+		t.Fatal("mismatched recording bytes reached admission")
+	}
+	body["recording_bytes_base64"] = recording
+	replayDigest.Store(digest)
+	for _, test := range []struct {
+		trialID                string
+		want                   string
+		diverged, missingProof bool
+	}{
+		{trialID: "covered", want: "completed"},
+		{trialID: "uncovered", want: "replay_diverged", diverged: true},
+		{trialID: "missing-replay-proof", missingProof: true},
+	} {
+		t.Run(test.trialID, func(t *testing.T) {
+			body["trial_id"] = test.trialID
+			diverged.Store(test.diverged)
+			missingRecordingProof.Store(test.missingProof)
+			got := call(withReplay)
+			if test.missingProof {
+				if got.Code != http.StatusServiceUnavailable {
+					t.Fatalf("unconfirmed replay returned %d", got.Code)
+				}
+				return
+			}
+			response, err := contracts.Validate(replay.Schema+"Terminal", got.Body.Bytes())
+			if got.Code != http.StatusOK || err != nil || response["status"] != test.want || response["recording_digest"] != digest {
+				t.Fatalf("unexpected replay receipt %d %s", got.Code, got.Body.String())
+			}
+		})
+	}
+
 }
