@@ -84,8 +84,11 @@ dependencies exercised in each check. [Verification evidence](evidence/offline-v
 3. Use an AR controller and agentd that support a bounded model key with an MCP
    bearer. Configure `Execution.BudgetRoute.tool_name` and, if the client uses
    a namespace, `tool_namespace` for the exact gateway function. LLMGW must
-   support Responses budget `1.1.0`. Set the scenario cost ceiling to cover the
-   model rounds needed to use the tool and finish the turn.
+   support Responses budget `1.1.0`. Choose a harness model profile that
+   declares the function in the top-level Responses `tools` array. The budget
+   profile rejects input-level `additional_tools` declarations. Set the
+   scenario cost ceiling to cover the model rounds needed to use the tool and
+   finish the turn.
 4. Publish `expected_state` with one key, `workspace_artifact_digest`, whose
    value is the expected `sha256:` digest of the final file bytes. Have the
    harness return a final JSON object such as `{}` when the evaluation only

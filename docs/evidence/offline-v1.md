@@ -132,8 +132,8 @@ Ingress failure and runtime denial retained the expected recovery files.
 The ThinkPixel adapter's HTTP test confirmed a governed terminal receipt at
 index one through external AG and AR fixtures. The `1.1.0` schema passed
 Draft 2020-12 validation and trial index boundary checks. The `make verify`
-aggregate gate also passed. Repeated trials were verified with fixtures. The live
-homelab result above covers the original pair.
+aggregate gate also passed. The [live repeated comparison](#live-tool-enabled-repeated-comparison)
+qualified two trials per arm through the governed runtime.
 
 ## Tool-enabled offline comparison
 
@@ -187,3 +187,57 @@ Workspace digests.
 
 The local `make verify-offline` and `make verify` gates passed after the
 homelab preflight.
+
+## Live tool-enabled repeated comparison
+
+On 2026-12-30, the production XP CLI and ThinkPixel adapter from `4f522e5`
+ran a `1.1.0` comparison of `support` versions 51 and 52. The published
+`review-synthetic-pull` scenario in snapshot
+`sha256:5f33e29ade4af13e05a2e0de8af442f453cce5a763ff9003b60149ba6dff7c2a`
+specified two trials per arm. The operator used AG `0.1.0-rc.3`, AR and TG
+`v0.1.0-rc.3`, and LLMGW `v0.1.0-rc.4`. The lane used an isolated AG
+instance, two scoped AR profiles, and a disposable TG gateway per Run. Codex
+0.180.0 and the production agentd build from AR `1f302c9` ran in guest
+manifest `sha256:b85a8fca6cf60caa012a2f51f92fe314ae44ffbfdc6fa9545491cfba78e919a8`.
+All four guests ran under `kata-qemu-runtime-rs-ar331-bounded` on `k3spi-02`.
+
+The external model fixture used a GPT-5.4 mini profile that declares the
+MCP function in the top-level Responses `tools` array. The earlier profile
+sent `additional_tools` in the input, which the bounded gateway rejected
+before reserving model spend. The working route used the existing
+`1.1.0` budget contract and forwarded only the pinned
+`mcp__thinkpixeltg` function `github_pull_get__1_0_1`. The control and
+candidate output ceilings were 128 and 256 tokens. The model fixture
+returned the expected JSON for the control and a deliberately different
+JSON field for the candidate. [Codex Responses request builder](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/client.rs#L1316)
+
+Each Run permitted one tool call and up to USD 0.42. Each harness received
+a successful result from the reserved `github.pull.get@1.0.1` call and
+`authorization_denied` for the second call's distinct ID. TG retained one
+successful logical invocation per Run. The synthetic pull-request provider
+received four reads total. AR observed one consumed slot and the same
+initial and final Workspace digest for each read-only trial,
+`sha256:3e75e78f19ee020151c83987dcc5761f1c874e7baeb90dcc548615915bac88dd`.
+An independent read inside each live Kata Pod matched that digest. The
+ticket-writing Workspace case above remains covered by the disposable
+acceptance fixture.
+
+| Arm and trial index | AG Run | AR Execution | XP event ID | Score |
+| --- | --- | --- | --- | --- |
+| Control 0 | `01a2c726-6445-7a44-9a5e-07736058462c` | `01a2c726-657a-7b7f-a829-086f24bfd30c` | `offline-NTRQYKSYQERP36V5XM5IY64F5C` | `true` |
+| Candidate 0 | `01a2c727-3c20-786e-8205-ed1160a5bf0b` | `01a2c727-3cfb-7492-aaab-f5369a87d7c2` | `offline-ITIYBGNQTABYKFA62IK3QRWHLM` | `false` |
+| Control 1 | `01a2c728-161e-7d4a-ad54-51db5eaf9727` | `01a2c728-16ec-778d-bf86-1250c0646284` | `offline-J5XV4BAEYAS3MSGQNAT7YQ7GKU` | `true` |
+| Candidate 1 | `01a2c728-efe2-76c0-abce-8c4cfa8a03ed` | `01a2c728-f0d2-7535-ae9b-79e859aaa2a7` | `offline-QJARCC4IJD7AALTBP7YW2GBGAQ` | `false` |
+
+AG reported `COMPLETED` and AR reported `SUCCEEDED` with confirmed compute
+release for all four executions. Kubernetes showed no remaining trial Pods
+or Sandboxes. LLMGW measured three requests and USD 0.000390 per trial
+at the synthetic tariff, with zero unmeasured reservations and all four keys
+disabled. XP matched the four saved envelopes byte for byte against its
+JetStream-backed durable inbox. Both `make verify-offline` and `make verify`
+passed.
+
+The operator removed the disposable controllers, gateways, fixture endpoints,
+scratch mounts, and imported guest references. The synthetic LLMGW provider
+was disabled and its models deprecated with the metering records retained.
+The standing AG policy remained on activation 26.
