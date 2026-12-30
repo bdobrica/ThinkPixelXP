@@ -322,12 +322,9 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — Deterministic evaluators
 
-- [ ] Define deterministic evaluator interface.
-- [ ] Support additional final-state assertions beyond exact expected JSON comparison.
 - [ ] Support JSON/schema validation.
 - [ ] Support tool-call assertions.
 - [ ] Support budget/latency assertions.
-- [ ] Record evaluator version/provenance.
 - [ ] Store large evaluation artifacts in S3/RustFS.
 
 ---

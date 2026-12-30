@@ -64,6 +64,42 @@ The published count applies to **each** version. A count of 3 can consume up to
 six times the scenario's per-trial cost cap. Use a `1.0.0` run file for one trial
 per arm, including with adapters that only support the original contract.
 
+## Check one final-state field
+
+Using the environment from the quick start, publish `state-check` version 2 as
+a deterministic evaluator with the [final-state field artifacts](contracts/offline.md#final-state-field-evaluator).
+Use the [evaluator definition example](../contracts/v1/examples/evaluator.json)
+with your scope and artifact digests, then POST it to the scoped `/evaluators`
+endpoint. Set its configuration artifact to `{"field":"ticket_status"}`.
+Publish a scenario `check-ticket-status` with one trial per arm, `expected_state`
+set to `{"ticket_status":"resolved"}`, and `expected_outcomes` set to `{}`.
+
+<!-- offline-field-acceptance -->
+```sh
+cat > field-run.json <<'JSON'
+{
+  "schema_version": "1.1.0",
+  "dataset_id": "support-synthetic",
+  "dataset_version": 1,
+  "scenario_id": "check-ticket-status",
+  "control": {"pipeline_id": "support", "pipeline_version": 1},
+  "candidate": {"pipeline_id": "support", "pipeline_version": 2},
+  "evaluator": {"evaluator_id": "state-check", "evaluator_version": 2}
+}
+JSON
+
+xp-offline run field-run.json field-compare-001
+for arm in control candidate; do
+  cat "field-compare-001/$arm.json"
+  printf '\n'
+done
+```
+
+In this example, both arms return an extra `attempts` field. The control
+returns `ticket_status: "resolved"` and scores `true`. The candidate returns
+`ticket_status: "pending"` and scores `false`. Both trials complete and both saved
+envelopes identify `state-check` version 2 in `payload.evaluator`.
+
 ## Compare a tool-enabled scenario
 
 Publish a synthetic scenario with a fresh Workspace fixture, one trial per
@@ -201,7 +237,9 @@ event ingress, and an external runtime fixture. The fixture makes the control
 score `true` and the candidate score `false`. The test checks all summaries and
 saved envelopes against durable ingress records. It also checks compatibility
 with one-trial runs, runtime denial, over-cap reporting, and ingress failure.
-It also runs the tool-enabled example through the production ThinkPixel adapter.
+The field-check example also verifies the saved evaluator version for both arms
+and runs the same scenario with version 1 to verify exact comparison.
+The target runs the tool-enabled example through the production ThinkPixel adapter.
 The disposable AG and AR fixtures authorize one ticket write per trial and
 reject a second write before it reaches the Workspace. Each evaluation resolves
 to its own exported runtime span. The replay example uses the same production

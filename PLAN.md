@@ -401,7 +401,9 @@ verified one covered read and one uncovered call without live tool access.
 
 Remaining deliverables:
 
-- Add deterministic evaluators and retain trial and trajectory artifacts.
+- Extend [deterministic evaluation](docs/contracts/offline.md#final-state-field-evaluator)
+  with JSON schema, tool-call, budget, and latency checks.
+- Retain trial and trajectory artifacts.
 
 Exit criteria:
 

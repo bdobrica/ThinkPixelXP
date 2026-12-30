@@ -13,7 +13,6 @@ import (
 	"thinkpixelxp/contracts"
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/datasets"
-	store "thinkpixelxp/objectstore"
 	"thinkpixelxp/offline/replay"
 	xp "thinkpixelxp/sdk/go/assignment"
 	"thinkpixelxp/sdk/go/telemetry"
@@ -21,12 +20,6 @@ import (
 
 const Schema = "urn:thinkpixel:xp:offline:1.0.0#/$defs/"
 const RepeatedSchema = "urn:thinkpixel:xp:offline:1.1.0#/$defs/"
-
-const (
-	EvaluatorImplementation = `{"algorithm":"thinkpixel-xp-exact-scenario-json","version":"1.0.0"}`
-	EvaluatorConfiguration  = `{}`
-	EvaluatorOutputSchema   = `{"type":"boolean"}`
-)
 
 // Registry reads immutable publications from an authenticated scope.
 type Registry interface {
@@ -123,29 +116,6 @@ func (r Runner) published(ctx context.Context, kind cp.Kind, schema, idField, id
 	return body, doc, nil
 }
 
-func (r Runner) checkEvaluator(ctx context.Context, ref evaluatorReference) error {
-	_, doc, err := r.published(ctx, cp.Evaluators, contracts.Semantic+"EvaluatorDefinition", "evaluator", ref.ID, ref.Version)
-	if err != nil {
-		return err
-	}
-	if doc["kind"] != "deterministic" {
-		return errors.New("offline runner requires the deterministic scenario evaluator")
-	}
-	for _, binding := range []struct{ field, expected string }{
-		{"implementation", EvaluatorImplementation},
-		{"configuration", EvaluatorConfiguration},
-		{"output_schema", EvaluatorOutputSchema},
-	} {
-		var artifact xp.ArtifactReference
-		_ = json.Unmarshal(wire(doc[binding.field]), &artifact)
-		body, err := r.ReadArtifact(ctx, artifact)
-		if err != nil || store.Digest(body) != artifact.Digest || string(body) != binding.expected {
-			return fmt.Errorf("offline evaluator %s is unavailable or unsupported", binding.field)
-		}
-	}
-	return nil
-}
-
 func (r Runner) prepare(ctx context.Context, run selection) (document, xp.ArtifactReference, error) {
 	var dataset xp.ArtifactReference
 	metadata, definition, err := r.published(ctx, cp.Datasets, contracts.Control+"DatasetMetadata", "dataset", run.DatasetID, run.DatasetVersion)
@@ -182,9 +152,6 @@ func (r Runner) prepare(ctx context.Context, run selection) (document, xp.Artifa
 			return nil, dataset, err
 		}
 	}
-	if err := r.checkEvaluator(ctx, run.Evaluator); err != nil {
-		return nil, dataset, err
-	}
 	// Load verified that the snapshot contains exactly one matching fixture.
 	initial := scenario["initial_state"].(document)
 	for _, item := range snapshot["fixtures"].([]any) {
@@ -213,6 +180,10 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 		return nil, errors.New("offline request requires a scenario and two distinct published pipeline versions")
 	}
 	scenario, dataset, err := r.prepare(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	score, err := r.resolveEvaluator(ctx, run.Evaluator, scenario)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +219,7 @@ func (r Runner) Run(ctx context.Context, request []byte) ([]Result, error) {
 				result.Status, result.FailureCode = "not_started", "trial_intent_unavailable"
 				return append(results, result), err
 			}
-			result, err = r.execute(ctx, scenario, run, result, executions, recording)
+			result, err = r.execute(ctx, scenario, run, result, executions, recording, score)
 			results = append(results, result)
 			if err != nil {
 				return results, fmt.Errorf("%s trial %d (%s): %w", arm.name, index, result.TrialID, err)
@@ -279,7 +250,7 @@ func runtimeReceipt(ctx context.Context, runtime Runtime, request []byte) (Runti
 	return RuntimeReceipt{Body: body}, err
 }
 
-func (r Runner) execute(ctx context.Context, scenario document, run selection, result Result, executions map[string]struct{}, recording []byte) (Result, error) {
+func (r Runner) execute(ctx context.Context, scenario document, run selection, result Result, executions map[string]struct{}, recording []byte, score scoreTrial) (Result, error) {
 	trial, cancel := context.WithTimeout(ctx, r.TrialTimeout)
 	defer cancel()
 	deadline, _ := trial.Deadline()
@@ -338,9 +309,8 @@ func (r Runner) execute(ctx context.Context, scenario document, run selection, r
 		result.Status, result.FailureCode = "replay_diverged", replay.ErrDiverged.Error()
 	default:
 		result.Status = "completed"
-		score := matches(scenario["expected_state"].(document), terminal["final_state"]) &&
-			matches(scenario["expected_outcomes"].(document), terminal["outcomes"])
-		result.Score = &score
+		value := score(terminal)
+		result.Score = &value
 	}
 	payload := document{
 		"evaluation_id": result.EvaluationID, "evaluator": run.Evaluator, "status": result.Status, "artifacts": artifacts,
@@ -373,8 +343,4 @@ func (r Runner) execute(ctx context.Context, scenario document, run selection, r
 		return result, errors.New(result.FailureCode)
 	}
 	return result, nil
-}
-
-func matches(expected document, actual any) bool {
-	return len(expected) == 0 || contracts.EqualValue(expected, actual)
 }

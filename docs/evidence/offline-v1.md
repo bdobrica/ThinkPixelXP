@@ -347,3 +347,14 @@ XP `make verify-offline` and `make verify` passed. AR and TG passed
 
 The disposable deployments, databases, and sandbox namespaces were removed.
 LLMGW retired the synthetic model and disabled its provider.
+
+## Final-state field evaluator acceptance
+
+`make verify-offline` runs the [field-check quick start](../offline.md#check-one-final-state-field)
+through the production `xp-offline` binary with a disposable PostgreSQL registry,
+scoped artifacts, event ingress, and an external runtime fixture. Both arms
+return an extra `attempts` field. The control returns a resolved ticket and
+scores `true`. The candidate returns a pending ticket and scores `false`.
+Both saved envelopes pin published `state-check` version 2 and match the
+durable ingress records byte for byte. Running the same scenario with
+`state-check` version 1 scores both arms `false` under exact comparison.

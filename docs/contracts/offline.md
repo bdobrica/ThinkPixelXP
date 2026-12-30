@@ -46,6 +46,27 @@ At least one expected object must be nonempty. A mismatch is a completed evaluat
 with score `false`. Trial failure produces a failed evaluation without a score.
 Expected data stays in XP and is omitted from the trial request.
 
+### Final-state field evaluator
+
+Publish a deterministic evaluator version with these artifacts:
+
+| Evaluator field | Content |
+| --- | --- |
+| `implementation` | Exact bytes `{"algorithm":"thinkpixel-xp-final-state-field","version":"1.0.0"}` with no trailing newline. |
+| `configuration` | A JSON object with one required nonempty string, `field`, and no other properties. See the [configuration schema](../../contracts/offline/v1/final-state-field-1.0.schema.json). |
+| `output_schema` | Exact bytes `{"type":"boolean"}` with no trailing newline. |
+
+XP verifies the scoped published artifacts by digest before dispatching any trial.
+`field` names one literal, case-sensitive top-level member in the scenario's
+`expected_state` and the terminal `final_state`. The expected member MUST be
+present before dispatch. A completed trial scores `true` when the returned
+member is present and equal to the expected JSON value under the same exact
+comparison rules as above. A missing or different returned member scores `false`.
+An explicit `null` matches an explicit `null`. Other top-level fields and
+`expected_outcomes` do not affect the score. The evaluation envelope pins the
+selected published evaluator ID and version for each arm. The runtime adapter
+and evidence wire contracts are the same for both evaluator implementations.
+
 ## Runtime adapter
 
 The configured adapter serves `POST /v1/offline-trials` with JSON and independently

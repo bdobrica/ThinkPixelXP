@@ -175,6 +175,11 @@ func TestOfflineComparison(t *testing.T) {
 	evaluator["configuration"] = artifact([]byte(offline.EvaluatorConfiguration))
 	evaluator["output_schema"] = artifact([]byte(offline.EvaluatorOutputSchema))
 	publish(http.MethodPost, "/evaluators", wire(t, evaluator))
+	fieldEvaluator := maps.Clone(evaluator)
+	fieldEvaluator["evaluator_version"] = 2
+	fieldEvaluator["implementation"] = artifact([]byte(`{"algorithm":"thinkpixel-xp-final-state-field","version":"1.0.0"}`))
+	fieldEvaluator["configuration"] = artifact([]byte("{\"field\": \"ticket_status\"}\n"))
+	publish(http.MethodPost, "/evaluators", wire(t, fieldEvaluator))
 	initial := []byte(`{"ticket_status":"open"}`)
 	fixture := artifact(initial)
 	draft := example(t, "datasets/v1/draft.example.json")
@@ -184,6 +189,10 @@ func TestOfflineComparison(t *testing.T) {
 	scenario["scope"], scenario["initial_state"] = scope, fixture
 	scenario["trial_count"] = trialCount
 	scenario["max_turns"], scenario["max_tool_calls"], scenario["max_cost"] = 1, 0, map[string]any{"currency": "USD", "micros": 40}
+	fieldScenario := maps.Clone(scenario)
+	const fieldScenarioID = "check-ticket-status"
+	fieldScenario["scenario_id"], fieldScenario["trial_count"] = fieldScenarioID, 1
+	fieldScenario["expected_outcomes"] = map[string]any{}
 	toolScenario := maps.Clone(scenario)
 	const toolScenarioID = "resolve-ticket-with-tool"
 	toolScenario["scenario_id"] = toolScenarioID
@@ -200,7 +209,7 @@ func TestOfflineComparison(t *testing.T) {
 	replayScenario["trial_count"], replayScenario["max_tool_calls"] = 1, 2
 	replayScenario["expected_state"] = map[string]any{}
 	replayScenario["expected_outcomes"] = map[string]any{"ticket_status": "resolved"}
-	draft["scenarios"] = []any{scenario, toolScenario, replayScenario}
+	draft["scenarios"] = []any{scenario, fieldScenario, toolScenario, replayScenario}
 	metadata, err := (datasets.Service{Scope: scope, Blobs: blobs}).Create(ctx, wire(t, draft))
 	if err != nil {
 		t.Fatal(err)
@@ -251,12 +260,16 @@ func TestOfflineComparison(t *testing.T) {
 		deadline, deadlineErr := time.Parse(time.RFC3339Nano, trial["deadline"].(string))
 		index, indexErr := trial["trial_index"].(json.Number).Int64()
 		cost := trial["max_cost"].(map[string]any)
+		expectedScenario := scenario
+		if trial["scenario_id"] == fieldScenarioID {
+			expectedScenario = fieldScenario
+		}
 		if err != nil || !bytes.Equal(seed, initial) || scopeOnWire != scope || deadlineErr != nil || !deadline.After(time.Now()) ||
 			pipeline["pipeline_id"] != "support" || version != "1" && version != "2" ||
 			trial["dataset"].(map[string]any)["digest"] != published.Snapshot.Digest ||
 			trial["initial_state"].(map[string]any)["digest"] != fixture.Digest ||
-			trial["scenario_id"] != scenario["scenario_id"] || indexErr != nil || index < 0 || index >= trialCount ||
-			!contracts.EqualValue(trial["input"], scenario["input"]) ||
+			trial["scenario_id"] != expectedScenario["scenario_id"] || indexErr != nil || index < 0 || index >= int64(expectedScenario["trial_count"].(int)) ||
+			!contracts.EqualValue(trial["input"], expectedScenario["input"]) ||
 			trial["max_turns"] != json.Number("1") || trial["max_tool_calls"] != json.Number("0") ||
 			cost["currency"] != "USD" || cost["micros"] != json.Number("40") {
 			t.Error("runtime received mismatched trial inputs, identity, deadline or caps")
@@ -270,6 +283,12 @@ func TestOfflineComparison(t *testing.T) {
 		_ = json.Unmarshal(seed, &state)
 		if version == "1" {
 			state["ticket_status"] = "resolved"
+		}
+		if trial["scenario_id"] == fieldScenarioID {
+			state["attempts"] = 1
+			if version == "2" {
+				state["ticket_status"] = "pending"
+			}
 		}
 		toolCalls := 0
 		if excessiveUsage.Load() && index == 1 {
@@ -464,6 +483,84 @@ func TestOfflineComparison(t *testing.T) {
 	}) {
 		return
 	}
+	t.Run("final-state field quick start", func(t *testing.T) {
+		dir := t.TempDir()
+		before := calls.Load()
+		command := exec.CommandContext(ctx, "sh", "-eu", "-c", quickStart(t, "offline-field-acceptance"))
+		command.Dir = dir
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("field quick start failed: %s (%v)", output, err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(output))
+		arms := []string{"control", "candidate"}
+		var events [2][]byte
+		for i, arm := range arms {
+			var result offline.Result
+			if err := decoder.Decode(&result); err != nil || result.Arm != arm || result.TrialIndex != 0 || result.ScenarioID != fieldScenarioID ||
+				result.Status != "completed" || !result.Accepted || result.Score == nil || *result.Score != (i == 0) {
+				t.Fatalf("unexpected %s field result: %s (%v)", arm, output, err)
+			}
+			saved, err := os.ReadFile(filepath.Join(dir, "field-compare-001", arm+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			retained, found, err := outbox.Get(result.EventID)
+			if err != nil || !found || !bytes.Equal(saved, retained.Body) {
+				t.Fatalf("%s field evaluation did not match durable ingress custody: %v", arm, err)
+			}
+			var envelope struct {
+				Payload struct {
+					EvaluationID string `json:"evaluation_id"`
+					Score        *bool  `json:"score"`
+					Evaluator    struct {
+						ID      string `json:"evaluator_id"`
+						Version int64  `json:"evaluator_version"`
+					} `json:"evaluator"`
+				} `json:"payload"`
+			}
+			if err := json.Unmarshal(saved, &envelope); err != nil || envelope.Payload.EvaluationID == "" ||
+				envelope.Payload.EvaluationID != result.EvaluationID || envelope.Payload.Score == nil || *envelope.Payload.Score != (i == 0) ||
+				envelope.Payload.Evaluator.ID != "state-check" || envelope.Payload.Evaluator.Version != 2 {
+				t.Fatalf("%s evidence did not identify state-check version 2 and its score: %v", arm, err)
+			}
+			events[i] = bytes.TrimSpace(saved)
+		}
+		for i, arm := range arms {
+			var displayed json.RawMessage
+			if err := decoder.Decode(&displayed); err != nil || !bytes.Equal(displayed, events[i]) {
+				t.Fatalf("quick start did not display %s evidence: %v", arm, err)
+			}
+		}
+		if decoder.Decode(new(any)) != io.EOF || calls.Load() != before+2 {
+			t.Fatal("expected one field evaluation per arm")
+		}
+
+		// Run the same scenario and pipelines with the immutable exact evaluator.
+		original, err := os.ReadFile(filepath.Join(dir, "field-run.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exactRun := filepath.Join(dir, "exact-run.json")
+		if err := os.WriteFile(exactRun, bytes.Replace(original, []byte(`"evaluator_version": 2`), []byte(`"evaluator_version": 1`), 1), 0600); err != nil {
+			t.Fatal(err)
+		}
+		output, err = exec.CommandContext(ctx, bin, "run", exactRun, filepath.Join(dir, "exact-results")).CombinedOutput()
+		if err != nil {
+			t.Fatalf("exact comparison failed: %s (%v)", output, err)
+		}
+		decoder = json.NewDecoder(bytes.NewReader(output))
+		for _, arm := range arms {
+			var result offline.Result
+			if err := decoder.Decode(&result); err != nil || result.Arm != arm || result.Status != "completed" ||
+				!result.Accepted || result.Score == nil || *result.Score {
+				t.Fatalf("exact comparison should score %s false with extra fields: %s (%v)", arm, output, err)
+			}
+		}
+		if decoder.Decode(new(any)) != io.EOF || calls.Load() != before+4 {
+			t.Fatal("expected one exact evaluation per arm")
+		}
+	})
 	t.Run("tool-enabled quick start", func(t *testing.T) {
 		dir := t.TempDir()
 		server, trials, traces := startToolComparison(t, ctx, dir, scope, registry.URL, registryToken, runtimeToken, initial)
