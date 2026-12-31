@@ -437,13 +437,14 @@ Goal: validate candidate runtime behavior on production-like inputs before user 
 
 The [stateless turn integration](docs/shadow.md) supports a pinned candidate,
 async local dispatch, write denial through runtime isolation, and operator
-lookup of both traces and the candidate's outcome, cost, and latency.
+lookup of both traces and the candidate's outcome, cost, and latency. The
+[homelab comparison](docs/evidence/shadow-v1.md#ar-stop-investigation) verified
+a completed candidate, confirmed compute release, and independent control
+serving. The historical intermittent agentd STOP failure remains tracked in
+[TODO.md](TODO.md#p1--shadow-execution).
 
 Remaining:
 
-- resolve the candidate AR shutdown failure observed in the
-  [homelab deployment](docs/evidence/shadow-v1.md#homelab-deployment-of-v010-rc2)
-  and verify a clean candidate result;
 - specify eligibility and state isolation for stateful traffic;
 - add sandbox write redirection and record fallback, tool, and guardrail behavior;
 - surface operational comparisons in the UI.

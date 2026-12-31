@@ -322,9 +322,9 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — Shadow execution
 
-- [ ] Resolve the candidate's AR shutdown failure and qualify a clean terminal
-      result on the homelab. The deployed [shadow check](docs/evidence/shadow-v1.md#homelab-deployment-of-v010-rc2)
-      already verified asynchronous serving, write isolation, and both trace links.
+- [ ] Identify the guest-side cause of the historical intermittent STOP failures
+      with a captured agentd lifecycle. AR's durable command records and the
+      successful reruns are in the [shutdown evidence](docs/evidence/shadow-v1.md#ar-stop-investigation).
 - [ ] Define input eligibility and any state copy for stateful serving traffic.
 - [ ] Define scoped write redirection for scenarios that need sandbox mutations.
 - [ ] Record fallback, tool, and guardrail behavior.

@@ -88,6 +88,61 @@ compute release checks passed. The candidate's AR execution span was
 `45849c189037307e` in trace `d0b2baa6ecab919b246be7c9f3d65872`.
 The first comparison remained retrievable during the retry.
 
+## AR STOP investigation
+
+The retained AR command records show that both historical candidates
+acknowledged START and EXECUTE and returned `UNKNOWN` for STOP. Both controls
+recorded `ACKNOWLEDGED` for STOP. AR persisted the candidate's authenticated
+failure frame before ending the stream. The execution worker then waited for
+the turn deadline and reported the earlier harness result as `CODEX_COMPLETED`.
+
+Two instrumented reruns with the original controller and the same pinned
+pipelines completed in both lanes. The guest logs show that supervised Codex
+exited and was reaped before each stream closed. Both runs returned the control
+reply while the candidate was pending. Both arms had confirmed compute release
+and separate traces in Jaeger.
+
+| Comparison | Candidate duration (ms) | Candidate trace ID | Candidate AR span |
+| --- | ---: | --- | --- |
+| `HGOLF4WXESFKHIYY77XORD3I6E` | 3,583 | `73dd93b2d8354d5bbab7622d43e74456` | `388b21198a2fc8dd` |
+| `JYXADPCK673ZE3FBQALBGIKIMM` | 4,142 | `ae6c4c297e0428ddf82bfc793a5c5a58` | `e4e398e03e2effac` |
+
+The historical guest logs had already been removed. The command records identify
+where the failures were reported, and the original guest-side cause remains
+unresolved.
+
+### Repaired controller acceptance
+
+AR commit `444c94f` handles an authenticated unknown STOP outcome immediately.
+It records `HARNESS_STOP_UNCONFIRMED`, finalizes the Run, and schedules compute
+release. Both isolated controllers ran the ARM64 image built with AR's service
+Dockerfile, manifest digest
+`sha256:d522ec9c81d8f37fdc52e059cbf98ee0a0c03d846af4ed4d93c5d674a092020e`.
+
+A short-budget probe with 100 ms each for stop grace and kill wait still
+completed. The final acceptance restored the original 3,500 ms and 1,400 ms
+settings. Comparison `XVZOM5K4RRDJ72AXC2XPYFW5ZT` used the published XP image,
+the same `support` versions 3 and 4, and the same pinned sandbox image. The
+normal serving endpoint returned the control reply while the comparison lookup
+still returned HTTP 503. Both executions finished with a durable STOP
+acknowledgment and `compute_release_confirmed=true`. Jaeger resolved each saved
+reference to its own span and matching AR execution-create span. The candidate
+trace carried `execution.purpose=shadow`.
+
+| Arm | Outcome | Cost (USD micros) | Duration (ms) | Trace ID | AR execution span ID |
+| --- | --- | ---: | ---: | --- | --- |
+| Control | `completed` | 130 | 3,220 | `006896311a2b630f4fd9471f9e4b1220` | `78f1fc3ec65aa4aa` |
+| Candidate | `completed` | 130 | 6,735 | `4d1616ccd33e00f44bfeaa003363f2c2` | `1036bb0a42bc4339` |
+
+A separate comparison, `HTJA3IR6TDGXRIUYZ3KIE7IF3G`, used a disposable permission
+fault in the candidate's temporary Codex home. The control served its reply
+independently. The candidate recorded `HARNESS_STOP_UNCONFIRMED` 1.235 seconds
+after its assistant reply completed. Both traces resolved in Jaeger, and AR
+confirmed release for both sandboxes. This exercised the controller's failure
+handling with a known cleanup error. The original guest-side cause remains open.
+
+AR's `make verify` passed for commit `444c94f`.
+
 On the homelab operator host, `~/.local/state/thinkpixel-xp-phase6` contains
 `refresh-admission.py` and `qualify.py`. Run them in that order from the operator
 directory to refresh the isolated admission credentials and exercise the
