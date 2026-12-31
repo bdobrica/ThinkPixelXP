@@ -322,8 +322,9 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — Shadow execution
 
-- [ ] Qualify the [governed stateless route](docs/shadow.md#use-governed-thinkpixel-serving)
-      using the Phase 6 image, isolated AR deployments, and the deployed trace backend.
+- [ ] Resolve the candidate's AR shutdown failure and qualify a clean terminal
+      result on the homelab. The deployed [shadow check](docs/evidence/shadow-v1.md#homelab-deployment-of-v010-rc2)
+      already verified asynchronous serving, write isolation, and both trace links.
 - [ ] Define input eligibility and any state copy for stateful serving traffic.
 - [ ] Define scoped write redirection for scenarios that need sandbox mutations.
 - [ ] Record fallback, tool, and guardrail behavior.
