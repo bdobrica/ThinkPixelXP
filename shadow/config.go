@@ -1,4 +1,4 @@
-// Package shadow serves scoped stateless turns and records optional shadow comparisons.
+// Package shadow serves scoped turns and records optional shadow comparisons.
 package shadow
 
 import (
@@ -34,6 +34,12 @@ type runtimeConfig struct {
 	MaxCost  uint64               `json:"max_cost_micros"`
 }
 
+type sessionConfig struct {
+	ID            string   `json:"id"`
+	ContextFact   string   `json:"context_fact"`
+	AllowedValues []string `json:"allowed_values"`
+}
+
 type config struct {
 	Scope             xp.Scope       `json:"scope"`
 	ServeTokenFile    string         `json:"serve_token_file"`
@@ -41,6 +47,7 @@ type config struct {
 	Registry          endpoint       `json:"registry"`
 	Control           runtimeConfig  `json:"control"`
 	Candidate         *runtimeConfig `json:"candidate"`
+	Session           *sessionConfig `json:"session"`
 	JournalPath       string         `json:"journal_path"`
 	Listen            string         `json:"listen"`
 	TLSCertFile       string         `json:"tls_cert_file"`
@@ -125,11 +132,17 @@ func Run(parent context.Context, path string) error {
 	if err != nil {
 		return err
 	}
+	if cfg.Session != nil {
+		if !cfg.Session.valid() {
+			return errors.New("invalid session shadow binding")
+		}
+		control.url = strings.TrimSuffix(control.url, "/v1/pipeline-turns") + "/v1/session-turns"
+	}
 	client := &http.Client{Transport: &http.Transport{ForceAttemptHTTP2: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
 	s := &server{
-		lifetime: ctx, scope: cfg.Scope, control: control, serveKey: key(serveToken),
+		lifetime: ctx, scope: cfg.Scope, control: control, serveKey: key(serveToken), session: cfg.Session,
 		requestTimeout: timeout, candidateTimeout: candidateTimeout, client: client,
 	}
 	if cfg.Candidate != nil {

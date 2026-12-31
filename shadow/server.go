@@ -40,6 +40,7 @@ type server struct {
 	lifetime                         context.Context
 	scope                            xp.Scope
 	control, candidate               runtime
+	session                          *sessionConfig
 	serveKey, inspectKey             [32]byte
 	requestTimeout, candidateTimeout time.Duration
 	tracer                           trace.Tracer
@@ -91,9 +92,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxTurnBytes))
 	var input struct {
-		Input string `json:"input"`
+		Input  string `json:"input"`
+		Shadow bool   `json:"shadow"`
 	}
-	if err != nil || !jsonContent(r.Header) || !decode(schema+"Input", raw, &input) || strings.TrimSpace(input.Input) == "" {
+	inputSchema := schema + "Input"
+	if s.session != nil {
+		inputSchema = sessionSchema + "Input"
+	}
+	if err != nil || !jsonContent(r.Header) || !decode(inputSchema, raw, &input) || strings.TrimSpace(input.Input) == "" {
 		http.Error(w, "invalid turn input", http.StatusBadRequest)
 		return
 	}
@@ -103,14 +109,28 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	req := s.newTurn(ctx, s.control, "production", "runtime_authorized", input.Input)
 	ctx, span := s.start(ctx, req)
 	defer span.End()
-	control, correlation, ok := s.execute(ctx, req, s.control)
+	var session *sessionTurn
+	if s.session != nil {
+		session = &sessionTurn{Version: version, SessionID: s.session.ID,
+			ShadowRequested: input.Shadow && s.journal != nil, Turn: req}
+	}
+	control, correlation, ok := s.execute(ctx, req, s.control, session)
 	if !ok || control.Outcome != "completed" {
 		http.Error(w, "control turn unavailable", http.StatusBadGateway)
 		return
 	}
 
-	if id := s.schedule(input.Input, arm{control.pin, control.receipt, correlation}, span.SpanContext()); id != "" {
-		w.Header().Set("X-XP-Comparison-ID", id)
+	candidateInput := input.Input
+	if session != nil {
+		candidateInput = ""
+		if session.ShadowRequested {
+			candidateInput = s.session.candidateInput(input.Input, control.priorContext)
+		}
+	}
+	if candidateInput != "" {
+		if id := s.schedule(candidateInput, arm{control.pin, control.receipt, correlation}, span.SpanContext()); id != "" {
+			w.Header().Set("X-XP-Comparison-ID", id)
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"reply": control.Reply})
@@ -169,7 +189,7 @@ func (s *server) shadow(id, input string, control arm, servingSpan trace.SpanCon
 	defer span.End()
 	result := comparison{Version: version, Scope: s.scope, ID: id, Control: control,
 		Candidate: arm{pin: req.pin, receipt: receipt{Outcome: "unconfirmed"}}}
-	if terminal, correlation, ok := s.execute(ctx, req, s.candidate); ok {
+	if terminal, correlation, ok := s.execute(ctx, req, s.candidate, nil); ok {
 		result.Candidate.receipt = terminal.receipt
 		result.Candidate.Trace = correlation
 	}

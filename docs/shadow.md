@@ -1,6 +1,6 @@
 # Inspect a shadow turn
 
-Use a dedicated route for stateless, approved inputs. Configure two published
+Use a dedicated route for approved inputs. Configure two published
 pipeline versions and a separate candidate runtime with its own credential.
 The candidate credential needs access only to an isolated execution profile
 that denies business writes. Start with synthetic input.
@@ -51,6 +51,61 @@ has no confirmed usage. A missing trace means the runtime supplied no valid
 correlation for that turn. Use these results to inspect candidate behavior
 before exposure.
 
+## Quick start for one session turn
+
+Use a dedicated serving credential and one synthetic session. In the control
+application, seed the open sample ticket with the prior fact `ticket_region=west`.
+Configure its [session turn endpoint](contracts/shadow.md#session-turns) to
+export that fact from the pre-turn state. Point `xp-shadow` at that control and
+your usual isolated candidate. Add this to the shadow configuration and start
+`xp-shadow` as above.
+
+```json
+{
+  "session": {
+    "id": "sample-ticket-session",
+    "context_fact": "ticket_region",
+    "allowed_values": ["west"]
+  }
+}
+```
+
+In the candidate pipeline, read the approved fact from `prior_context` and
+answer the current request in `input`. Use the same three shell variables as
+the stateless quick start. Ask for the region and have the control record the
+review in its session.
+
+<!-- session-shadow-acceptance -->
+```sh
+curl -fsS -D turn.headers -o turn.json -X POST "$SHADOW_URL/v1/turns" \
+  -H "Authorization: Bearer $(cat "$SERVE_TOKEN_FILE")" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":"What region is the sample ticket in? Record that I reviewed it.","shadow":true}'
+jq -r .reply turn.json
+```
+
+Expect the control's reply, `The sample ticket is in west. Review recorded.`
+The candidate can still be running when this reply arrives.
+
+```sh
+comparison_id=$(awk 'tolower($1) == "x-xp-comparison-id:" {gsub(/\r/, "", $2); print $2}' turn.headers)
+test -n "$comparison_id"
+curl -fsS --retry 30 --retry-delay 1 --max-time 5 \
+  -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
+  "$SHADOW_URL/v1/comparisons/$comparison_id" -o comparison.json
+jq -e '.candidate.outcome == "completed" and
+  (.control.trace.trace_id | type == "string") and
+  (.candidate.trace.trace_id | type == "string") and
+  (.control.trace.trace_id != .candidate.trace.trace_id)' comparison.json
+```
+<!-- /session-shadow-acceptance -->
+
+In the control application's session view, check that only its review was
+recorded. The candidate runs in a fresh session with its own trace and uses
+the exported region as text input. Inspect its trace with the same operator
+lookup as above. If you omit `shadow`, or the control cannot export the
+approved fact, expect a normal control reply with no comparison ID.
+
 ## Use governed ThinkPixel serving
 
 Start with one synthetic request on a dedicated stateless route. Publish two
@@ -100,6 +155,7 @@ Supply a protected JSON file through `XP_SHADOW_CONFIG`.
 | `serve_token_file`, `inspect_token_file` | Distinct credentials for approved serving traffic and operator reads. Restrict the serving credential to callers authorized to copy the input to the candidate. |
 | `registry` | Scoped XP registry origin `url` and read credential `token_file`. Both versions are resolved on startup. |
 | `control`, `candidate` | Each has an origin `url`, a `token_file`, a `pipeline` with `pipeline_id` and `pipeline_version`, and a positive `max_cost_micros` ceiling. Omit `candidate` to serve control only. Candidate origin, credentials and pipeline version must be distinct from the control. |
+| `session` | Optional single-session binding for a control that implements the session turn contract. Supply `id`, one `context_fact` name, and its `allowed_values`. Scope the serving and control caller credentials to that session. |
 | `journal_path` | Private bbolt file for retained results, required with a candidate. |
 | `listen`, `tls_cert_file`, `tls_key_file` | HTTPS listener, default `127.0.0.1:8083`. Set `allow_loopback_http` for explicitly allowed plaintext literal loopback listeners and upstream origins. |
 | `request_timeout`, `candidate_timeout`, `max_in_flight` | Control and registry timeout (default `30s`), candidate timeout (`30s`), and maximum concurrent candidate tasks (`1`). |
@@ -108,4 +164,6 @@ Supply a protected JSON file through `XP_SHADOW_CONFIG`.
 Connect services that implement the
 [versioned turn contract](contracts/shadow.md). Configure candidate runtime
 admission, tool and network policy, and isolated state before enabling the
-candidate. The current integration targets bounded, stateless JSON turns.
+candidate. The governed ThinkPixel adapter runs individual turns in fresh AR
+Sessions. An application that owns a serving session supplies the stateful
+control endpoint. The same governed adapter can run its isolated candidate.

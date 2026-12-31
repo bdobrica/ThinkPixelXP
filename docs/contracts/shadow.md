@@ -1,14 +1,14 @@
 # Shadow turns 1.0.0
 
-A scoped serving adapter runs the configured control for an eligible stateless
-input. On a completed control turn, it can schedule one candidate turn in the
+A scoped serving adapter runs the configured control for an approved input.
+On a completed control turn, it can schedule one candidate turn in the
 background, subject to a local concurrency limit. The serving reply contains
 only the control reply. Saturation skips the candidate. The adapter does not
 enroll subjects or publish assignments or exposures.
 
 ## Runtime boundary
 
-Both runtimes accept `POST /v1/pipeline-turns` with a
+The stateless runtimes accept `POST /v1/pipeline-turns` with a
 [Turn](../../contracts/shadow/v1/shadow.schema.json) and return HTTP 200 with a
 terminal Receipt. The authoritative execution profile authenticates the
 deployment credential and independently verifies scope, purpose, pipeline
@@ -50,6 +50,40 @@ to the runtime adapter's purpose-marked turn span with the normal AR
 execution-create span beneath it. The candidate deployment owns its restricted
 network and storage policies and uses no serving credentials.
 
+## Session turns
+
+The [session extension](../../contracts/shadow/v1/session.schema.json) applies
+when the serving deployment binds one session ID, one categorical fact name,
+and an allowlist of values. `POST /v1/turns` then accepts an optional
+`shadow: true` to request mirroring. The serving credential must be authorized
+for that session and for copying eligible input. The caller cannot select a
+session or submit prior context.
+
+The same coordinator submits a versioned `SessionTurn` to the control
+application at `POST /v1/session-turns`. Its `turn` is the production Turn
+defined above. The control MUST authorize the caller, session and turn, then
+use its normal session execution and write path. It returns HTTP 200 with a
+`SessionReceipt` envelope and the same terminal receipt and trace header
+rules. The session ID and receipt identity MUST match the request.
+
+When `shadow_requested` is true, the control MAY include `prior_context` as a
+single-member object (for example `{"ticket_region":"west"}`). It MUST come
+from the state immediately preceding the bound execution. The session owner
+MUST establish that both the current input and exported fact are approved
+for this candidate. It omits the projection when approval or a consistent
+pre-turn snapshot is unavailable. Raw transcripts, state handles, credentials,
+files, tool results and post-turn changes are excluded. The candidate receives
+only the approved input string and allowed fact, encoded in its normal Turn
+`input` as JSON text containing `input` and `prior_context`. The candidate
+MUST use its own isolated session and enforce the existing deny-effects profile.
+The projected input is limited to 16 KiB, including its JSON encoding.
+
+Absent opt-in, absent or invalid projection, and a name or value outside the
+deployment allowlist all skip candidate scheduling after control success. The
+projection, session ID and candidate reply are absent from comparison evidence
+and XP trace attributes. Session routing and authorization stay with the
+serving runtime.
+
 ## Serving and operator API
 
 `POST /v1/turns` accepts a JSON object with a nonempty `input` string. On
@@ -70,3 +104,4 @@ Candidate scheduling is best effort. Work is bounded by the configured timeout
 and concurrency, with no automatic redispatch. Process interruption can lose
 work before a terminal result is recorded. Failed or inconsistent runtime
 requests are recorded as `unconfirmed` without fabricating measurements.
+to provide this profile MUST reject the request.

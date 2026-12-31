@@ -147,3 +147,30 @@ On the homelab operator host, `~/.local/state/thinkpixel-xp-phase6` contains
 `refresh-admission.py` and `qualify.py`. Run them in that order from the operator
 directory to refresh the isolated admission credentials and exercise the
 private serving endpoint through temporary port-forwards.
+
+On future homelab reruns, start following the candidate guest's `agent`
+container logs as soon as its Pod is running. If STOP is unconfirmed again,
+retain the lifecycle events for terminal observation, process reap, and stream
+closure with the execution ID before cleanup removes the Pod.
+
+## Session turn acceptance
+
+`TestSessionShadowQuickStart` runs the [session quick start](../shadow.md#quick-start-for-one-session-turn)
+verbatim through the production `xp-shadow` binary. The disposable serving
+application owns the seeded session. The production ThinkPixel turn adapter
+uses separate registry, governance, and runtime fixtures for the candidate.
+
+- The control reply arrived while the candidate's terminal event was held.
+  The candidate used the pre-turn region `west` in a fresh Session and its
+  attempted write to the serving application received HTTP 403. The serving
+  session contained the control's review and the original open ticket.
+- The candidate completed after confirmed fixture compute release. The saved
+  trace references resolved to distinct control and candidate spans in the
+  disposable OTLP receiver. The candidate span carried
+  `execution.purpose=shadow`.
+- A second opt-in turn returned the control reply without a comparison ID
+  when the control's projection contained an unexpected field.
+
+The stateless and session quick starts passed, and the repository's full
+`make verify` gate passed. A deployed session-owning application remains
+to be qualified.

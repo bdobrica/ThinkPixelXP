@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:shadow-session:1.0.0",
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input"],
+      "properties": {
+        "input": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Input/properties/input"},
+        "shadow": {"type": "boolean"}
+      }
+    },
+    "SessionTurn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "session_id", "shadow_requested", "turn"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "session_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "shadow_requested": {"type": "boolean"},
+        "turn": {
+          "$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn",
+          "properties": {"execution_purpose": {"const": "production"}}
+        }
+      }
+    },
+    "SessionReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "session_id", "receipt"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "session_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "receipt": {
+          "$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt",
+          "properties": {"execution_purpose": {"const": "production"}}
+        },
+        "prior_context": {}
+      }
+    },
+    "ContextValue": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]{0,127}$"
+    },
+    "PriorContext": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+      "additionalProperties": {"$ref": "#/$defs/ContextValue"}
+    }
+  }
+}

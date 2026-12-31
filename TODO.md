@@ -325,7 +325,9 @@ Workspace digests, compute release, and durable evaluation evidence.
 - [ ] Identify the guest-side cause of the historical intermittent STOP failures
       with a captured agentd lifecycle. AR's durable command records and the
       successful reruns are in the [shutdown evidence](docs/evidence/shadow-v1.md#ar-stop-investigation).
-- [ ] Define input eligibility and any state copy for stateful serving traffic.
+- [ ] Qualify the session turn contract with a deployed session-owning serving
+      application. The [quick start](docs/shadow.md#quick-start-for-one-session-turn)
+      passes against disposable runtime fixtures.
 - [ ] Define scoped write redirection for scenarios that need sandbox mutations.
 - [ ] Record fallback, tool, and guardrail behavior.
 - [ ] Present shadow diagnostics in the comparison UI with their operational interpretation.

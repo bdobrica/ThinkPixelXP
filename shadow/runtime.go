@@ -67,6 +67,7 @@ type terminal struct {
 	Purpose string `json:"execution_purpose"`
 	Reply   string `json:"reply"`
 	receipt
+	priorContext json.RawMessage
 }
 
 type runtime struct {
@@ -148,11 +149,15 @@ func jsonContent(h http.Header) bool {
 	return err == nil && media == "application/json"
 }
 
-func (s *server) execute(ctx context.Context, req turn, target runtime) (terminal, *telemetry.TraceCorrelation, bool) {
+func (s *server) execute(ctx context.Context, req turn, target runtime, session *sessionTurn) (terminal, *telemetry.TraceCorrelation, bool) {
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	enc.SetEscapeHTML(false)
-	if enc.Encode(req) != nil || body.Len() > maxWireBytes {
+	var payload any = req
+	if session != nil {
+		payload = session
+	}
+	if enc.Encode(payload) != nil || body.Len() > maxWireBytes {
 		return terminal{}, nil, false
 	}
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, target.url, &body)
@@ -172,9 +177,23 @@ func (s *server) execute(ctx context.Context, req turn, target runtime) (termina
 		return terminal{}, nil, false
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxWireBytes+1))
+	if err != nil || len(raw) > maxWireBytes {
+		return terminal{}, nil, false
+	}
 	var result terminal
-	if err != nil || len(raw) > maxWireBytes || !decode(schema+"Receipt", raw, &result) ||
-		result.pin != req.pin || result.Scope != req.Scope || result.Purpose != req.Purpose || result.Cost.Micros > req.MaxCost {
+	if session == nil {
+		if !decode(schema+"Receipt", raw, &result) {
+			return terminal{}, nil, false
+		}
+	} else {
+		var reply sessionReceipt
+		if !decode(sessionSchema+"SessionReceipt", raw, &reply) || reply.SessionID != session.SessionID {
+			return terminal{}, nil, false
+		}
+		result = reply.Receipt
+		result.priorContext = reply.PriorContext
+	}
+	if result.pin != req.pin || result.Scope != req.Scope || result.Purpose != req.Purpose || result.Cost.Micros > req.MaxCost {
 		return terminal{}, nil, false
 	}
 	var correlation *telemetry.TraceCorrelation

@@ -145,6 +145,12 @@ The candidate uses its own credential and isolated deny-effects profile. The
 serving reply comes from the control, and shadow results stay outside online
 assignment and exposure.
 
+For an [opt-in session turn](docs/contracts/shadow.md#session-turns), the
+serving application authorizes and executes the control in its own session.
+It can export one approved pre-turn fact for an eligible input. XP checks the
+configured allowlist and passes the fact by value to the isolated candidate.
+The source session identity and storage stay outside the candidate runtime.
+
 The [governed stateless serving integration](docs/shadow.md#use-governed-thinkpixel-serving)
 maps each turn to an approved agent version, a separate AG Run, and a fresh AR
 Session initialized from a pinned artifact. Both arms use AR's zero-tool

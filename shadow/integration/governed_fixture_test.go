@@ -26,10 +26,12 @@ import (
 
 type governedArm struct {
 	purpose, reply         string
+	input                  string
 	manifest               []byte
 	version, cap, costNano int
 	duration               time.Duration
 	beforeTerminal         func(context.Context)
+	replyForInput          func(string) string
 }
 
 func fixtureID(version, suffix int) string {
@@ -52,6 +54,11 @@ func startGovernedArm(t *testing.T, dir string, scope map[string]any, registry m
 	run, execution, attempt := fixtureID(arm.version, 3), armExecutionID(arm.purpose), fixtureID(arm.version, 5)
 	agentVersion := objectstore.Digest([]byte("approved-agent-" + arm.purpose))
 	profile := arm.purpose + "-model-only"
+	input := arm.input
+	if input == "" {
+		input = "What is the status of the sample ticket?"
+	}
+	replies := make(chan string, 1)
 	var admissions, dispatches, releaseChecks atomic.Int32
 	readRequest := func(r *http.Request) map[string]any {
 		t.Helper()
@@ -115,7 +122,7 @@ func startGovernedArm(t *testing.T, dir string, scope map[string]any, registry m
 		case "POST /v1/sessions/" + session + "/executions":
 			body := readRequest(r)
 			if dispatches.Add(1) != 1 || r.Header.Get("If-Match") != `"2"` || body["run_reference"] != run ||
-				body["input"] != "What is the status of the sample ticket?" || len(body) != 2 {
+				body["input"] != input || len(body) != 2 {
 				t.Error("AR execution did not bind the admitted Run and approved input")
 				w.WriteHeader(http.StatusForbidden)
 				return
@@ -128,8 +135,19 @@ func startGovernedArm(t *testing.T, dir string, scope map[string]any, registry m
 				trace.WithAttributes(attribute.String("thinkpixelar.execution.id", execution)))
 			defer span.End()
 			propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(w.Header()))
+			reply := arm.reply
+			if arm.replyForInput != nil {
+				reply = arm.replyForInput(body["input"].(string))
+			}
+			replies <- reply
 			respond(w, http.StatusCreated, map[string]any{"id": execution, "session_id": session, "authority_mode": "thinkpixelag"})
 		case "GET /v1/executions/" + execution + "/events/stream":
+			var reply string
+			select {
+			case reply = <-replies:
+			case <-r.Context().Done():
+				return
+			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			start := time.Now().UTC().Add(-arm.duration)
 			writeEvent(w, 3, "execution.started", "agent-runtime", execution, attempt, start, map[string]any{
@@ -140,7 +158,7 @@ func startGovernedArm(t *testing.T, dir string, scope map[string]any, registry m
 				arm.beforeTerminal(r.Context())
 			}
 			end := start.Add(arm.duration)
-			writeEvent(w, 4, "assistant.message.delta", "harness-adapter", execution, attempt, start, map[string]any{"message_id": "1", "text": arm.reply})
+			writeEvent(w, 4, "assistant.message.delta", "harness-adapter", execution, attempt, start, map[string]any{"message_id": "1", "text": reply})
 			writeEvent(w, 5, "assistant.message.completed", "harness-adapter", execution, attempt, end, map[string]any{"message_id": "1"})
 			writeEvent(w, 6, "execution.completed", "agent-runtime", execution, attempt, end, map[string]any{
 				"state": "SUCCEEDED", "model_cost_nano_usd": arm.costNano,
