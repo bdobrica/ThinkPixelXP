@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,11 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/trace"
 	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
@@ -65,13 +61,13 @@ func TestShadowQuickStart(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/x-protobuf")
 	}))
-	defer backend.Close()
+	t.Cleanup(backend.Close)
 	exporter, err := otlptracehttp.New(t.Context(), otlptracehttp.WithEndpointURL(backend.URL+"/v1/traces"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-	defer provider.Shutdown(context.Background())
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 
 	var servingState = "open"
 	var stateMu sync.Mutex
@@ -105,56 +101,13 @@ func TestShadowQuickStart(t *testing.T) {
 	}))
 	defer registry.Close()
 
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", dir, "./cmd/xp-shadow", "./cmd/xp-offline-thinkpixel")
+	build.Dir = root
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build serving and runtime adapters: %v\n%s", err, out)
+	}
 	attempt := make(chan int, 1)
 	release := make(chan struct{})
-	runtime := func(purpose, token, reply, policy string, version, cost, duration int, manifest []byte) *httptest.Server {
-		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			raw, _ := io.ReadAll(r.Body)
-			turn, err := contracts.Validate("urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn", raw)
-			if err != nil || r.URL.Path != "/v1/pipeline-turns" || r.Method != http.MethodPost ||
-				r.Header.Get("Authorization") != "Bearer "+token || r.Header.Get("Baggage") != "" ||
-				turn["execution_purpose"] != purpose || turn["side_effect_policy"] != policy ||
-				turn["manifest_digest"] != objectstore.Digest(manifest) || fmt.Sprint(turn["max_cost_micros"]) != "40" ||
-				turn["input"] != "What is the status of the sample ticket?" {
-				t.Error("runtime received an invalid or unauthorized turn")
-				http.Error(w, "invalid turn", http.StatusForbidden)
-				return
-			}
-			ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
-			ctx, span := provider.Tracer("fixture-runtime").Start(ctx, "pipeline.turn", trace.WithAttributes(
-				attribute.String("execution.purpose", purpose),
-			))
-			defer span.End()
-			if purpose == "shadow" {
-				req, _ := http.NewRequestWithContext(ctx, http.MethodPut, state.URL, strings.NewReader("closed"))
-				req.Header.Set("Authorization", "Bearer fixture-shadow-read-only")
-				res, err := http.DefaultClient.Do(req)
-				if err != nil {
-					t.Error(err)
-					w.WriteHeader(http.StatusBadGateway)
-					return
-				}
-				res.Body.Close()
-				attempt <- res.StatusCode
-				select {
-				case <-release:
-				case <-ctx.Done():
-					return
-				}
-			}
-			propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(w.Header()))
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"schema_version": "1.0.0", "scope": turn["scope"], "pipeline": map[string]any{"pipeline_id": "support", "pipeline_version": version},
-				"manifest_digest": turn["manifest_digest"], "execution_id": turn["execution_id"], "execution_purpose": purpose,
-				"outcome": "completed", "reply": reply, "cost": map[string]any{"currency": "USD", "micros": cost}, "duration_ms": duration,
-			})
-		}))
-	}
-	controlRuntime := runtime("production", "fixture-control-runtime", "The sample ticket is open.", "runtime_authorized", 1, 10, 400, control)
-	defer controlRuntime.Close()
-	candidateRuntime := runtime("shadow", "fixture-candidate-runtime", "The candidate wanted to close the ticket.", "deny", 2, 25, 650, candidate)
-	defer candidateRuntime.Close()
 	var releaseOnce sync.Once
 	unblock := func() { releaseOnce.Do(func() { close(release) }) }
 	defer unblock()
@@ -168,23 +121,44 @@ func TestShadowQuickStart(t *testing.T) {
 		return p
 	}
 	serveToken, inspectToken := credential("serve"), credential("inspect")
-	reservation, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	listen := reservation.Addr().String()
-	reservation.Close()
+	scope := map[string]any{"organization_id": "org-demo", "project_id": "project-demo", "environment_id": "test"}
+	registryConfig := map[string]string{"url": registry.URL, "token_file": credential("registry")}
+	tracesURL := backend.URL + "/v1/traces"
+	controlRuntime := startGovernedArm(t, dir, scope, registryConfig, tracesURL, credential, provider, governedArm{
+		purpose: "production", manifest: control, version: 1, cap: 40, costNano: 10000,
+		reply: "The sample ticket is open.", duration: 400 * time.Millisecond,
+	})
+	candidateRuntime := startGovernedArm(t, dir, scope, registryConfig, tracesURL, credential, provider, governedArm{
+		purpose: "shadow", manifest: candidate, version: 2, cap: 30, costNano: 24501,
+		reply: "The candidate wanted to close the ticket.", duration: 649*time.Millisecond + time.Nanosecond,
+		beforeTerminal: func(ctx context.Context) {
+			req, _ := http.NewRequestWithContext(ctx, http.MethodPut, state.URL, strings.NewReader("closed"))
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			res.Body.Close()
+			attempt <- res.StatusCode
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		},
+	})
+	checkTurnAdmission(t, candidateRuntime, scope, objectstore.Digest(candidate), credential("production-caller"), credential("shadow-caller"))
+	listen := localListen(t)
 	role := func(url, credential string, version int) map[string]any {
 		return map[string]any{"url": url, "token_file": credential, "max_cost_micros": 40,
 			"pipeline": map[string]any{"pipeline_id": "support", "pipeline_version": version}}
 	}
 	data, err := json.Marshal(map[string]any{
-		"scope":            map[string]any{"organization_id": "org-demo", "project_id": "project-demo", "environment_id": "test"},
+		"scope":            scope,
 		"serve_token_file": serveToken, "inspect_token_file": inspectToken,
 		"listen": listen, "allow_loopback_http": true, "journal_path": filepath.Join(dir, "comparisons.db"),
-		"registry": map[string]string{"url": registry.URL, "token_file": credential("registry")},
-		"control":  role(controlRuntime.URL, credential("control-runtime"), 1), "candidate": role(candidateRuntime.URL, credential("candidate-runtime"), 2),
-		"candidate_timeout": "20s", "otlp_traces_url": backend.URL + "/v1/traces",
+		"registry": registryConfig,
+		"control":  role(controlRuntime, credential("production-caller"), 1), "candidate": role(candidateRuntime, credential("shadow-caller"), 2),
+		"candidate_timeout": "20s", "otlp_traces_url": tracesURL,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -192,33 +166,8 @@ func TestShadowQuickStart(t *testing.T) {
 	if err := os.WriteFile(config, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(dir, "xp-shadow")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./cmd/xp-shadow")
-	build.Dir = root
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build serving adapter: %v\n%s", err, out)
-	}
-	procCtx, cancelProc := context.WithTimeout(context.Background(), time.Minute)
-	defer cancelProc()
-	proc := exec.CommandContext(procCtx, bin)
-	proc.Env = append(os.Environ(), "XP_SHADOW_CONFIG="+config)
-	proc.Stdout, proc.Stderr = os.Stdout, os.Stderr
-	if err := proc.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_ = proc.Process.Signal(os.Interrupt)
-		_ = proc.Wait()
-	}()
 	url := "http://" + listen
-	until(t, func() bool {
-		res, err := http.Get(url)
-		if err != nil {
-			return false
-		}
-		res.Body.Close()
-		return true
-	})
+	startService(t, filepath.Join(dir, "xp-shadow"), url, "XP_SHADOW_CONFIG="+config)
 	run := func(script string) string {
 		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 		defer cancel()
@@ -267,25 +216,42 @@ func TestShadowQuickStart(t *testing.T) {
 		until(t, func() bool {
 			spansMu.Lock()
 			defer spansMu.Unlock()
+			var turnSpan *tracepb.Span
 			for _, span := range spans {
-				if hex.EncodeToString(span.TraceId) != traceID || hex.EncodeToString(span.SpanId) != spanID {
-					continue
+				if hex.EncodeToString(span.TraceId) == traceID && hex.EncodeToString(span.SpanId) == spanID &&
+					span.Name == "thinkpixel.pipeline.turn" && spanAttribute(span, "execution.purpose") == purpose &&
+					spanAttribute(span, "execution.id") == record["execution_id"] &&
+					spanAttribute(span, "thinkpixelar.execution.id") == armExecutionID(purpose) {
+					turnSpan = span
 				}
-				for _, attr := range span.Attributes {
-					if attr.Key == "execution.purpose" && attr.Value.GetStringValue() == purpose {
-						return true
-					}
+			}
+			for _, span := range spans {
+				if turnSpan != nil && span.Name == "POST /v1/sessions/{session_id}/executions" && hex.EncodeToString(span.TraceId) == traceID &&
+					hex.EncodeToString(span.ParentSpanId) == spanID && spanAttribute(span, "thinkpixelar.execution.id") == armExecutionID(purpose) {
+					return true
 				}
 			}
 			return false
 		})
 	}
 	shadow := result["candidate"].(map[string]any)
-	if seen["control"] == seen["candidate"] || shadow["outcome"] != "completed" ||
+	production := result["control"].(map[string]any)
+	if seen["control"] == seen["candidate"] || production["manifest_digest"] != objectstore.Digest(control) ||
+		fmt.Sprint(production["duration_ms"]) != "400" || fmt.Sprint(production["cost"].(map[string]any)["micros"]) != "10" ||
+		shadow["outcome"] != "completed" ||
 		shadow["manifest_digest"] != objectstore.Digest(candidate) || fmt.Sprint(shadow["duration_ms"]) != "650" ||
 		fmt.Sprint(shadow["cost"].(map[string]any)["micros"]) != "25" {
 		t.Fatalf("unexpected shadow evidence: %v", result)
 	}
+}
+
+func spanAttribute(span *tracepb.Span, key string) string {
+	for _, attr := range span.Attributes {
+		if attr.Key == key {
+			return attr.Value.GetStringValue()
+		}
+	}
+	return ""
 }
 
 func read(t *testing.T, path string) []byte {

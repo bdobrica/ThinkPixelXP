@@ -1,0 +1,177 @@
+package thinkpixel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+
+	"thinkpixelxp/contracts"
+	cp "thinkpixelxp/controlplane"
+	"thinkpixelxp/objectstore"
+	xp "thinkpixelxp/sdk/go/assignment"
+	"thinkpixelxp/sdk/go/telemetry"
+)
+
+const (
+	turnSchema  = "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn"
+	maxTurnCost = 9007199254740991
+)
+
+// TurnOptions binds one deployment-owned profile to the stateless turn contract.
+type TurnOptions struct {
+	Purpose string
+	MaxCost uint64
+	Timeout time.Duration
+	Tracer  trace.Tracer
+}
+
+type turnAdapter struct {
+	*Adapter
+	options TurnOptions
+	binding Binding
+}
+
+// NewTurn serves the governed stateless protocol for exactly one purpose and
+// pinned pipeline. Provision the AR profile to enforce the zero-tool grant
+// and isolate the candidate's storage and network before running this handler.
+func NewTurn(adapter Options, options TurnOptions) (http.Handler, error) {
+	a, err := New(adapter)
+	if err != nil {
+		return nil, err
+	}
+	if (options.Purpose != "production" && options.Purpose != "shadow") || len(adapter.Bindings) != 1 ||
+		options.MaxCost == 0 || options.MaxCost > maxTurnCost || options.Tracer == nil ||
+		options.Timeout <= 2*time.Second || options.Timeout-2*time.Second <= adapter.CleanupTimeout {
+		return nil, errors.New("invalid governed turn profile")
+	}
+	binding := adapter.Bindings[0]
+	if binding.ToolCalls != 0 || binding.ReplayRecordingDigest != "" ||
+		adapter.Token == adapter.Governance.token || adapter.Token == binding.Runtime.token || adapter.Governance.token == binding.Runtime.token {
+		return nil, errors.New("governed turns require zero tools and distinct caller, AG, and AR credentials")
+	}
+	return &turnAdapter{Adapter: a, options: options, binding: binding}, nil
+}
+
+type turnRequest struct {
+	Version  string               `json:"schema_version"`
+	Scope    xp.Scope             `json:"scope"`
+	Pipeline xp.PipelineReference `json:"pipeline"`
+	Manifest string               `json:"manifest_digest"`
+	ID       string               `json:"execution_id"`
+	Purpose  string               `json:"execution_purpose"`
+	Input    string               `json:"input"`
+	MaxCost  uint64               `json:"max_cost_micros"`
+	Deadline time.Time            `json:"deadline"`
+}
+
+func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost || r.URL.Path != "/v1/pipeline-turns" || r.URL.RawQuery != "" {
+		http.NotFound(w, r)
+		return
+	}
+	if !a.authorized(r) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
+		w.WriteHeader(http.StatusUnsupportedMediaType)
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 128<<10))
+	if err != nil {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		return
+	}
+	var turn turnRequest
+	if !contracts.BoundedNumbers(raw) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	doc, err := contracts.Validate(turnSchema, raw)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	normalized, err := json.Marshal(doc)
+	if err != nil || json.Unmarshal(normalized, &turn) != nil || strings.TrimSpace(turn.Input) == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if turn.Scope != a.scope || turn.Purpose != a.options.Purpose {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	binding := a.binding
+	if turn.Pipeline != binding.Pipeline || turn.Manifest != binding.ManifestDigest ||
+		time.Until(turn.Deadline) <= a.cleanup+2*time.Second {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	now := time.Now()
+	deadline := turn.Deadline
+	if local := now.Add(a.options.Timeout); local.Before(deadline) {
+		deadline = local
+	}
+	ctx, cancel := context.WithDeadline(r.Context(), deadline)
+	defer cancel()
+	if values := r.Header.Values("Traceparent"); len(values) == 1 && len(values[0]) <= 512 {
+		ctx = propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": values[0]})
+	}
+	ctx, span := a.options.Tracer.Start(ctx, "thinkpixel.pipeline.turn", trace.WithSpanKind(trace.SpanKindServer), trace.WithAttributes(
+		telemetry.Purpose.String(a.options.Purpose), telemetry.PipelineID.String(binding.Pipeline.PipelineID),
+		telemetry.PipelineVersion.Int64(binding.Pipeline.PipelineVersion), attribute.String("execution.id", turn.ID),
+	))
+	defer span.End()
+	manifest, err := a.registry.Get(ctx, a.scope, cp.Pipelines, turn.Pipeline.PipelineID, turn.Pipeline.PipelineVersion)
+	if err != nil || !binding.matches(a.scope, manifest) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	d := dispatch{RequestDigest: objectstore.Digest(raw)}
+	if err := a.save(turn.ID, d, true); err != nil {
+		if errors.Is(err, errSeen) {
+			w.WriteHeader(http.StatusConflict)
+		} else {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+		return
+	}
+	result, err := a.execute(ctx, executionRequest{
+		ID: turn.ID, Input: turn.Input, Objective: "Execute one approved stateless turn", Deadline: deadline,
+		MaxCost: min(turn.MaxCost, a.options.MaxCost),
+	}, binding, d)
+	if err != nil || ctx.Err() != nil || result.startedAt.IsZero() || result.finishedAt.Before(result.startedAt) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	span.SetAttributes(attribute.String("thinkpixelar.execution.id", result.id))
+	duration := result.finishedAt.Sub(result.startedAt)
+	millis := duration / time.Millisecond
+	if duration%time.Millisecond != 0 {
+		millis++
+	}
+	receipt := record{
+		"schema_version": turn.Version, "scope": turn.Scope, "pipeline": turn.Pipeline,
+		"manifest_digest": turn.Manifest, "execution_id": turn.ID, "execution_purpose": turn.Purpose,
+		"outcome": "failed", "duration_ms": millis, "cost": cost{Currency: "USD", Micros: result.micros},
+	}
+	if result.state == "SUCCEEDED" {
+		receipt["outcome"] = "completed"
+		receipt["reply"] = string(result.reply)
+	}
+	propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(w.Header()))
+	w.Header().Set("Content-Type", "application/json")
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(receipt)
+}

@@ -40,6 +40,16 @@ dispatch span to the control trace. Only a runtime span in the expected
 trace contributes correlation to the saved comparison, independently of
 export or sampling success.
 
+The [ThinkPixel binding](../shadow.md#use-governed-thinkpixel-serving) accepts
+one configured purpose and published pipeline per adapter instance. It uses
+the lesser of the request and deployment ceilings to request a pinned AG Run
+with zero tools. AR independently verifies that grant and the starting artifact
+before it runs the pipeline in a fresh Session. Terminal usage comes from the
+bound AR event stream and requires confirmed compute release. The receipt refers
+to the runtime adapter's purpose-marked turn span with the normal AR
+execution-create span beneath it. The candidate deployment owns its restricted
+network and storage policies and uses no serving credentials.
+
 ## Serving and operator API
 
 `POST /v1/turns` accepts a JSON object with a nonempty `input` string. On

@@ -145,6 +145,14 @@ The candidate uses its own credential and isolated deny-effects profile. The
 serving reply comes from the control, and shadow results stay outside online
 assignment and exposure.
 
+The [governed stateless serving integration](docs/shadow.md#use-governed-thinkpixel-serving)
+maps each turn to an approved agent version, a separate AG Run, and a fresh AR
+Session initialized from a pinned artifact. Both arms use AR's zero-tool
+budget profile. The candidate runs in an isolated deployment without access
+to serving state. AR owns the execution lifecycle and its measured usage.
+The adapter links its purpose-marked turn span to the normal AR
+execution-create span through W3C propagation.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

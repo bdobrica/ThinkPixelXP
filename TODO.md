@@ -322,8 +322,8 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — Shadow execution
 
-- [ ] Integrate the stateless turn contract with governed ThinkPixel serving
-      and qualify it against isolated AR execution and the deployed trace backend.
+- [ ] Qualify the [governed stateless route](docs/shadow.md#use-governed-thinkpixel-serving)
+      using the Phase 6 image, isolated AR deployments, and the deployed trace backend.
 - [ ] Define input eligibility and any state copy for stateful serving traffic.
 - [ ] Define scoped write redirection for scenarios that need sandbox mutations.
 - [ ] Record fallback, tool, and guardrail behavior.

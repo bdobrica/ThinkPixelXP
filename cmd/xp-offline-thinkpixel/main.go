@@ -1,4 +1,4 @@
-// xp-offline-thinkpixel serves the production XP offline trial adapter.
+// xp-offline-thinkpixel serves governed XP trials or a stateless turn profile.
 package main
 
 import (
@@ -17,6 +17,8 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"thinkpixelxp/offline/thinkpixel"
 	"thinkpixelxp/offline/transport"
@@ -28,6 +30,12 @@ type endpoint struct {
 	TokenFile string `json:"token_file"`
 }
 
+type pipelineTurn struct {
+	Purpose       string `json:"purpose"`
+	MaxCostMicros uint64 `json:"max_cost_micros"`
+	Timeout       string `json:"timeout"`
+}
+
 type config struct {
 	Scope           xp.Scope `json:"scope"`
 	CallerTokenFile string   `json:"caller_token_file"`
@@ -37,14 +45,15 @@ type config struct {
 		thinkpixel.Binding
 		Runtime endpoint `json:"runtime"`
 	} `json:"pipelines"`
-	JournalPath       string `json:"journal_path"`
-	Listen            string `json:"listen"`
-	TLSCertFile       string `json:"tls_cert_file"`
-	TLSKeyFile        string `json:"tls_key_file"`
-	AllowLoopbackHTTP bool   `json:"allow_loopback_http"`
-	PollInterval      string `json:"poll_interval"`
-	RequestTimeout    string `json:"request_timeout"`
-	CleanupTimeout    string `json:"cleanup_timeout"`
+	JournalPath       string        `json:"journal_path"`
+	Listen            string        `json:"listen"`
+	TLSCertFile       string        `json:"tls_cert_file"`
+	TLSKeyFile        string        `json:"tls_key_file"`
+	AllowLoopbackHTTP bool          `json:"allow_loopback_http"`
+	PollInterval      string        `json:"poll_interval"`
+	RequestTimeout    string        `json:"request_timeout"`
+	CleanupTimeout    string        `json:"cleanup_timeout"`
+	PipelineTurn      *pipelineTurn `json:"pipeline_turn"`
 }
 
 func read(path string, limit int64) ([]byte, error) {
@@ -147,10 +156,36 @@ func run(ctx context.Context) error {
 		return errors.New("adapter journal unavailable")
 	}
 	defer journal.Close()
-	handler, err := thinkpixel.New(thinkpixel.Options{
+	options := thinkpixel.Options{
 		Scope: cfg.Scope, Token: caller, Bindings: bindings, Governance: governance, Registry: registry,
 		DB: journal, PollInterval: poll, CleanupTimeout: cleanup,
-	})
+	}
+	var handler http.Handler
+	if cfg.PipelineTurn == nil {
+		handler, err = thinkpixel.New(options)
+	} else {
+		turn := *cfg.PipelineTurn
+		turnTimeout := 2 * time.Minute
+		if turn.Timeout != "" {
+			turnTimeout, err = time.ParseDuration(turn.Timeout)
+			if err != nil {
+				return errors.New("invalid governed turn timeout")
+			}
+		}
+		provider, providerErr := traceProvider(ctx, timeout)
+		if providerErr != nil {
+			return providerErr
+		}
+		defer func() {
+			shutdown, cancel := context.WithTimeout(context.Background(), cleanup)
+			defer cancel()
+			_ = provider.Shutdown(shutdown)
+		}()
+		handler, err = thinkpixel.NewTurn(options, thinkpixel.TurnOptions{
+			Purpose: turn.Purpose, MaxCost: turn.MaxCostMicros, Timeout: turnTimeout,
+			Tracer: provider.Tracer("thinkpixelxp/thinkpixel-turn"),
+		})
+	}
 	if err != nil {
 		return err
 	}
@@ -174,6 +209,17 @@ func run(ctx context.Context) error {
 		return nil
 	}
 	return errors.New("adapter listener unavailable")
+}
+
+func traceProvider(ctx context.Context, timeout time.Duration) (*sdktrace.TracerProvider, error) {
+	if os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") == "" && os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" {
+		return sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.NeverSample())), nil
+	}
+	exporter, err := otlptracehttp.New(ctx, otlptracehttp.WithTimeout(timeout))
+	if err != nil {
+		return nil, errors.New("governed turn trace exporter unavailable")
+	}
+	return sdktrace.NewTracerProvider(sdktrace.WithBatcher(exporter)), nil
 }
 
 func main() {

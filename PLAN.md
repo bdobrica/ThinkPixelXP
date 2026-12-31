@@ -441,7 +441,8 @@ lookup of both traces and the candidate's outcome, cost, and latency.
 
 Remaining:
 
-- qualify the contract through governed ThinkPixel serving;
+- qualify the [governed stateless route](docs/shadow.md#use-governed-thinkpixel-serving)
+  with the Phase 6 image, isolated AR deployments, and the trace backend;
 - specify eligibility and state isolation for stateful traffic;
 - add sandbox write redirection and record fallback, tool, and guardrail behavior;
 - surface operational comparisons in the UI.

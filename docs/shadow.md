@@ -51,6 +51,45 @@ has no confirmed usage. A missing trace means the runtime supplied no valid
 correlation for that turn. Use these results to inspect candidate behavior
 before exposure.
 
+## Use governed ThinkPixel serving
+
+Start with one synthetic request on a dedicated stateless route. Publish two
+pipeline versions, each with a single immutable runtime artifact. Bind each
+version to its approved AG agent version, AR spec and profile, and the same
+read-only starting artifact. Provision each arm with its own caller and
+service credentials. Give the candidate a separate AR deployment, Workspace
+storage without serving data, and an enforced network profile that can reach
+only its required runtime services. It must have no TG or business-write
+credentials or routes. Use the AR zero-tool budget profile for both arms.
+
+Start two instances of the normal ThinkPixel runtime adapter. In each config
+reuse the [ThinkPixel binding fields](offline-thinkpixel.md), configure exactly
+one pipeline without tools or replay, and add `pipeline_turn` with `purpose`
+(`production` for control, `shadow` for candidate), a `max_cost_micros` ceiling,
+and optional `timeout` (default `2m`). Use a private journal per instance.
+Set `request_timeout` and `candidate_timeout` on `xp-shadow` to cover AR startup,
+execution, and compute release. Each runtime adapter also applies its own
+timeout and cost ceiling.
+
+```sh
+go build -o xp-offline-thinkpixel ./cmd/xp-offline-thinkpixel
+XP_THINKPIXEL_OFFLINE_CONFIG=/etc/thinkpixel/control-turn.json ./xp-offline-thinkpixel
+XP_THINKPIXEL_OFFLINE_CONFIG=/etc/thinkpixel/shadow-turn.json ./xp-offline-thinkpixel
+```
+
+Run the two adapter commands in separate processes. Point `xp-shadow`'s
+`control` and `candidate` at their respective origins and caller credential
+files. Set `xp-shadow`'s `otlp_traces_url` and configure OTLP/HTTP export in
+both runtime adapters and both AR deployments via `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`.
+Then run the [quick start](#quick-start).
+
+Each saved correlation opens the governed turn span with its `execution.purpose`
+and `thinkpixelar.execution.id`. The AR execution-create span is a child in the
+same trace. Duration is the interval between AR's started and terminal events,
+rounded up to milliseconds. Cost comes from AR's terminal model usage. The
+adapter confirms compute release before reporting a terminal result. Manage
+retention of Sessions and their independent Workspaces in AR.
+
 ## Configuration
 
 Supply a protected JSON file through `XP_SHADOW_CONFIG`.

@@ -12,6 +12,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
+
+	"go.opentelemetry.io/otel/propagation"
 )
 
 // Service is an independently authenticated, operator-selected API origin.
@@ -41,11 +44,13 @@ func validToken(token string) bool {
 func (s *Service) request(ctx context.Context, method, path, key, version, accept string, body any) (*http.Response, error) {
 	var input io.Reader
 	if body != nil {
-		raw, err := json.Marshal(body)
-		if err != nil {
+		var raw bytes.Buffer
+		enc := json.NewEncoder(&raw)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(body); err != nil {
 			return nil, err
 		}
-		input = bytes.NewReader(raw)
+		input = &raw
 	}
 	req, err := http.NewRequestWithContext(ctx, method, s.origin+path, input)
 	if err != nil {
@@ -61,6 +66,13 @@ func (s *Service) request(ctx context.Context, method, path, key, version, accep
 	}
 	if version != "" {
 		req.Header.Set("If-Match", version)
+	}
+	if method == http.MethodPost && strings.HasPrefix(path, "/v1/sessions/") && strings.HasSuffix(path, "/executions") {
+		carrier := propagation.MapCarrier{}
+		propagation.TraceContext{}.Inject(ctx, carrier)
+		if parent := carrier.Get("traceparent"); parent != "" {
+			req.Header.Set("Traceparent", parent)
+		}
 	}
 	res, err := s.client.Do(req)
 	if err != nil {
@@ -98,13 +110,14 @@ func (s *Service) readResponse(ctx context.Context, method, path, key, version s
 }
 
 type event struct {
-	Type      string          `json:"type"`
-	Session   string          `json:"session_id"`
-	Execution string          `json:"execution_id"`
-	Attempt   string          `json:"attempt_id"`
-	Version   uint64          `json:"aggregate_version"`
-	Source    string          `json:"source"`
-	Payload   json.RawMessage `json:"payload"`
+	Type       string          `json:"type"`
+	Session    string          `json:"session_id"`
+	Execution  string          `json:"execution_id"`
+	Attempt    string          `json:"attempt_id"`
+	Version    uint64          `json:"aggregate_version"`
+	Source     string          `json:"source"`
+	OccurredAt time.Time       `json:"occurred_at"`
+	Payload    json.RawMessage `json:"payload"`
 }
 
 func (s *Service) events(ctx context.Context, path string, accept func(event) (bool, error)) error {
