@@ -371,3 +371,26 @@ Pod and retained the published pipeline and SSD Workspace. The operator host
 keeps `comparison.json`, `evidence.json`, and filtered guest lifecycle logs in
 `~/.local/state/thinkpixel-xp-phase6/workspace-qualification-ef7d5482/`.
 ThinkPixelXP also passed `make verify`.
+
+## Candidate diagnostics acceptance
+
+`TestDiagnosticsShadowQuickStart` ran the [fallback quick start](../shadow.md#quick-start-for-one-candidate-fallback)
+verbatim through the production `xp-shadow` binary. The control used the normal
+governed adapter with disposable dependencies. An isolated candidate runtime
+used an external model fixture that returned HTTP 503 for `ticket-primary`
+and accepted the runtime's next call on `ticket-backup`.
+
+- The serving response contained only the control reply while the backup was
+  held open. The model fixture observed exactly one call to each route in order.
+- The saved 1.2.0 comparison pinned the candidate manifest and recorded
+  `completed`, 25 USD micros under the 40 USD micro ceiling, and the same
+  measured duration as the terminal receipt.
+- The candidate's events showed `provider_unavailable`, a denied `write-ticket`
+  call, and the `post_model` allow decision from `ticket-reply-policy`.
+- The saved trace and span resolved in the disposable OTLP receiver to the
+  candidate execution with `execution.purpose=shadow`. Its `model.fallback`
+  child named the backup and the same reason. The control had its own trace.
+
+The focused acceptance, wire compatibility tests, and `make verify` passed.
+Governed live qualification depends on fallback and diagnostic receipts from
+the runtime and gateway.

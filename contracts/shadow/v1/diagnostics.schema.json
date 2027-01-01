@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:shadow:1.2.0",
+  "$defs": {
+    "Alias": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}(?![\\s\\S])"
+    },
+    "Fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "from_route", "to_route", "reason"],
+      "properties": {
+        "kind": {"const": "model_fallback"},
+        "from_route": {"$ref": "#/$defs/Alias"},
+        "to_route": {"$ref": "#/$defs/Alias"},
+        "reason": {"enum": ["provider_unavailable", "provider_timeout", "provider_rate_limited"]}
+      }
+    },
+    "Tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "tool_id", "outcome"],
+      "properties": {
+        "kind": {"const": "tool"},
+        "tool_id": {"$ref": "#/$defs/Alias"},
+        "outcome": {"enum": ["completed", "denied", "failed"]}
+      }
+    },
+    "Guardrail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "policy_id", "stage", "decision"],
+      "properties": {
+        "kind": {"const": "guardrail"},
+        "policy_id": {"$ref": "#/$defs/Alias"},
+        "stage": {"enum": ["pre_request", "pre_model", "post_model", "pre_tool", "post_tool", "pre_retrieval", "post_retrieval", "ingestion"]},
+        "decision": {"enum": ["allow", "block", "redact", "monitor"]}
+      }
+    },
+    "Diagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["events", "truncated"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {"oneOf": [{"$ref": "#/$defs/Fallback"}, {"$ref": "#/$defs/Tool"}, {"$ref": "#/$defs/Guardrail"}]}
+        },
+        "truncated": {"type": "boolean"}
+      }
+    },
+    "Turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "scope", "pipeline", "manifest_digest", "execution_id", "execution_purpose", "side_effect_policy", "input", "max_cost_micros", "deadline"],
+      "properties": {
+        "schema_version": {"const": "1.2.0"},
+        "scope": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn/properties/scope"},
+        "pipeline": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn/properties/pipeline"},
+        "manifest_digest": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn/properties/manifest_digest"},
+        "execution_id": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn/properties/execution_id"},
+        "execution_purpose": {"const": "shadow"},
+        "side_effect_policy": {"const": "deny"},
+        "input": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn/properties/input"},
+        "max_cost_micros": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn/properties/max_cost_micros"},
+        "deadline": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn/properties/deadline"},
+        "workspace_write_file": {"$ref": "urn:thinkpixel:xp:shadow:1.1.0#/$defs/File"}
+      }
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "scope", "pipeline", "manifest_digest", "execution_id", "execution_purpose", "outcome", "cost", "duration_ms", "diagnostics"],
+      "properties": {
+        "schema_version": {"const": "1.2.0"},
+        "scope": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/properties/scope"},
+        "pipeline": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/properties/pipeline"},
+        "manifest_digest": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/properties/manifest_digest"},
+        "execution_id": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/properties/execution_id"},
+        "execution_purpose": {"const": "shadow"},
+        "outcome": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/properties/outcome"},
+        "reply": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/properties/reply"},
+        "cost": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/properties/cost"},
+        "duration_ms": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/properties/duration_ms"},
+        "diagnostics": {"$ref": "#/$defs/Diagnostics"},
+        "workspace": {"$ref": "urn:thinkpixel:xp:shadow:1.1.0#/$defs/Workspace"}
+      },
+      "if": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/if"},
+      "then": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Receipt/then"},
+      "else": {"$ref": "urn:thinkpixel:xp:shadow:1.1.0#/$defs/Receipt/else"}
+    },
+    "Candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pipeline", "manifest_digest", "execution_id", "outcome"],
+      "properties": {
+        "pipeline": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/properties/pipeline"},
+        "manifest_digest": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/properties/manifest_digest"},
+        "execution_id": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/properties/execution_id"},
+        "outcome": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/properties/outcome"},
+        "cost": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/properties/cost"},
+        "duration_ms": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/properties/duration_ms"},
+        "trace": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/properties/trace"},
+        "diagnostics": {"$ref": "#/$defs/Diagnostics"},
+        "workspace": {"$ref": "urn:thinkpixel:xp:shadow:1.1.0#/$defs/Workspace"}
+      },
+      "allOf": [
+        {
+          "if": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/if"},
+          "then": {
+            "$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/then",
+            "not": {"required": ["diagnostics"]}
+          },
+          "else": {
+            "$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Arm/else",
+            "required": ["diagnostics"]
+          }
+        },
+        {
+          "if": {"properties": {"outcome": {"enum": ["failed", "unconfirmed"]}}},
+          "then": {"not": {"required": ["workspace"]}}
+        }
+      ]
+    },
+    "Comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "scope", "comparison_id", "control", "candidate"],
+      "properties": {
+        "schema_version": {"const": "1.2.0"},
+        "scope": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Comparison/properties/scope"},
+        "comparison_id": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Comparison/properties/comparison_id"},
+        "control": {"$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Comparison/properties/control"},
+        "candidate": {"$ref": "#/$defs/Candidate"}
+      }
+    }
+  }
+}

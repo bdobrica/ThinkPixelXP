@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -62,5 +63,66 @@ func TestShadowWorkspaceWireCompatibility(t *testing.T) {
 	}
 	if _, err := Validate(ShadowWorkspace+"Receipt", without(failed, "workspace")); err != nil {
 		t.Fatalf("failed receipt without an observation was rejected: %v", err)
+	}
+}
+
+func TestShadowDiagnosticsWireCompatibility(t *testing.T) {
+	const original = "urn:thinkpixel:xp:shadow:1.0.0#/$defs/"
+	const diagnosticsFixture = `{"events":[{"kind":"tool","tool_id":"write-ticket","outcome":"denied"}],"truncated":false}`
+	read := func(name string) []byte {
+		t.Helper()
+		raw, err := os.ReadFile("shadow/v1/examples/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	turn := read("diagnostics-turn")
+	receipt := read("diagnostics-receipt")
+	for schema, raw := range map[string][]byte{
+		ShadowDiagnostics + "Turn": turn, ShadowDiagnostics + "Receipt": receipt,
+		original + "Turn": read("deny-turn"), ShadowWorkspace + "Receipt": read("workspace-receipt"),
+	} {
+		if _, err := Validate(schema, raw); err != nil {
+			t.Fatalf("%s rejected its example: %v", schema, err)
+		}
+	}
+	var terminal map[string]json.RawMessage
+	if err := json.Unmarshal(receipt, &terminal); err != nil {
+		t.Fatal(err)
+	}
+	delete(terminal, "reply")
+	terminal["outcome"] = json.RawMessage(`"failed"`)
+	failed, err := json.Marshal(terminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Validate(ShadowDiagnostics+"Receipt", failed); err != nil {
+		t.Fatalf("failed receipt lost its diagnostics: %v", err)
+	}
+	delete(terminal, "diagnostics")
+	missing, err := json.Marshal(terminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const toolEvent = `{"kind":"tool","tool_id":"write-ticket","outcome":"denied"}`
+	tooMany := []byte(strings.Replace(diagnosticsFixture, toolEvent, strings.TrimSuffix(strings.Repeat(toolEvent+",", 33), ","), 1))
+	for _, invalid := range []struct {
+		name, schema string
+		raw          []byte
+	}{
+		{"older runtime receipt", ShadowDiagnostics + "Receipt", read("workspace-receipt")},
+		{"older schema rejects diagnostics", original + "Receipt", bytes.ReplaceAll(receipt, []byte(`"1.2.0"`), []byte(`"1.0.0"`))},
+		{"serving authority", ShadowDiagnostics + "Turn", bytes.ReplaceAll(turn, []byte(`"deny"`), []byte(`"runtime_authorized"`))},
+		{"missing diagnostics", ShadowDiagnostics + "Receipt", missing},
+		{"tool arguments", ShadowDiagnostics + "Receipt", bytes.ReplaceAll(receipt, []byte(`"outcome": "denied"`), []byte(`"outcome": "denied", "arguments": {}`))},
+		{"provider URL", ShadowDiagnostics + "Receipt", bytes.ReplaceAll(receipt, []byte(`"ticket-primary"`), []byte(`"https://gateway.local/primary"`))},
+		{"oversized event list", ShadowDiagnostics + "Diagnostics", tooMany},
+	} {
+		t.Run(invalid.name, func(t *testing.T) {
+			if _, err := Validate(invalid.schema, invalid.raw); err == nil {
+				t.Fatal("invalid shadow document accepted")
+			}
+		})
 	}
 }

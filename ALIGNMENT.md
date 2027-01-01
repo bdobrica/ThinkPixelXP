@@ -166,6 +166,12 @@ Workspace locator and before-and-after digests with its outcome and trace.
 AR and the storage operator own access to the file. The serving runtime owns
 all serving-state updates.
 
+With [candidate diagnostics](docs/contracts/shadow.md#candidate-diagnostics),
+XP saves bounded fallback, tool, and guardrail events from the candidate's
+terminal receipt. The runtime and its governed dependencies own routing,
+tool authorization, and guardrail enforcement. XP binds the evidence to the
+saved execution and its trace.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

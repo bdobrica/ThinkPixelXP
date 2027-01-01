@@ -56,10 +56,11 @@ type cost struct {
 }
 
 type receipt struct {
-	Outcome   string                          `json:"outcome"`
-	Cost      *cost                           `json:"cost,omitempty"`
-	Millis    *uint64                         `json:"duration_ms,omitempty"`
-	Workspace *contracts.WorkspaceObservation `json:"workspace,omitempty"`
+	Outcome     string                           `json:"outcome"`
+	Cost        *cost                            `json:"cost,omitempty"`
+	Millis      *uint64                          `json:"duration_ms,omitempty"`
+	Workspace   *contracts.WorkspaceObservation  `json:"workspace,omitempty"`
+	Diagnostics *contracts.ShadowTurnDiagnostics `json:"diagnostics,omitempty"`
 }
 
 type terminal struct {
@@ -80,6 +81,7 @@ type runtime struct {
 	digest        string
 	cap           uint64
 	workspaceFile string
+	diagnostics   bool
 }
 
 func serviceURL(raw string, loopback bool, allowPath bool) (*url.URL, error) {
@@ -131,7 +133,7 @@ func bind(ctx context.Context, cfg runtimeConfig, scope xp.Scope, registry *tran
 		return runtime{}, errors.New("invalid runtime port")
 	}
 	return runtime{url: u.String(), host: net.JoinHostPort(u.Hostname(), strconv.FormatUint(number, 10)), token: token,
-		pipeline: p, digest: objectstore.Digest(raw), cap: cfg.MaxCost, workspaceFile: cfg.WorkspaceWriteFile}, nil
+		pipeline: p, digest: objectstore.Digest(raw), cap: cfg.MaxCost, workspaceFile: cfg.WorkspaceWriteFile, diagnostics: cfg.Diagnostics}, nil
 }
 
 // decode checks strict JSON before converting the schema's normalized integers.
@@ -186,11 +188,15 @@ func (s *server) execute(ctx context.Context, req turn, target runtime, session 
 	var result terminal
 	if session == nil {
 		receiptSchema := schema + "Receipt"
-		if req.WorkspaceWriteFile != "" {
+		switch req.Version {
+		case contracts.ShadowWorkspaceVersion:
 			receiptSchema = contracts.ShadowWorkspace + "Receipt"
+		case contracts.ShadowDiagnosticsVersion:
+			receiptSchema = contracts.ShadowDiagnostics + "Receipt"
 		}
 		if !decode(receiptSchema, raw, &result) ||
-			result.Workspace != nil && result.Workspace.File != req.WorkspaceWriteFile {
+			result.Workspace != nil && result.Workspace.File != req.WorkspaceWriteFile ||
+			result.Outcome == "completed" && req.WorkspaceWriteFile != "" && result.Workspace == nil {
 			return terminal{}, nil, false
 		}
 	} else {
@@ -203,6 +209,13 @@ func (s *server) execute(ctx context.Context, req turn, target runtime, session 
 	}
 	if result.pin != req.pin || result.Scope != req.Scope || result.Purpose != req.Purpose || result.Cost.Micros > req.MaxCost {
 		return terminal{}, nil, false
+	}
+	if result.Diagnostics != nil {
+		for _, event := range result.Diagnostics.Events {
+			if event.Kind == "model_fallback" && event.FromRoute == event.ToRoute {
+				return terminal{}, nil, false
+			}
+		}
 	}
 	var correlation *telemetry.TraceCorrelation
 	if values := res.Header.Values("Traceparent"); len(values) == 1 && len(values[0]) <= 512 {

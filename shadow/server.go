@@ -170,6 +170,9 @@ func (s *server) newTurn(ctx context.Context, target runtime, purpose, policy, i
 		req.Version = contracts.ShadowWorkspaceVersion
 		req.WorkspaceWriteFile = target.workspaceFile
 	}
+	if target.diagnostics {
+		req.Version = contracts.ShadowDiagnosticsVersion
+	}
 	return req
 }
 

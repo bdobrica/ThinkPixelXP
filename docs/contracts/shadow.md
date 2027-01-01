@@ -79,6 +79,38 @@ recording it as `candidate.workspace` in a 1.1.0 Comparison. Failed or
 unconfirmed comparisons omit the observation. File bytes and reply text stay
 out of comparison evidence and trace attributes.
 
+## Candidate diagnostics
+
+The opt-in [1.2.0 diagnostics release](../../contracts/shadow/v1/diagnostics.schema.json)
+uses the same Turn endpoint and terminal identity checks. The control keeps
+its 1.0.0 Receipt. The candidate must support 1.2.0 and enforce the same
+shadow `deny` profile, deadline, and cost ceiling. If the Turn includes
+`workspace_write_file`, the candidate also applies the Workspace rules above
+and reports the matching observation upon completion.
+
+A confirmed Receipt includes `diagnostics` with up to 32 ordered `events`
+and a `truncated` boolean. Set `truncated` when additional eligible events
+were omitted. Use an empty list and `truncated: false` when none occurred.
+Report these events from trusted runtime observations of the bound execution.
+
+| `kind` | Evidence |
+| --- | --- |
+| `model_fallback` | `from_route`, the different `to_route` actually dispatched, and a bounded `reason` such as `provider_unavailable`. The runtime and gateway own fallback authorization and dispatch. Total measured cost and duration include all attempts. |
+| `tool` | `tool_id` and the runtime's `outcome` for the attempted call, `completed`, `denied`, or `failed`. A denied call has no provider dispatch. |
+| `guardrail` | `policy_id`, the policy evaluation `stage`, and the `decision` (`allow`, `block`, `redact`, or `monitor`). The protecting service owns enforcement. |
+
+Route, tool, and policy IDs are stable, deployment-approved aliases. Omit
+provider error text, arguments, URLs, credentials, tool results, prompts, and
+raw findings. Neither the Turn release nor any event grants new authority.
+See the [example Turn](../../contracts/shadow/v1/examples/diagnostics-turn.json)
+and [example Receipt](../../contracts/shadow/v1/examples/diagnostics-receipt.json).
+
+XP saves events as `candidate.diagnostics` alongside the outcome, cost,
+duration, and existing trace correlation in a 1.2.0 Comparison. Failed
+terminal Receipts can include events. An invalid or missing Receipt produces
+`unconfirmed` without diagnostics. A missing trace correlation is independent
+of receipt validation. Previously recorded comparisons keep their version.
+
 ## Session turns
 
 The [session extension](../../contracts/shadow/v1/session.schema.json) applies

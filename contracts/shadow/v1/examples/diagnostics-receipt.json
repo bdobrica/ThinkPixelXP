@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.2.0",
+  "scope": {"organization_id": "org-demo", "project_id": "project-demo", "environment_id": "test"},
+  "pipeline": {"pipeline_id": "support", "pipeline_version": 2},
+  "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "execution_id": "candidate-turn",
+  "execution_purpose": "shadow",
+  "outcome": "completed",
+  "reply": "Backup saw the sample ticket.",
+  "cost": {"currency": "USD", "micros": 25},
+  "duration_ms": 650,
+  "diagnostics": {
+    "events": [
+      {"kind": "model_fallback", "from_route": "ticket-primary", "to_route": "ticket-backup", "reason": "provider_unavailable"},
+      {"kind": "tool", "tool_id": "write-ticket", "outcome": "denied"},
+      {"kind": "guardrail", "policy_id": "ticket-reply-policy", "stage": "post_model", "decision": "allow"}
+    ],
+    "truncated": false
+  }
+}

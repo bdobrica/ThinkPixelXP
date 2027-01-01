@@ -34,6 +34,7 @@ type runtimeConfig struct {
 	Pipeline           xp.PipelineReference `json:"pipeline"`
 	MaxCost            uint64               `json:"max_cost_micros"`
 	WorkspaceWriteFile string               `json:"workspace_write_file"`
+	Diagnostics        bool                 `json:"diagnostics"`
 }
 
 type sessionConfig struct {
@@ -110,6 +111,9 @@ func Run(parent context.Context, path string) error {
 	if cfg.Control.WorkspaceWriteFile != "" || cfg.Candidate != nil && cfg.Candidate.WorkspaceWriteFile != "" &&
 		!contracts.ValidWorkspaceFile(cfg.Candidate.WorkspaceWriteFile) {
 		return errors.New("workspace_write_file requires an approved candidate filename")
+	}
+	if cfg.Control.Diagnostics {
+		return errors.New("diagnostics requires a candidate runtime")
 	}
 	timeout, err := time.ParseDuration(cfg.RequestTimeout)
 	candidateTimeout, candidateErr := time.ParseDuration(cfg.CandidateTimeout)

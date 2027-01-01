@@ -454,9 +454,15 @@ links the candidate's approved isolated file and its before-and-after
 digests from the comparison. The [homelab workspace qualification](docs/evidence/shadow-v1.md#homelab-scoped-workspace-write)
 verified the SSD-backed write, serving-state isolation, trace, and compute release.
 
+The [diagnostics quick start](docs/shadow.md#quick-start-for-one-candidate-fallback)
+shows a candidate's model fallback, tool outcome, and guardrail decision with
+its outcome, measured usage, and trace in one comparison. The acceptance
+workflow exercises the production serving adapter against disposable runtimes.
+
 Remaining:
 
-- record fallback, tool, and guardrail behavior;
+- qualify diagnostics with governed runtimes once budgeted fallback and bound
+  event receipts are available.
 - surface operational comparisons in the UI.
 
 Exit criteria:

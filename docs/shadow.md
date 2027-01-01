@@ -51,6 +51,58 @@ has no confirmed usage. A missing trace means the runtime supplied no valid
 correlation for that turn. Use these results to inspect candidate behavior
 before exposure.
 
+## Quick start for one candidate fallback
+
+Use the stateless setup with a candidate runtime that supports the
+[1.2.0 diagnostics contract](contracts/shadow.md#candidate-diagnostics).
+Set `candidate.diagnostics` to `true` in `XP_SHADOW_CONFIG`. In the isolated
+runtime, approve `ticket-primary` and `ticket-backup` for the same shadow
+profile. For this synthetic turn, have an external model fixture return
+HTTP 503 from `ticket-primary` and a successful response from `ticket-backup`.
+Keep the backup within the same deadline, budget, and deny-effects profile.
+For the tool and guardrail check, have the backup request `write-ticket`,
+deny the tool in the candidate profile, and apply `ticket-reply-policy` to
+the final reply. Set `otlp_traces_url` on `xp-shadow` and enable trace export
+in both runtimes.
+
+Reuse the three shell variables from the stateless quick start.
+
+<!-- diagnostics-shadow-acceptance -->
+```sh
+curl -fsS -D turn.headers -o turn.json -X POST "$SHADOW_URL/v1/turns" \
+  -H "Authorization: Bearer $(cat "$SERVE_TOKEN_FILE")" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":"What is the status of the sample ticket?"}'
+jq -r .reply turn.json
+```
+
+Expect the control's reply, `The sample ticket is open.`, while the candidate
+can still be running. Use the same comparison ID to inspect all three events.
+
+```sh
+comparison_id=$(awk 'tolower($1) == "x-xp-comparison-id:" {gsub(/\r/, "", $2); print $2}' turn.headers)
+test -n "$comparison_id"
+curl -fsS --retry 30 --retry-delay 1 --max-time 5 \
+  -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
+  "$SHADOW_URL/v1/comparisons/$comparison_id" -o comparison.json
+jq -e '.candidate | select(.outcome == "completed" and
+  any(.diagnostics.events[]; .kind == "model_fallback" and
+    .from_route == "ticket-primary" and .to_route == "ticket-backup" and
+    .reason == "provider_unavailable")) |
+  {outcome, cost, duration_ms, trace, diagnostics}' comparison.json
+```
+<!-- /diagnostics-shadow-acceptance -->
+
+Open the candidate's `trace.trace_id` and `trace.span_id` in your trace
+backend. The saved events show the backup route and why the runtime switched,
+the denied `write-ticket` call, and the `ticket-reply-policy` decision. The
+cost and duration cover the entire candidate turn. The current governed
+ThinkPixel binding uses a single pinned gateway route. This quick start
+requires a runtime that already supports fallback and can report its events.
+From a source checkout, run
+`go test -run '^TestDiagnosticsShadowQuickStart$' -v ./shadow/integration`
+to exercise these commands with disposable runtimes and a trace receiver.
+
 ## Quick start for one session turn
 
 Use a dedicated serving credential and one synthetic session. In the control
@@ -243,7 +295,8 @@ Supply a protected JSON file through `XP_SHADOW_CONFIG`.
 | `serve_token_file`, `inspect_token_file` | Distinct credentials for approved serving traffic and operator reads. Restrict the serving credential to callers authorized to copy the input to the candidate. |
 | `registry` | Scoped XP registry origin `url` and read credential `token_file`. Both versions are resolved on startup. |
 | `control`, `candidate` | Each has an origin `url`, a `token_file`, a `pipeline` with `pipeline_id` and `pipeline_version`, and a positive `max_cost_micros` ceiling. Omit `candidate` to serve control only. Candidate origin, credentials and pipeline version must be distinct from the control. |
-| `candidate.workspace_write_file` | Optional name of the one file in the candidate's isolated Workspace. Requires a runtime configured for the same file and the 1.1.0 turn contract. |
+| `candidate.workspace_write_file` | Optional name of the one file in the candidate's isolated Workspace. Requires a runtime configured for the same file. Uses the 1.1.0 turn contract or 1.2.0 with diagnostics enabled. |
+| `candidate.diagnostics` | Opt into the 1.2.0 turn and comparison contract for runtime-reported model fallback, tool, and guardrail events. Defaults to `false`. Requires candidate runtime support. |
 | `session` | Optional single-session binding for a control that implements the session turn contract. Supply `id`, one `context_fact` name, and its `allowed_values`. Scope the serving and control caller credentials to that session. |
 | `journal_path` | Private bbolt file for retained results, required with a candidate. |
 | `listen`, `tls_cert_file`, `tls_key_file` | HTTPS listener, default `127.0.0.1:8083`. Set `allow_loopback_http` for explicitly allowed plaintext literal loopback listeners and upstream origins. |
