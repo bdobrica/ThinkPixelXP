@@ -7,6 +7,7 @@ const experimentList = document.querySelector('#experiment-list');
 const experimentChoice = document.querySelector('#experiment-choice');
 const iterationLabel = document.querySelector('#iteration-label');
 const iterationChoice = document.querySelector('#iteration-choice');
+const analysisDetails = document.querySelector('#analysis-details');
 const scopeFields = ['organization', 'project', 'environment'];
 let session;
 let iterationRequest;
@@ -29,6 +30,15 @@ const reasons = {
   degenerate_variance: 'The data have too little variation to estimate an interval.',
 };
 
+const assignmentStatus = {
+  pass: 'No assignment imbalance detected',
+  fail: 'Assignment imbalance detected',
+  insufficient_data: 'Too few assignments to check balance',
+};
+const percentage = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 });
+const decimal = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 });
+const scientific = new Intl.NumberFormat(undefined, { notation: 'scientific', maximumSignificantDigits: 6 });
+
 const query = new URLSearchParams(location.search);
 for (const field of scopeFields) form.elements.namedItem(field).value = query.get(field) ?? '';
 
@@ -48,17 +58,59 @@ function requestError(status, missing, fallback) {
   }[status] ?? fallback;
 }
 
+function formatNumber(value) {
+  const magnitude = Math.abs(value);
+  return (magnitude > 0 && (magnitude < 0.000001 || magnitude >= 1e9) ? scientific : decimal).format(value);
+}
+
+function formatDifference({ numerator, denominator }, binary) {
+  const value = Number(numerator) / Number(denominator);
+  if (Number.isFinite(value) && (value !== 0 || numerator === '0')) {
+    return formatNumber(binary ? value * 100 : value);
+  }
+  // The wire result retains the exact fraction even outside floating-point range.
+  const scaled = binary ? BigInt(numerator) * 100n : numerator;
+  return `${scaled}/${denominator}`;
+}
+
+function renderAnalysis(preview) {
+  analysisDetails.hidden = !preview;
+  if (!preview) return;
+
+  const { health, estimate, arms: [control, candidate] } = preview;
+  const { srm } = health;
+  document.querySelector('#assignment-status').textContent = assignmentStatus[srm.state];
+  const statistic = document.querySelector('#assignment-statistic');
+  statistic.hidden = srm.p_value == null;
+  statistic.textContent = statistic.hidden ? '' :
+    `p-value ${formatNumber(srm.p_value)} · threshold ${formatNumber(srm.alpha)}`;
+
+  const binary = preview.metric_kind === 'binary';
+  const units = binary ? ' percentage points' : '';
+  const scale = binary ? 100 : 1;
+  document.querySelector('#metric-heading').textContent = health.decision_grade ? 'Primary metric' : 'Primary metric preview';
+  document.querySelector('#metric-reference').textContent = `${preview.metric_id} v${preview.metric_version}`;
+  document.querySelector('#effect-label').textContent = `Candidate (${candidate.variant_id}) minus control (${control.variant_id})`;
+  document.querySelector('#metric-effect').textContent = estimate.difference
+    ? formatDifference(estimate.difference, binary) + units : 'Unavailable';
+  document.querySelector('#interval-label').textContent = `${percentage.format(estimate.confidence)} confidence interval`;
+  document.querySelector('#metric-interval').textContent = estimate.state === 'available'
+    ? `${formatNumber(estimate.lower * scale)} to ${formatNumber(estimate.upper * scale)}${units}` : 'Unavailable';
+  document.querySelector('#metric-population').hidden = estimate.population !== 'observed_only_diagnostic';
+}
+
 function render(iteration, preview) {
   document.querySelector('#iteration-heading').textContent =
     `${iteration.experiment_id} · Iteration ${iteration.experiment_version}`;
   document.querySelector('#readiness').textContent = preview
-    ? { ready: 'Result ready', not_ready: 'Result not ready', invalid: 'Evidence invalid' }[preview.health.state]
+    ? { ready: 'Result ready', not_ready: 'Provisional result', invalid: 'Evidence invalid' }[preview.health.state]
     : 'Analysis preview unavailable';
   document.querySelector('#reasons').replaceChildren(...(preview?.health.reasons ?? []).map(reason => {
     const item = document.createElement('li');
     item.textContent = reasons[reason] ?? reason;
     return item;
   }));
+  renderAnalysis(preview);
   document.querySelector('#variants').replaceChildren(...iteration.variants.map(variant => {
     const arm = preview?.arms.find(arm => arm.variant_id === variant.variant_id);
     const row = document.createElement('tr');
@@ -68,6 +120,9 @@ function render(iteration, preview) {
     label.textContent = `${variant.name} (${variant.variant_id})`;
     row.append(label);
     row.insertCell().textContent = `${variant.pipeline.pipeline_id} v${variant.pipeline.pipeline_version}`;
+    const planned = row.insertCell();
+    planned.className = 'count';
+    planned.textContent = percentage.format(variant.allocation_weight / 10000);
     for (const count of [arm?.assigned, arm?.exposed]) {
       const cell = row.insertCell();
       cell.className = 'count';

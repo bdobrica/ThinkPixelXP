@@ -79,6 +79,17 @@ func GenerateAA(ctx context.Context, seed uint64, n int, unit, kind string) (Pla
 			put("workflows", workflow, 0, map[string]any{"schema_version": "1.0.0", "scope": scope, "workflow_instance_id": workflow, "created_at": "2026-09-12T00:00:00Z", "pinned_assignments": []xp.Assignment{a}})
 		}
 		add("assignment", a, a.AssignedAt)
+		if i%4 != 0 {
+			add("exposure", map[string]any{
+				"assignment_id":  a.AssignmentID,
+				"execution_id":   fmt.Sprintf("execution-%d", i),
+				"exposure_point": "synthetic-outcome",
+				"realized_treatment": map[string]any{
+					"components":          []any{},
+					"protocol_deviations": []any{},
+				},
+			}, "2026-09-12T12:05:00Z")
+		}
 		var value any = rng.Float64() < 0.4
 		if kind == "continuous" {
 			value = math.Round(rng.NormFloat64()*1000) / 1000

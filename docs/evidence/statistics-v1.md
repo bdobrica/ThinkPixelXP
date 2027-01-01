@@ -86,3 +86,21 @@ both arms and matched its CLI preview (198 and 202 assigned, zero exposed, and
 evidence still open). Unauthenticated and wrong-scope list requests returned
 401 and 403 respectively. The browser reused the credential for navigation
 and cleared the token input.
+
+## Phase 8 experiment health and primary metric acceptance
+
+On 2027-01-01, `make verify-experiment-browser` ran the
+[quick start](../experiments.md#quick-start) verbatim with the production CLI,
+disposable PostgreSQL, and Chromium. It published the synthetic iterations
+through the registry API and loaded the plan and ledger projection from
+external files. For the historical iteration, the browser, retained
+projection, and `xp-statistics` agreed on 148 exposed out of 198 assigned to
+control and 152 exposed out of 202 assigned to candidate. Both arms had a
+planned share of 50%. The sample-ratio check passed with a p-value of about
+0.84148 against the plan threshold of 0.0005.
+
+The browser identified candidate B and control A in the effect label. It
+matched the CLI's effect of about −6.33 percentage points and 95% confidence
+interval of −15.79 to 3.30 percentage points. It labeled the estimate
+provisional and explained that evidence was still open. Switching to the
+current iteration hid the historical panel.

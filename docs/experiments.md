@@ -4,8 +4,10 @@ Open the [control plane](control-plane.md)'s `/experiments` page with a scoped
 read credential. Enter your organization, project, and environment once. Pick
 an experiment by name and choose any published iteration. XP labels the current
 iteration and shows the exact pipeline version for each arm of the selected
-iteration. When an analysis preview is configured for that iteration, it shows
-evidence readiness, assigned subjects, and subjects with a recorded exposure.
+iteration. When an analysis preview is configured, the page shows the planned
+allocation, the assignment balance check, and how many assigned subjects were
+exposed in each arm. The primary metric panel shows the candidate-minus-control
+effect and its confidence interval when available.
 
 ## Quick start
 
@@ -57,7 +59,7 @@ jq -r '.projection.references[] | select(.kind=="iterations") | .body_base64 | @
   .experiment_version = 2 | (.variants[] | select(.variant_id=="B") | .pipeline.pipeline_version) = 2' "$dir/aa.json" |
   curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/iterations"
 "$dir/xp-statistics" analyze "$XP_ANALYSIS_PLAN_FILE" "$XP_ANALYSIS_PROJECTION_FILE" > "$dir/result.json"
-jq '{arms:[.arms[] | {variant_id, assigned, exposed}], health:(.health | {state, reasons})}' "$dir/result.json"
+jq '{arms:[.arms[] | {variant_id, assigned, exposed}], health, estimate}' "$dir/result.json"
 printf '\nOpen %s/experiments and use the read token in %s/reader\n' "$origin" "$dir"
 ```
 
@@ -65,14 +67,17 @@ printf '\nOpen %s/experiments and use the read token in %s/reader\n' "$origin" "
    paste the read token, and select **Load experiments**.
 2. Choose **Synthetic A/A (aa)**. **Iteration 2 (current)** shows the candidate
    pinned to `identical v2` and **Analysis preview unavailable**.
-3. Choose **Iteration 1**. Both arms show `identical v1`. The two assigned
-   counts add up to 400 and match the CLI per arm. Both exposure counts are
-   zero. The page reports **Result not ready** and explains that evidence is
-   still open.
+3. Choose **Iteration 1**. Both arms show `identical v1`. Compare the assigned
+   and exposed counts with the CLI. The planned split is 50% per arm and the
+   assignment check reports **No assignment imbalance detected**.
+4. Read **Primary metric preview**. The effect and 95% confidence interval
+   match the CLI's estimate, rounded for display and expressed in percentage
+   points for the binary metric. The page labels the result provisional and
+   explains that evidence completeness has yet to be verified.
 
-Use the same page to switch experiments or iterations. The credential stays in
-page memory. Reopening an iteration URL starts with the scope filled in and asks
-for a read token.
+Keep the quick-start shell open while inspecting the page. Use the same page to
+switch experiments or iterations. The credential stays in page memory. Reopening
+an iteration URL starts with the scope filled in and asks for a read token.
 
 ## Configure an analysis preview
 

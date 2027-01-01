@@ -41,6 +41,18 @@ button:disabled { opacity: 0.7; cursor: wait; }
 .readiness { padding: 0.75rem 1rem; border-inline-start: 4px solid #587b9b; background: #edf3fa; }
 #reasons { margin: 0.25rem 0 0; padding-inline-start: 1.2rem; }
 #reasons:empty { display: none; }
+#analysis-details:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 1rem;
+  margin-block-start: 1rem;
+}
+.analysis-card { border: 1px solid #d5deea; border-radius: 0.5rem; padding: 0.9rem 1rem; overflow-wrap: anywhere; }
+.analysis-card p { margin: 0.25rem 0 0; }
+.analysis-card dl { margin: 0.65rem 0 0; }
+.analysis-card dt, .detail { color: #435873; font-size: 0.875rem; }
+.analysis-card dd { margin: 0 0 0.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.analysis-card dd:last-child { margin-bottom: 0; }
 .table-wrap { margin-block-start: 1rem; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 caption { text-align: left; padding-block-end: 0.55rem; color: #435873; font-size: 0.875rem; }

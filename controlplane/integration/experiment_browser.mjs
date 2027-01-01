@@ -35,6 +35,9 @@ assert.deepEqual({ ...preview, evaluated_at: cli.evaluated_at }, cli);
 assert.equal(cli.health.decision_grade, false);
 assert.equal(cli.health.state, 'not_ready');
 assert.ok(cli.health.reasons.includes('evidence_not_closed'));
+assert.equal(cli.health.srm.state, 'pass');
+assert.equal(cli.estimate.state, 'available');
+assert.equal(cli.estimate.population, 'itt');
 assert.equal(cli.arms.reduce((sum, arm) => sum + arm.assigned, 0), 400);
 
 const { send, attach, close } = launchChromium(executable, directory);
@@ -74,6 +77,7 @@ try {
   assert.equal(await page("document.querySelector('#iteration-choice').value"), '2');
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'aa · Iteration 2');
   assert.equal(await page("document.querySelector('#readiness').textContent"), 'Analysis preview unavailable');
+  assert.equal(await page("document.querySelector('#analysis-details').hidden"), true);
   assert.match(await page("document.querySelector('#variants [data-variant=B]').innerText"), /identical v2/);
   await page(`
     (() => {
@@ -84,8 +88,30 @@ try {
   `);
   await waitFor('the historical iteration overview', () => page("!document.querySelector('#overview').hidden"));
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'aa · Iteration 1');
-  assert.equal(await page("document.querySelector('#readiness').textContent"), 'Result not ready');
+  assert.equal(await page("document.querySelector('#readiness').textContent"), 'Provisional result');
   assert.match(await page("document.querySelector('#reasons').innerText"), /Evidence is still open/);
+  assert.equal(await page("document.querySelector('#analysis-details').hidden"), false);
+  assert.equal(await page("document.querySelector('#assignment-status').textContent"), 'No assignment imbalance detected');
+  const displayedSRM = await page("document.querySelector('#assignment-statistic').textContent");
+  const srmValues = /^p-value ([0-9.]+) · threshold ([0-9.]+)$/.exec(displayedSRM);
+  assert.ok(srmValues);
+  assert.ok(Math.abs(Number(srmValues[1]) - cli.health.srm.p_value) < 0.000001);
+  assert.equal(Number(srmValues[2]), cli.health.srm.alpha);
+  assert.equal(await page("document.querySelector('#metric-heading').textContent"), 'Primary metric preview');
+  assert.equal(await page("document.querySelector('#metric-reference').textContent"), `${cli.metric_id} v${cli.metric_version}`);
+  assert.equal(await page("document.querySelector('#effect-label').textContent"),
+    `Candidate (${plan.candidate_variant}) minus control (${plan.control_variant})`);
+  assert.equal(await page("document.querySelector('#interval-label').textContent"), `${cli.estimate.confidence * 100}% confidence interval`);
+  const effect = 100 * Number(cli.estimate.difference.numerator) / Number(cli.estimate.difference.denominator);
+  assert.notEqual(effect, 0);
+  const displayedEffect = await page("document.querySelector('#metric-effect').textContent");
+  assert.match(displayedEffect, /^-?[0-9.]+ percentage points$/);
+  assert.ok(Math.abs(parseFloat(displayedEffect) - effect) < 0.0001);
+  const displayedInterval = await page("document.querySelector('#metric-interval').textContent");
+  assert.match(displayedInterval, /^-?[0-9.]+ to -?[0-9.]+ percentage points$/);
+  const [lower, upper] = displayedInterval.split(' to ').map(parseFloat);
+  assert.ok(Math.abs(lower - 100 * cli.estimate.lower) < 0.0001);
+  assert.ok(Math.abs(upper - 100 * cli.estimate.upper) < 0.0001);
   assert.equal(await page("document.querySelector('#read-token').value"), '');
   assert.equal(await page(`location.href.includes(${JSON.stringify(token)})`), false);
   const rows = await page(`
@@ -102,10 +128,19 @@ try {
     const units = projection.units.filter(unit => unit.variant_id === variant);
     assert.equal(count.assigned, units.length);
     assert.equal(count.exposed, units.filter(unit => unit.exposure_event_ids.length > 0).length);
-    assert.equal(count.exposed, 0);
+    assert.ok(count.exposed > 0 && count.exposed < count.assigned);
     assert.deepEqual(pinned.pipeline, { pipeline_id: 'identical', pipeline_version: 1 });
-    assert.deepEqual(cells, [`${pinned.name} (${variant})`, 'identical v1', String(count.assigned), String(count.exposed)]);
+    assert.deepEqual(cells, [`${pinned.name} (${variant})`, 'identical v1', '50%', String(count.assigned), String(count.exposed)]);
   }
+  await page(`
+    (() => {
+      const iteration = document.querySelector('#iteration-choice');
+      iteration.value = '2';
+      iteration.dispatchEvent(new Event('change'));
+    })()
+  `);
+  await waitFor('the current iteration overview again', () => page("!document.querySelector('#overview').hidden"));
+  assert.equal(await page("document.querySelector('#analysis-details').hidden"), true);
 } finally {
   await close();
 }

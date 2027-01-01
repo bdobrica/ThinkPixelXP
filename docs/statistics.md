@@ -30,10 +30,13 @@ The library checks digest binding and watermarks; implementing and securing the
 attestation store is deployment work. There is deliberately no CLI flag for
 claiming closure. Assignment and traffic continue independently of statistics.
 
-The [read-only experiment overview](experiments.md) shows the published
-pipeline pins and the same preview health and counts from a configured plan
-and complete projection. The preview counts subjects with at least one valid
-exposure, grouped by assigned variant.
+The [experiment overview](experiments.md) shows each arm's planned allocation
+and the CLI's assignment balance check. It counts subjects with at least one
+valid exposure, grouped by assigned variant. The primary metric panel displays
+the CLI's candidate-minus-control estimate and confidence interval. Binary
+results are shown in percentage points and continuous results in metric units.
+The browser labels provisional results using the same evidence health and
+reasons as the CLI.
 
 ## Synthetic A/A and verification
 
@@ -49,9 +52,11 @@ make verify-statistics PYTHON=.venv/bin/python
 
 `xp-aa SEED N UNIT KIND` emits a synthetic `{plan, projection}` bundle. Supported units
 are request, user, session and workflow_instance; kinds are binary and continuous;
-N is 1–10,000. Both arms reference the same pipeline. Production-purpose evidence
-exists only in the isolated `aa-synthetic` qualification scope so the ordinary ITT
-path is exercised; the generator never contacts or publishes to production systems.
+N is 1–10,000. Both arms reference the same pipeline. The fixture records
+exposures for a subset of subjects and outcomes for all assigned subjects.
+Production-purpose evidence exists only in the isolated `aa-synthetic`
+qualification scope so the fixture exercises the ordinary ITT path. The
+generator never contacts or publishes to production systems.
 Use a JSON tool to split the bundle into files if needed. No generated subject IDs
 or random outcomes come from real users.
 

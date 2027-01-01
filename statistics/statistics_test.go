@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/big"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -106,8 +107,12 @@ func TestRepeatedSpansThroughLedger(t *testing.T) {
 	for _, f := range p.Facts {
 		records = append(records, backbone.Record{Body: f.Envelope, ReceivedAt: time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC)})
 	}
+	unexposed := slices.IndexFunc(p.Units, func(unit ledger.Unit) bool { return len(unit.ExposureIDs) == 0 })
+	if unexposed < 0 {
+		t.Fatal("fixture must include an unexposed subject")
+	}
+	u := p.Units[unexposed]
 	for i := 0; i < 100; i++ {
-		u := p.Units[0]
 		e := map[string]any{"schema_version": "1.0.0", "scope": plan.Scope, "event_id": fmt.Sprintf("span-exposure-%d", i), "event_type": "exposure", "producer_id": "aa-generator", "execution_purpose": "production", "occurred_at": "2026-09-12T12:30:00Z", "trace": map[string]any{"trace_id": "11111111111111111111111111111111", "span_id": fmt.Sprintf("%016x", i+1)}, "payload": map[string]any{"assignment_id": u.AssignmentID, "execution_id": fmt.Sprintf("execution-%d", i), "exposure_point": "runtime.started", "realized_treatment": map[string]any{"components": []any{map[string]any{"component_id": "runtime", "role": "runtime", "artifact": xp.ArtifactReference{Digest: Digest(map[string]any{}), MediaType: "application/json"}}}, "protocol_deviations": []any{}}}}
 		records = append(records, backbone.Record{Body: wire(e), ReceivedAt: time.Date(2026, 9, 14, 0, 0, 0, 0, time.UTC)})
 	}
@@ -117,7 +122,8 @@ func TestRepeatedSpansThroughLedger(t *testing.T) {
 	}
 	q.Revision = 2
 	r := analyze(t, plan, q, closed{plan.AnalysisAt})
-	if len(q.Units) != 400 || r.Health.SRM.Counts != baseline.Health.SRM.Counts || Digest(r.Estimate) != Digest(baseline.Estimate) || r.Arms[0].Exposed+r.Arms[1].Exposed != 1 || !r.Health.DecisionGrade {
+	wantExposed := baseline.Arms[0].Exposed + baseline.Arms[1].Exposed + 1
+	if len(q.Units) != 400 || r.Health.SRM.Counts != baseline.Health.SRM.Counts || Digest(r.Estimate) != Digest(baseline.Estimate) || r.Arms[0].Exposed+r.Arms[1].Exposed != wantExposed || !r.Health.DecisionGrade {
 		t.Fatal("repeated spans changed analysis", r)
 	}
 }

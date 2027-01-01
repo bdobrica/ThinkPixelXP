@@ -29,6 +29,24 @@
         <h3 id="readiness"></h3>
         <ul id="reasons"></ul>
       </div>
+      <div id="analysis-details" hidden>
+        <div class="analysis-card" role="group" aria-labelledby="assignment-heading">
+          <h3 id="assignment-heading">Assignment balance</h3>
+          <p id="assignment-status"></p>
+          <p id="assignment-statistic" class="detail"></p>
+        </div>
+        <div class="analysis-card" role="group" aria-labelledby="metric-heading">
+          <h3 id="metric-heading"></h3>
+          <p id="metric-reference" class="detail"></p>
+          <dl>
+            <dt id="effect-label"></dt>
+            <dd id="metric-effect"></dd>
+            <dt id="interval-label"></dt>
+            <dd id="metric-interval"></dd>
+          </dl>
+          <p id="metric-population" class="detail" hidden>Diagnostic estimate based on subjects with usable outcomes.</p>
+        </div>
+      </div>
       <div class="table-wrap" role="region" aria-label="Variant comparison" tabindex="0">
         <table>
           <caption>Assigned and exposed subjects in the analysis population</caption>
@@ -36,6 +54,7 @@
             <tr>
               <th scope="col">Variant</th>
               <th scope="col">Pinned pipeline</th>
+              <th scope="col" class="count">Planned share</th>
               <th scope="col" class="count">Assigned</th>
               <th scope="col" class="count">Exposed</th>
             </tr>
