@@ -34,6 +34,7 @@ identity only and does not grant Run authority or membership in other components
 | GET `/experiments/{id}` | Read the experiment record. |
 | GET `/{collection}/{id}/{version}` | Read a published pipeline, metric, evaluator, dataset, or iteration. |
 | PUT `/experiments/{id}/state` | Pause/resume/ramp the explicitly named active iteration. |
+| GET `/iterations/{id}/{version}/preview` | Read a configured analysis preview for that exact published iteration. |
 | GET `/snapshot` | Read the current DecisionSnapshot. |
 | GET `/snapshots/{snapshot_id}` | Read an immutable historical snapshot. |
 | GET `/audit` | Read ordered scope-local audit records. |
@@ -86,6 +87,19 @@ There is no draft-editing API or experiment metadata-update API in this initial
 release. Prepare definitions locally and POST the final published record. The
 baseline semantic contract permits mutable experiment display metadata, but does
 not require an editing endpoint. Audit reads are initially unpaginated.
+
+## Experiment overview
+
+The same-origin browser at `/experiments` loads a published iteration and its
+optional preview through the scope-authorized GET routes. The preview route
+returns the existing [AnalysisResult 1.0.0](../../contracts/statistics/v1/result.schema.json)
+payload. The operator supplies a trusted plan and complete ledger projection
+at process startup. XP runs the same analyzer as the CLI without a closure
+source. Reads require a matching scope, iteration ID, and version, plus an
+exact match between the retained and published iteration documents. A missing
+iteration or preview returns 404. A different retained definition returns 409.
+Preview responses contain aggregate counts for the plan's enrollment population.
+The browser receives no subject-level projection data.
 
 ## Transactions and storage
 

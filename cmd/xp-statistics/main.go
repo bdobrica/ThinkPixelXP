@@ -11,44 +11,16 @@ import (
 	"os"
 	"time"
 
-	"thinkpixelxp/contracts"
-	"thinkpixelxp/ledger"
 	xp "thinkpixelxp/sdk/go/assignment"
 	"thinkpixelxp/statistics"
 )
-
-func read(path, schema string, out any) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return errors.New("cannot open analysis input")
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, (64<<20)+1))
-	if err != nil || len(b) > 64<<20 {
-		return errors.New("analysis input exceeds bounds or cannot be read")
-	}
-	v, err := contracts.Validate(schema, b)
-	if err != nil {
-		return errors.New("analysis input violates contract")
-	}
-	// Normalize schema-valid JSON integer notation before decoding Go integers.
-	b, err = json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, out)
-}
 
 func run(args []string, output io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	if len(args) == 3 && args[0] == "analyze" {
-		var p statistics.Plan
-		var s ledger.Projection
-		if err := read(args[1], statistics.PlanSchema, &p); err != nil {
-			return err
-		}
-		if err := read(args[2], "urn:thinkpixel:xp:ledger-projection:1.0.0", &s); err != nil {
+		p, s, err := statistics.ReadPreviewInputs(args[1], args[2])
+		if err != nil {
 			return err
 		}
 		scope := xp.Scope{OrganizationID: os.Getenv("XP_ORGANIZATION_ID"), ProjectID: os.Getenv("XP_PROJECT_ID"), EnvironmentID: os.Getenv("XP_ENVIRONMENT_ID")}

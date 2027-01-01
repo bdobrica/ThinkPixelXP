@@ -520,10 +520,14 @@ Exit criteria:
 
 ## Phase 8 — product/UI and hardening
 
+The [experiment overview](docs/experiments.md) reads published iteration pins
+and displays assigned and exposed subjects with evidence readiness from an
+operator-supplied statistics preview.
+
 Deliver:
 
-- experiment definition view;
-- experiment health/result view;
+- experiment list and navigation to published iterations;
+- expanded experiment health and primary metric result view;
 - operational telemetry;
 - offline A/B comparison;
 - shadow comparison;

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Experiment overview · ThinkPixelXP</title>
+  <link rel="stylesheet" href="/experiments.css">
+  <script type="module" src="/experiments.js"></script>
+</head>
+<body>
+  <header class="masthead"><div class="container">ThinkPixelXP</div></header>
+  <main class="container">
+    <h1>Experiment overview</h1>
+    <form id="lookup" autocomplete="off">
+      <label>Organization ID <input name="organization" required></label>
+      <label>Project ID <input name="project" required></label>
+      <label>Environment ID <input name="environment" required></label>
+      <label>Experiment ID <input name="experiment" required></label>
+      <label>Iteration <input name="version" type="number" min="1" max="2147483647" required></label>
+      <label>Read token <input id="read-token" type="password" required></label>
+      <button type="submit">Open iteration</button>
+    </form>
+    <p id="message" role="status"></p>
+    <section id="overview" aria-labelledby="iteration-heading" hidden>
+      <h2 id="iteration-heading"></h2>
+      <div class="readiness" role="status">
+        <h3 id="readiness"></h3>
+        <ul id="reasons"></ul>
+      </div>
+      <div class="table-wrap" role="region" aria-label="Variant comparison" tabindex="0">
+        <table>
+          <caption>Assigned and exposed subjects in the analysis population</caption>
+          <thead>
+            <tr>
+              <th scope="col">Variant</th>
+              <th scope="col">Pinned pipeline</th>
+              <th scope="col" class="count">Assigned</th>
+              <th scope="col" class="count">Exposed</th>
+            </tr>
+          </thead>
+          <tbody id="variants"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -352,7 +352,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 ## P1 — UI
 
 - [ ] Experiments list.
-- [ ] Experiment definition/immutable iteration view.
 - [ ] Health panel: SRM / exposure coverage / metric freshness.
 - [ ] Primary metric A/B result.
 - [ ] Guardrail metrics.
@@ -361,7 +360,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 - [ ] Offline A/B comparison.
 - [ ] Shadow comparison.
 - [ ] Trace drill-down by experiment/variant/outcome.
-- [ ] Assignment/exposure counts.
 - [ ] Audit history.
 
 ---

@@ -53,5 +53,5 @@ class ControlContractTests(unittest.TestCase):
                     check(child)
 
         check(api)
-        self.assertEqual(len(api["paths"]), 17)
+        self.assertEqual(len(api["paths"]), 18)
         self.assertEqual(api["security"], [{"Bearer": []}])

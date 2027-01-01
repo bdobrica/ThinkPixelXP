@@ -15,6 +15,7 @@ The executable reads these environment variables:
 | `XP_CREDENTIALS_FILE` | Protected external JSON file containing scoped service credentials. |
 | `XP_ARTIFACT_BACKEND` | `directory` (default) or opt-in `s3`; see the [storage guide](storage.md). |
 | `XP_ARTIFACT_ROOT` | Required for directory mode: trusted organization/project/environment/digest-hex hierarchy. |
+| `XP_ANALYSIS_PLAN_FILE`, `XP_ANALYSIS_PROJECTION_FILE` | Optional pair of trusted input files for the [experiment overview](experiments.md). Restart to load a new preview. |
 | `XP_LISTEN` | Bind address; defaults to `127.0.0.1:8080`. |
 | `XP_TLS_CERT_FILE`, `XP_TLS_KEY_FILE` | TLS serving certificate and private-key paths. |
 | `XP_ALLOW_LOOPBACK_HTTP=1` | Explicit local-development exception; binding must be a loopback IP. |

@@ -62,11 +62,24 @@ func run() error {
 	if err != nil {
 		return errors.New("artifact backend configuration invalid")
 	}
+	handler := cp.Handler{Service: &cp.Service{Repository: repo, Artifacts: resolver}, Auth: tokens}
+	planFile, projectionFile := os.Getenv("XP_ANALYSIS_PLAN_FILE"), os.Getenv("XP_ANALYSIS_PROJECTION_FILE")
+	if planFile != "" || projectionFile != "" {
+		if planFile == "" || projectionFile == "" {
+			return errors.New("analysis preview requires both plan and projection files")
+		}
+		prepare, done := context.WithTimeout(ctx, 2*time.Minute)
+		handler.Preview, err = cp.LoadAnalysisPreview(prepare, planFile, projectionFile)
+		done()
+		if err != nil {
+			return err
+		}
+	}
 	address := os.Getenv("XP_LISTEN")
 	if address == "" {
 		address = "127.0.0.1:8080"
 	}
-	server := &http.Server{Addr: address, Handler: cp.Handler{Service: &cp.Service{Repository: repo, Artifacts: resolver}, Auth: tokens}, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
+	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	go func() {
 		<-ctx.Done()
 		shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)

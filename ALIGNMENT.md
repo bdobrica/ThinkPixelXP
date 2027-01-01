@@ -64,8 +64,10 @@ The [statistics contract](docs/contracts/statistics.md) consumes one trusted sco
 ledger generation and separates fixed-horizon treatment estimates from experiment
 health. A replaceable closure adapter attests immutable plan registration and
 evidence completeness; neither a trace, derived table nor wall clock supplies that
-authority. The preview CLI cannot self-approve closure. Statistical decision-grade
-status is not lifecycle, governance or Run authorization and never stops traffic.
+authority. The preview CLI and the scope-authorized [experiment overview](docs/experiments.md)
+compute previews from trusted ledger exports under the same evidence-closure
+rules. Statistical decision-grade status is not lifecycle, governance or Run
+authorization and never stops traffic.
 
 The [operational breaker contract](docs/contracts/breakers.md) adds an opt-in,
 deny-only exposure gate with one durable reservation/pause authority per scoped

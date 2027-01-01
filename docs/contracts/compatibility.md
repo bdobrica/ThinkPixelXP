@@ -87,6 +87,9 @@ semantics and trusted closure port. Historical semantic, assignment, ledger and
 analytical releases are unchanged. No migration or historical event rewrite is
 required. Readers reject unknown releases/fields, retain explicit control/candidate
 ordering and distinguish estimate availability from decision-grade health.
+The optional [control-plane preview read](control-plane.md#experiment-overview)
+serves AnalysisResult 1.0.0 through a new scoped GET route. Existing endpoints,
+schemas, and stored documents retain their formats.
 
 Operational breaker Policy/Event `1.0.0` is an independent opt-in release under
 `contracts/breakers/v1/`. Its [contract](breakers.md) and separate JetStream subjects

@@ -58,3 +58,18 @@ new ClickHouse statistical query adapter, broker/database migration or live-prov
 check was performed for this change. Existing live integrations are skipped by
 ordinary Go tests unless their environment variables are provided. The CLI is
 preview-only and no statistical result authorizes a Run or stops traffic.
+
+## Phase 8 experiment overview acceptance
+
+On 2027-01-01, `make verify-experiment-browser` ran the
+[quick start](../experiments.md#quick-start) verbatim with the production
+`xp-control` and `xp-statistics` binaries, disposable PostgreSQL, Chromium,
+and the existing A/A bundle (seed 7, 400 binary user units). The registry and
+browser showed variants A and B pinned to `identical` version 1. The browser,
+ledger projection, and CLI agreed on 198 assigned to A and 202 to B, with zero
+exposed subjects in both arms. The CLI and scoped preview returned
+`not_ready` with `evidence_not_closed`, and the page explained the open evidence.
+The preview returned 401 without a credential and 403 with a credential for
+another scope. The browser cleared the credential after use and left it out of
+the page URL. The existing shadow comparison browser acceptance also passed
+with the shared Chromium test helper.

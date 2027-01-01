@@ -46,6 +46,7 @@ func (t Tokens) Authorize(r *http.Request, scope xp.Scope, write bool) (string, 
 type Handler struct {
 	Service *Service
 	Auth    Authorizer
+	Preview *AnalysisPreview
 }
 
 func ETag(body []byte) string {
@@ -73,6 +74,9 @@ func writeError(w http.ResponseWriter, err error) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
 }
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if serveExperimentView(w, r) {
+		return
+	}
 	w.Header().Set("Cache-Control", "private, no-cache")
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if len(parts) < 7 || parts[0] != "v1" || parts[1] != "organizations" || parts[3] != "projects" || parts[5] != "environments" {
@@ -110,6 +114,15 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case len(parts) == 9 && parts[7] == "experiments":
 			out, err = h.Service.Get(r.Context(), scope, Experiments, parts[8], 0)
+		case len(parts) == 11 && parts[7] == "iterations" && parts[10] == "preview":
+			w.Header().Set("Cache-Control", "no-store")
+			var v int64
+			v, err = strconv.ParseInt(parts[9], 10, 32)
+			if err == nil && v > 0 && ValidID(parts[8]) {
+				out, err = h.Preview.get(r.Context(), h.Service, scope, parts[8], v)
+			} else {
+				err = ErrInvalid
+			}
 		case len(parts) == 10 && parts[7] != "experiments":
 			var v int64
 			v, err = strconv.ParseInt(parts[9], 10, 32)

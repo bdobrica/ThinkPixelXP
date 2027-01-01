@@ -30,6 +30,11 @@ The library checks digest binding and watermarks; implementing and securing the
 attestation store is deployment work. There is deliberately no CLI flag for
 claiming closure. Assignment and traffic continue independently of statistics.
 
+The [read-only experiment overview](experiments.md) shows the published
+pipeline pins and the same preview health and counts from a configured plan
+and complete projection. The preview counts subjects with at least one valid
+exposure, grouped by assigned variant.
+
 ## Synthetic A/A and verification
 
 Generate A/A fixtures with the source-only `xp-aa` tool. Supply the generated
@@ -71,6 +76,6 @@ Independent numerical references: [SciPy Welch t-test and confidence interval](h
 and [Microsoft's SRM diagnostic guidance](https://www.microsoft.com/en-us/research/articles/diagnosing-sample-ratio-mismatch-in-a-b-testing/).
 
 Verification evidence and explicit deployment limits live in
-[statistics-v1.md](evidence/statistics-v1.md). Production closure storage, authenticated
+[statistics-v1.md](evidence/statistics-v1.md). Production closure storage, live analytics-backed
 query serving, late-correction/retraction workflows, throughput qualification,
 guardrail inference and sequential methods are not supplied by this release.

@@ -48,7 +48,8 @@ func TestPreview(t *testing.T) {
 	if err := os.WriteFile(plan, []byte(`{"schema_version":"1.0.0","schema_version":"1.0.0"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := read(plan, statistics.PlanSchema, &p); err == nil {
+	t.Setenv("XP_PROJECT_ID", p.Scope.ProjectID)
+	if err := run([]string{"analyze", plan, projection}, &output); err == nil {
 		t.Fatal("duplicate fields accepted")
 	}
 	if err := run([]string{"analyze", plan, projection, "claim-closed"}, &output); err == nil {
