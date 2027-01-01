@@ -32,7 +32,7 @@ func TestShadowQuickStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocks := quickStart(t, root, "shadow-acceptance")
+	blocks := quickStart(t, filepath.Join(root, "docs/shadow.md"), "shadow-acceptance")
 
 	traces, tracesURL, provider := startTraceBackend(t)
 
@@ -176,13 +176,13 @@ func TestShadowQuickStart(t *testing.T) {
 	}
 }
 
-func quickStart(t *testing.T, root, marker string) [2]string {
+func quickStart(t *testing.T, path, marker string) [2]string {
 	t.Helper()
-	example := read(t, filepath.Join(root, "docs/shadow.md"))
+	example := read(t, path)
 	_, section, opened := strings.Cut(string(example), "<!-- "+marker+" -->")
 	section, _, closed := strings.Cut(section, "<!-- /"+marker+" -->")
 	if !opened || !closed {
-		t.Fatal("shadow acceptance commands are missing from the quick start")
+		t.Fatal("acceptance commands are missing from the quick start")
 	}
 	blocks := strings.Split(section, "```")
 	if len(blocks) != 5 {

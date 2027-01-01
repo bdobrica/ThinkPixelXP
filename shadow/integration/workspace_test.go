@@ -24,7 +24,7 @@ func TestWorkspaceShadowQuickStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocks := quickStart(t, root, "workspace-shadow-acceptance")
+	blocks := quickStart(t, filepath.Join(root, "docs/shadow.md"), "workspace-shadow-acceptance")
 	traces, tracesURL, provider := startTraceBackend(t)
 	control, candidate, registry := startShadowRegistry(t, root)
 	buildShadow(t, root, dir)

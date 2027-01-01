@@ -490,12 +490,16 @@ Assignment/ITT and statistical stopping remain unchanged. See
 [ADR 0009](docs/adr/0009-operational-circuit-breakers.md), the
 [contract](docs/contracts/breakers.md) and [integration guide](docs/breakers.md).
 
-Remaining integration work: authenticate production assignment/execution ownership
-and operator roles, enforce provider resource bounds and cancellation, route all
-protected workers to one accounting authority, and provision operational stream
-ACLs/consumers. Distributed reservation coordination, policy migration, retention,
-billing reconciliation and remote process termination are not supplied by this
-reference implementation. No circuit breaker result grants Run authority.
+The [protected serving lane](docs/breakers.md#quick-start-for-one-serving-cost-trip)
+binds a production assignment and live runtime execution to one published
+variant and its breaker policy. The serving acceptance verifies pre-dispatch
+cost denial, runtime cancellation and operator lookup of the durable trip.
+
+Remaining integration work includes governed runtime/provider pre-effect
+reservations and cancellation, routing multiple protected workers to one owner,
+and provisioning operational stream ACLs, delivery and operator resume.
+Distributed reservation coordination, policy migration, retention, billing
+reconciliation and remote process termination remain follow-up work.
 
 Exit criteria:
 

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"thinkpixelxp/breakers"
 	"thinkpixelxp/contracts"
 	cp "thinkpixelxp/controlplane"
 	xp "thinkpixelxp/sdk/go/assignment"
@@ -42,6 +44,7 @@ type server struct {
 	scope                            xp.Scope
 	control, candidate               runtime
 	session                          *sessionConfig
+	breaker                          *breakerLane
 	serveKey, inspectKey             [32]byte
 	requestTimeout, candidateTimeout time.Duration
 	tracer                           trace.Tracer
@@ -80,6 +83,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.serve(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/breakers/reservations" && s.breaker != nil:
+		s.breaker.reserveStep(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/breakers/audit" && s.breaker != nil:
+		if !authorized(r, s.inspectKey) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		s.breaker.audit(w, r)
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/comparisons/") && s.journal != nil:
 		if !authorized(r, s.inspectKey) {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -111,6 +122,22 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
 	defer cancel()
 	req := s.newTurn(ctx, s.control, "production", "runtime_authorized", input.Input)
+	var protected *protectedExecution
+	if s.breaker != nil {
+		var ok bool
+		protected, ok = s.breaker.begin(ctx, req.Execution)
+		if !ok {
+			http.Error(w, "assigned variant unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		defer s.breaker.end(protected)
+		w.Header().Set("X-XP-Execution-ID", req.Execution)
+		if s.breaker.reserve(protected, req.Execution+".admit", breakers.Usage{}) != nil {
+			http.Error(w, "assigned variant unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		ctx = protected.ctx
+	}
 	ctx, span := s.start(ctx, req)
 	defer span.End()
 	var session *sessionTurn
@@ -119,6 +146,11 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			ShadowRequested: input.Shadow && s.journal != nil, Turn: req}
 	}
 	control, correlation, ok := s.execute(ctx, req, s.control, session)
+	if protected != nil && (errors.Is(context.Cause(protected.ctx), breakers.ErrDenied) ||
+		ok && control.Outcome == "completed" && s.breaker.reserve(protected, req.Execution+".expose", breakers.Usage{}) != nil) {
+		http.Error(w, "assigned variant unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	if !ok || control.Outcome != "completed" {
 		http.Error(w, "control turn unavailable", http.StatusBadGateway)
 		return

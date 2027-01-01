@@ -94,3 +94,51 @@ hard 64 MiB serialized-state bound. Capacity checks retain room for trip/pause
 audit before admitting new reservations; no eviction is implicit. Filesystem
 quotas/backups must also account for bbolt overhead. Corruption, lost state and
 clock trust are operational incidents, not reasons to bootstrap an empty budget.
+
+## Protected serving lane
+
+The optional [serving release](../../contracts/breakers/v1/serving.schema.json)
+uses the normal `POST /v1/turns` serving endpoint for one stateless production
+variant. The serving credential is bound to the exact Subject in an
+operator-installed eligibility artifact. XP verifies the artifact digest against
+the scoped published snapshot and obtains and retains the production assignment
+through the local SDK. Only the assigned experiment version, variant and pipeline
+matching the installed policy can run in the lane. Unassigned and differently
+assigned subjects are withheld. The verified registry manifest MUST pin the
+exact policy bytes as an `application/json` guardrail artifact. This lane uses
+USD micro-units, consistent with stateless runtime turns.
+
+The runtime receives `POST /v1/pipeline-turns` with
+`urn:thinkpixel:xp:breakers-serving:1.0.0#/$defs/Turn`. Its `turn` member is
+the existing stateless production Turn. The runtime verifies its existing
+deployment identity, manifest, scope, cost ceiling and deadline and returns
+the existing stateless Receipt. A runtime that cannot enforce this binding
+MUST reject the protected envelope before effects. The lane MUST route only
+to the trusted deployment configured for this contract.
+
+Before each protected agent, model, or tool effect, the runtime calls
+`POST /v1/breakers/reservations` with the serving release's `Reservation`
+and the dedicated control runtime credential, using an independently configured
+XP origin. The callback credential and execution ID never go to the model,
+tool provider, or untrusted harness. XP authenticates the runtime principal
+and binds the execution ID to the active serving request and its retained
+assignment. The reservation does not carry an assignment, currency, scope,
+policy, or actor claim. `step_id` is stable within that execution and identifies
+one possible effect. HTTP 204 admits its bounded usage. Any other status or
+transport error MUST stop the runtime before dispatch. The runtime MUST
+deduplicate admitted effects, propagate turn cancellation and independently
+enforce its own authorization, provider bounds, cost ceiling and deadline.
+
+XP checks the gate before dispatch and again before returning a completed
+reply. A gate error during a live reservation cancels the turn RPC.
+Withheld turns return HTTP 503. Once an execution is bound to an assignment,
+the response includes `X-XP-Execution-ID`. A separately authenticated
+`GET /v1/breakers/audit` returns the ordered existing Event documents as a JSON
+array. The audit includes the execution and assignment IDs on the trip event.
+The serving and runtime credentials have no audit access.
+
+This adapter uses synchronous context cancellation and retains the trip/pause
+outbox for operational delivery. Serving has no resume or event drain endpoint.
+JetStream delivery and operator resume require a separate deployment integration.
+The current ThinkPixelAR adapter has its own existing budgets and requires
+integration with the protected serving release before it can serve this lane.

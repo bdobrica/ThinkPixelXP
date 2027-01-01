@@ -60,6 +60,8 @@ a completed trial and inspect its decision path, see the [judge quick start](doc
 Set up a [scoped shadow integration](docs/shadow.md) and
 [inspect a candidate beside its control in the browser](docs/shadow.md#quick-start-for-the-browser-comparison),
 or [try an isolated candidate workspace write](docs/shadow.md#quick-start-for-one-workspace-write).
+Use the [serving breaker quick start](docs/breakers.md#quick-start-for-one-serving-cost-trip)
+to stop an over-budget turn and look up its trip by execution ID.
 
 ## Key concepts
 

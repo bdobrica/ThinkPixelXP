@@ -47,3 +47,29 @@ uncooperative provider. Actual invoices are not reconciled; reservations are not
 statistical measurements. Broker deduplication does not replace durable event-ID
 identity checks in downstream consumers. No live provider, ThinkPixelAR deployment,
 distributed failover, billing integration or production kill switch was tested.
+
+## Protected serving cost trip
+
+On 2027-01-01, `TestServingBreakerQuickStart` built the production `xp-shadow`,
+provisioned the breaker with its operator command, and ran both shell blocks
+from the [serving quick start](../breakers.md#quick-start-for-one-serving-cost-trip)
+verbatim. The registry, runtime, provider, credentials and scoped files were
+disposable external fixtures.
+
+- Variant A's production assignment pinned pipeline `support` version 1 and
+  matched the assignment ID on the trip event.
+- The runtime had a 40 USD micros cost ceiling. Its first reservation of
+  10 USD micros passed. Its second reservation of 15 was denied under the
+  20 USD micros breaker cap. The separate provider endpoint counted one call.
+- The runtime observed cancellation on its serving request. XP returned
+  HTTP 503 with the execution ID, and the operator read the matching
+  `max_cost_per_execution` trip and the latched pause. The serving credential
+  could not read the operator audit.
+- Restarting the process reopened the same breaker store. It returned the
+  same audit and withheld the next turn before runtime dispatch.
+
+The focused acceptance, `make verify` and `make verify-shadow-browser` passed.
+
+Qualification covers the single-owner serving integration with a disposable
+provider. Governed ThinkPixelAR and LLMGW integration, outbox delivery, and
+operator resume remain open for this serving lane.

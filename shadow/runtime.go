@@ -79,6 +79,7 @@ type runtime struct {
 	token         string
 	pipeline      xp.PipelineReference
 	digest        string
+	guardrails    []string
 	cap           uint64
 	workspaceFile string
 	diagnostics   bool
@@ -116,9 +117,19 @@ func bind(ctx context.Context, cfg runtimeConfig, scope xp.Scope, registry *tran
 	var identity struct {
 		Scope xp.Scope `json:"scope"`
 		xp.PipelineReference
+		Components []struct {
+			Role     string               `json:"role"`
+			Artifact xp.ArtifactReference `json:"artifact"`
+		} `json:"components"`
 	}
 	if !decode(contracts.Semantic+"PipelineManifest", raw, &identity) || identity.Scope != scope || identity.PipelineReference != p {
 		return runtime{}, errors.New("published pipeline identity mismatch")
+	}
+	var guardrails []string
+	for _, component := range identity.Components {
+		if component.Role == "guardrail" && component.Artifact.MediaType == "application/json" {
+			guardrails = append(guardrails, component.Artifact.Digest)
+		}
 	}
 	u.Path = "/v1/pipeline-turns"
 	port := u.Port()
@@ -133,7 +144,7 @@ func bind(ctx context.Context, cfg runtimeConfig, scope xp.Scope, registry *tran
 		return runtime{}, errors.New("invalid runtime port")
 	}
 	return runtime{url: u.String(), host: net.JoinHostPort(u.Hostname(), strconv.FormatUint(number, 10)), token: token,
-		pipeline: p, digest: objectstore.Digest(raw), cap: cfg.MaxCost, workspaceFile: cfg.WorkspaceWriteFile, diagnostics: cfg.Diagnostics}, nil
+		pipeline: p, digest: objectstore.Digest(raw), guardrails: guardrails, cap: cfg.MaxCost, workspaceFile: cfg.WorkspaceWriteFile, diagnostics: cfg.Diagnostics}, nil
 }
 
 // decode checks strict JSON before converting the schema's normalized integers.
@@ -161,6 +172,8 @@ func (s *server) execute(ctx context.Context, req turn, target runtime, session 
 	var payload any = req
 	if session != nil {
 		payload = session
+	} else if s.breaker != nil {
+		payload = protectedTurn{Version: "1.0.0", Turn: req}
 	}
 	if enc.Encode(payload) != nil || body.Len() > maxWireBytes {
 		return terminal{}, nil, false

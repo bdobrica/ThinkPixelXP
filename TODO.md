@@ -260,9 +260,11 @@ remain integration work; this does not implement sequential stopping or guardrai
 Implemented as an opt-in single-owner Go exposure gate, not a global runtime kill
 switch. See [ADR 0009](docs/adr/0009-operational-circuit-breakers.md), the
 [contract](docs/contracts/breakers.md) and [verification evidence](docs/evidence/breakers-v1.md).
-Deployments still integrate authenticated assignment/operator checks, conservative
-provider bounds, runtime cancellation, common-owner routing and operational stream
-ACLs/consumers. Distributed accounting, billing reconciliation and policy/retention
+The [protected serving lane](docs/breakers.md#quick-start-for-one-serving-cost-trip)
+binds one production variant to the shared gate and provides an operator audit.
+Deployments still need governed runtime reservations and cancellation, shared-owner
+routing for multiple workers, and operational stream ACLs and consumers.
+Distributed accounting, billing reconciliation and policy/retention
 migrations remain follow-up work. Snapshot state changes never clear a gate latch.
 
 ---

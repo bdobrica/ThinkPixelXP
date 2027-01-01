@@ -29,7 +29,7 @@ func TestSessionShadowQuickStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocks := quickStart(t, root, "session-shadow-acceptance")
+	blocks := quickStart(t, filepath.Join(root, "docs/shadow.md"), "session-shadow-acceptance")
 	traces, tracesURL, provider := startTraceBackend(t)
 	control, candidate, registry := startShadowRegistry(t, root)
 	buildShadow(t, root, dir)

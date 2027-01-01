@@ -12,9 +12,19 @@ import (
 )
 
 func main() {
+	path := os.Getenv("XP_SHADOW_CONFIG")
+	if len(os.Args) == 2 && os.Args[1] == "provision-breaker" {
+		if err := shadow.ProvisionBreaker(path); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) != 1 {
+		log.Fatal("usage: xp-shadow [provision-breaker]")
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := shadow.Run(ctx, os.Getenv("XP_SHADOW_CONFIG")); err != nil {
+	if err := shadow.Run(ctx, path); err != nil {
 		log.Fatal(err)
 	}
 }

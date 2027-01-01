@@ -94,6 +94,10 @@ do not extend the closed semantic v1 event union or change snapshots/control API
 Historical evidence needs no migration and existing SDKs keep their assignment
 behavior. Gate state is new authoritative operational state, not an analytical
 projection; future policy/storage migration must preserve spend, pause and receipts.
+The [protected serving release](breakers.md#protected-serving-lane) adds a separate
+Turn envelope and Reservation schema. Runtime deployments opt into that envelope
+explicitly. Existing turn and receipt versions, breaker policies and audit events
+retain their wire formats.
 
 The [object-storage adapter contract](storage.md) adds a versioned `v1/` physical
 key layout without changing ArtifactReference, semantic evidence or API payloads.

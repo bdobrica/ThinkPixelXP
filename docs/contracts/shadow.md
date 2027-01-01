@@ -3,8 +3,12 @@
 A scoped serving adapter runs the configured control for an approved input.
 On a completed control turn, it can schedule one candidate turn in the
 background, subject to a local concurrency limit. The serving reply contains
-only the control reply. Saturation skips the candidate. The adapter does not
-enroll subjects or publish assignments or exposures.
+only the control reply. Saturation skips the candidate. The shadow workflow stays
+outside online assignment and exposure.
+
+The optional [protected serving lane](breakers.md#protected-serving-lane) uses
+the same serving entry point for one stateless production variant. It retains
+its production assignment and requires the protected runtime envelope.
 
 ## Runtime boundary
 

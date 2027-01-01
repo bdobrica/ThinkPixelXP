@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:breakers-serving:1.0.0",
+  "$defs": {
+    "Turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "turn"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "turn": {
+          "$ref": "urn:thinkpixel:xp:shadow:1.0.0#/$defs/Turn",
+          "properties": {"execution_purpose": {"const": "production"}}
+        }
+      }
+    },
+    "Reservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "execution_id", "step_id", "usage"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "execution_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "step_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "usage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cost", "tokens", "agent_turns", "tool_calls"],
+          "properties": {
+            "cost": {"$ref": "#/$defs/Quantity"},
+            "tokens": {"$ref": "#/$defs/Quantity"},
+            "agent_turns": {"$ref": "#/$defs/Quantity"},
+            "tool_calls": {"$ref": "#/$defs/Quantity"}
+          }
+        }
+      }
+    },
+    "Quantity": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+  }
+}

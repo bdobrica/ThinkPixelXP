@@ -6,6 +6,90 @@ See the [contract](contracts/breakers.md) and [ADR 0009](adr/0009-operational-ci
 This is a single-owner integration library, not an automatically enabled runtime
 service or a statistical stopping mechanism.
 
+## Quick start for one serving cost trip
+
+Use the release `xp-shadow`, curl, and jq. Set up a disposable stateless lane
+with a runtime that supports the [protected turn contract](contracts/breakers.md#protected-serving-lane).
+Publish an experiment snapshot and a pipeline for the variant assigned to the
+lane's subject. Pin the subject file as the iteration's eligibility artifact
+and the breaker policy file as a guardrail artifact on that pipeline. The serving
+credential identifies that one subject. For this example, configure the policy
+with a per-execution cap of 20 USD micros. Give the runtime its own higher cap
+of 40 USD micros and a synthetic turn that attempts two model calls with upper
+bounds of 10 and 15 USD micros. Allow the corresponding turns and tokens in the
+policy so cost is the first limit exceeded.
+
+Set `XP_SHADOW_CONFIG` to the lane's [configuration](#protected-lane-configuration).
+Provision the breaker store once, then start the normal serving binary.
+
+```sh
+xp-shadow provision-breaker
+xp-shadow
+```
+
+In another shell, set `SHADOW_URL` to the serving URL and point
+`SERVE_TOKEN_FILE` and `INSPECT_TOKEN_FILE` at the two credential files.
+Submit a turn and use its execution ID to look up the trip.
+
+<!-- breaker-acceptance -->
+```sh
+status=$(curl -sS -D turn.headers -o turn.json -w '%{http_code}' \
+  -H "Authorization: Bearer $(cat "$SERVE_TOKEN_FILE")" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":"Summarize the sample ticket."}' "$SHADOW_URL/v1/turns")
+test "$status" = 503
+execution_id=$(awk 'tolower($1) == "x-xp-execution-id:" {gsub(/\r/, "", $2); print $2}' turn.headers)
+test -n "$execution_id"
+printf '%s\n' "$execution_id" > execution-id.txt
+```
+
+```sh
+curl -fsS -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
+  "$SHADOW_URL/v1/breakers/audit" > breaker-audit.json
+jq -er --arg execution "$(cat execution-id.txt)" \
+  '.[] | select(.action == "trip" and .execution_id == $execution) | .reason' \
+  breaker-audit.json
+```
+<!-- /breaker-acceptance -->
+
+Expected output is `max_cost_per_execution`. The provider log shows one call.
+The runtime stops the turn and the audit also shows a variant pause. Keep the
+breaker store to inspect the same events after a restart.
+
+### Protected lane configuration
+
+Use the usual `scope`, `registry`, `control`, and `serve_token_file` settings from
+the [serving guide](shadow.md). The protected lane also requires a distinct
+`inspect_token_file` for audit. Leave `candidate` and `session` unset for this
+stateless lane. Add the following object to the serving configuration.
+
+```json
+{
+  "breaker": {
+    "policy_file": "/etc/xp/cost-policy.json",
+    "snapshot_file": "/etc/xp/published-snapshot.json",
+    "eligibility_file": "/etc/xp/eligible-subject.json",
+    "assignment_path": "/var/lib/xp/assignments.db",
+    "store_path": "/var/lib/xp/breaker.db",
+    "runtime_actor_id": "serving-runtime",
+    "operator_actor_id": "xp-operator"
+  }
+}
+```
+
+Export the snapshot from the authenticated XP registry and install it through
+trusted deployment configuration. XP loads it at startup. Restart with the latest
+published snapshot to apply enrollment and pause changes. The eligibility file
+contains one assignment Subject such as `{"unit":"user","subject_id":"user-001"}`.
+The policy uses the [v1 Policy schema](../contracts/breakers/v1/breakers.schema.json).
+The `breaker.max_records` setting defaults to 10,000. The normal serving
+`max_in_flight` and `request_timeout` settings bound active protected turns.
+Use one owner for this scoped variant and persist both databases.
+
+Configure the trusted runtime with the XP origin and its dedicated control
+credential to reserve work on the same live turn. Scope that credential to this
+runtime connection. Use TLS outside explicitly enabled literal loopback.
+
 ## Integration sequence
 
 1. Install an immutable, scoped Policy through a trusted operator/configuration
@@ -66,13 +150,16 @@ stream-management or operator-resume authority. No stream migration runs implici
 The audit itself is durable in the gate store before any publish. Receivers need
 durable identity/content deduplication and scoped authorization. A remote consumer
 is not the admission authority: every protected exposure still checks the gate.
-The initial release does not provide authenticated gate HTTP serving, distributed
-reservation coordination, retention/migration, billing reconciliation, remote
-runtime termination or automatically wire control-plane/ThinkPixelAR deployments.
+The [protected lane](#quick-start-for-one-serving-cost-trip) uses authenticated
+step reservations and a separate operator audit. Operational outbox delivery
+and resume still need deployment integration, along with retention and migration
+of breaker state. Distributed accounting, billing reconciliation and forced
+remote termination remain outside the single-owner adapter.
 
 ## Verification
 
 ```sh
+go test -race -count=1 -run '^TestServingBreakerQuickStart$' -v ./shadow/integration
 go test -race ./breakers/...
 make verify PYTHON=.venv/bin/python
 make verify-nats

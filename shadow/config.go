@@ -51,6 +51,7 @@ type config struct {
 	Control           runtimeConfig  `json:"control"`
 	Candidate         *runtimeConfig `json:"candidate"`
 	Session           *sessionConfig `json:"session"`
+	Breaker           *breakerConfig `json:"breaker"`
 	JournalPath       string         `json:"journal_path"`
 	Listen            string         `json:"listen"`
 	TLSCertFile       string         `json:"tls_cert_file"`
@@ -95,19 +96,30 @@ func loadToken(path string) (string, error) {
 	return token, nil
 }
 
-// Run starts the normal serving endpoint using operator-provided configuration.
-func Run(parent context.Context, path string) error {
-	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
+func loadConfig(path string) (config, error) {
 	raw, err := loadFile(path, 64<<10)
 	if err != nil {
-		return err
+		return config{}, err
 	}
 	cfg := config{Listen: "127.0.0.1:8083", RequestTimeout: "30s", CandidateTimeout: "30s", MaxInFlight: 1}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&cfg) != nil || dec.Decode(new(any)) != io.EOF || !cp.ValidScope(cfg.Scope) {
-		return errors.New("invalid shadow service configuration")
+		return config{}, errors.New("invalid shadow service configuration")
+	}
+	if cfg.Breaker != nil && (cfg.Candidate != nil || cfg.Session != nil) {
+		return config{}, errors.New("breaker requires a dedicated stateless serving lane")
+	}
+	return cfg, nil
+}
+
+// Run starts the normal serving endpoint using operator-provided configuration.
+func Run(parent context.Context, path string) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	cfg, err := loadConfig(path)
+	if err != nil {
+		return err
 	}
 	if cfg.Control.WorkspaceWriteFile != "" || cfg.Candidate != nil && cfg.Candidate.WorkspaceWriteFile != "" &&
 		!contracts.ValidWorkspaceFile(cfg.Candidate.WorkspaceWriteFile) {
@@ -162,6 +174,22 @@ func Run(parent context.Context, path string) error {
 	s := &server{
 		lifetime: ctx, scope: cfg.Scope, control: control, serveKey: key(serveToken), session: cfg.Session,
 		requestTimeout: timeout, candidateTimeout: candidateTimeout, client: client,
+	}
+	if cfg.Breaker != nil {
+		inspectToken, err := loadToken(cfg.InspectTokenFile)
+		if err != nil {
+			return err
+		}
+		if inspectToken == serveToken || inspectToken == control.token || inspectToken == registryToken ||
+			control.token == serveToken || control.token == registryToken || serveToken == registryToken {
+			return errors.New("breaker serving, registry, runtime and audit require separate credentials")
+		}
+		lane, closeLane, err := openBreaker(cfg, control)
+		if err != nil {
+			return err
+		}
+		defer closeLane()
+		s.breaker, s.inspectKey = lane, key(inspectToken)
 	}
 	if cfg.Candidate != nil {
 		view, err := newComparisonView(cfg.TraceUIURL)
