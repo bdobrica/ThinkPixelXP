@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +18,17 @@ import (
 )
 
 func TestExperimentHistoryQuickStart(t *testing.T) {
+	traceUI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		traceID, ok := strings.CutPrefix(r.URL.Path, "/trace/")
+		if !ok || len(traceID) != 32 || r.URL.Query().Get("uiFind") != traceID[16:] || r.Header.Get("Authorization") != "" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain")
+		fmt.Fprintf(w, "%s/%s", traceID, r.URL.Query().Get("uiFind"))
+	}))
+	defer traceUI.Close()
+	t.Setenv("XP_SERVING_TRACE_UI_URL", traceUI.URL)
 	runExperimentBrowser(t, "experiments.md", "experiment_browser.mjs", func(guide string) string {
 		setup := commandBlock(t, guide, "## Quick start")
 		refresh := commandBlock(t, guide, "### Refresh the preview")

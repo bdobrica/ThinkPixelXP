@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thinkpixelxp-control
+  labels:
+    app.kubernetes.io/name: thinkpixelxp-control
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: thinkpixelxp-control
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: thinkpixelxp-control
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: xp-control
+          image: quay.io/bdobrica/thinkpixelxp@sha256:b9613c13869afa4d647f525b9b767e4f9ad6daaef07a68b8a74bfbe24698c72d
+          command: [/usr/local/bin/xp-control]
+          env:
+            - name: XP_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: thinkpixelxp-database-runtime
+                  key: url
+            - name: XP_LISTEN
+              value: "0.0.0.0:8443"
+            - name: XP_CREDENTIALS_FILE
+              value: /xp/config/credentials.json
+            - name: XP_TLS_CERT_FILE
+              value: /xp/config/tls.crt
+            - name: XP_TLS_KEY_FILE
+              value: /xp/config/tls.key
+            - name: XP_ARTIFACT_BACKEND
+              value: directory
+            - name: XP_ARTIFACT_ROOT
+              value: /xp/artifacts
+          ports:
+            - name: https
+              containerPort: 8443
+          readinessProbe:
+            tcpSocket:
+              port: https
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: configuration
+              mountPath: /xp/config
+              readOnly: true
+            - name: artifacts
+              mountPath: /xp/artifacts
+              readOnly: true
+            - name: database-ca
+              mountPath: /xp/database-ca
+              readOnly: true
+      volumes:
+        - name: configuration
+          secret:
+            secretName: thinkpixelxp-control-config
+            defaultMode: 0440
+        - name: artifacts
+          persistentVolumeClaim:
+            claimName: thinkpixelxp-artifacts
+            readOnly: true
+        - name: database-ca
+          secret:
+            secretName: thinkpixelxp-database-ca
+            optional: true

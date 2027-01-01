@@ -26,6 +26,11 @@ func (r syntheticRegistry) Get(_ context.Context, _ xp.Scope, kind, id string, v
 // actual local SDK assignments and independent null outcomes, reconciled through
 // the normal ledger. It never publishes to production registries or event streams.
 func GenerateAA(ctx context.Context, seed uint64, n int, unit, kind string) (Plan, ledger.Projection, error) {
+	return GenerateAAFixture(ctx, seed, n, unit, kind, false)
+}
+
+// GenerateAAFixture optionally adds synthetic exposure traces and one guardrail.
+func GenerateAAFixture(ctx context.Context, seed uint64, n int, unit, kind string, diagnostics bool) (Plan, ledger.Projection, error) {
 	if n < 1 || n > 10000 || (kind != "binary" && kind != "continuous") {
 		return Plan{}, ledger.Projection{}, ErrInput
 	}
@@ -39,7 +44,13 @@ func GenerateAA(ctx context.Context, seed uint64, n int, unit, kind string) (Pla
 	put := func(kind, id string, version int64, doc any) {
 		r[fmt.Sprintf("%s/%s/%d", kind, id, version)] = wire(doc)
 	}
-	put("iterations", "aa", 1, map[string]any{"schema_version": "1.0.0", "scope": scope, "experiment_id": "aa", "experiment_version": 1, "randomization_unit": unit, "variants": variants, "eligibility": artifact, "primary_metric": metricRef{"metric", 1}, "guardrail_metrics": []any{}, "published_at": "2026-09-10T00:00:00Z"})
+	guardrails := []metricRef{}
+	guardrail := metricRef{"guardrail", 1}
+	if diagnostics {
+		guardrails = append(guardrails, guardrail)
+		put("metrics", guardrail.ID, guardrail.Version, map[string]any{"schema_version": "1.0.0", "scope": scope, "metric_id": guardrail.ID, "metric_version": guardrail.Version, "name": "Synthetic guardrail", "kind": "binary", "analysis_unit": unit, "source": "outcome", "source_key": "guardrail", "aggregation": "any", "direction": "decrease", "window_seconds": 86400, "missing_value_policy": "missing", "published_at": "2026-09-10T00:00:00Z"})
+	}
+	put("iterations", "aa", 1, map[string]any{"schema_version": "1.0.0", "scope": scope, "experiment_id": "aa", "experiment_version": 1, "randomization_unit": unit, "variants": variants, "eligibility": artifact, "primary_metric": metricRef{"metric", 1}, "guardrail_metrics": guardrails, "published_at": "2026-09-10T00:00:00Z"})
 	aggregation := "any"
 	if kind == "continuous" {
 		aggregation = "mean"
@@ -68,8 +79,11 @@ func GenerateAA(ctx context.Context, seed uint64, n int, unit, kind string) (Pla
 			return plan, ledger.Projection{}, ErrInput
 		}
 		a := *decision.Assignment
-		add := func(kind string, payload any, occurred string) {
-			envelope := map[string]any{"schema_version": "1.0.0", "scope": scope, "event_id": fmt.Sprintf("%s-%d", kind, i), "event_type": kind, "producer_id": "aa-generator", "execution_purpose": "production", "occurred_at": occurred, "payload": payload}
+		add := func(id, kind string, payload any, occurred string) {
+			envelope := map[string]any{"schema_version": "1.0.0", "scope": scope, "event_id": fmt.Sprintf("%s-%d", id, i), "event_type": kind, "producer_id": "aa-generator", "execution_purpose": "production", "occurred_at": occurred, "payload": payload}
+			if diagnostics && kind == "exposure" {
+				envelope["trace"] = map[string]string{"trace_id": fmt.Sprintf("%032x", i+1), "span_id": fmt.Sprintf("%016x", i+1)}
+			}
 			if workflow != "" {
 				envelope["workflow_instance_id"] = workflow
 			}
@@ -78,9 +92,9 @@ func GenerateAA(ctx context.Context, seed uint64, n int, unit, kind string) (Pla
 		if workflow != "" {
 			put("workflows", workflow, 0, map[string]any{"schema_version": "1.0.0", "scope": scope, "workflow_instance_id": workflow, "created_at": "2026-09-12T00:00:00Z", "pinned_assignments": []xp.Assignment{a}})
 		}
-		add("assignment", a, a.AssignedAt)
+		add("assignment", "assignment", a, a.AssignedAt)
 		if i%4 != 0 {
-			add("exposure", map[string]any{
+			add("exposure", "exposure", map[string]any{
 				"assignment_id":  a.AssignmentID,
 				"execution_id":   fmt.Sprintf("execution-%d", i),
 				"exposure_point": "synthetic-outcome",
@@ -94,7 +108,10 @@ func GenerateAA(ctx context.Context, seed uint64, n int, unit, kind string) (Pla
 		if kind == "continuous" {
 			value = math.Round(rng.NormFloat64()*1000) / 1000
 		}
-		add("outcome", map[string]any{"assignment_id": a.AssignmentID, "metric": metricRef{"metric", 1}, "value": value}, "2026-09-12T13:00:00Z")
+		add("outcome", "outcome", map[string]any{"assignment_id": a.AssignmentID, "metric": metricRef{"metric", 1}, "value": value}, "2026-09-12T13:00:00Z")
+		if diagnostics && i%4 != 0 {
+			add("guardrail", "outcome", map[string]any{"assignment_id": a.AssignmentID, "metric": guardrail, "value": i%5 == 0}, "2026-09-12T13:00:00Z")
+		}
 	}
 	projection, err := ledger.Build(ctx, scope, records, nil, r, nil)
 	projection.Revision = 1

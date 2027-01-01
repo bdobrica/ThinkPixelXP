@@ -67,6 +67,20 @@
           <tbody id="variants"></tbody>
         </table>
       </div>
+      <div class="table-wrap" role="region" aria-labelledby="guardrail-heading" tabindex="0" id="guardrail-panel" hidden>
+        <h3 id="guardrail-heading">Guardrail metrics</h3>
+        <p id="guardrail-status" class="detail" role="status"></p>
+        <table id="guardrail-table" aria-labelledby="guardrail-heading" hidden>
+          <thead><tr><th scope="col">Published metric</th><th scope="col">Variant</th><th scope="col">Observed mean</th><th scope="col">Observed / assigned</th></tr></thead>
+          <tbody id="guardrail-rows"></tbody>
+        </table>
+      </div>
+      <details class="analysis-card serving-telemetry" id="exposure-panel" hidden>
+        <summary>Exposure traces</summary>
+        <p id="exposure-status" class="detail" role="status"></p>
+        <ul id="exposure-list" aria-label="Traced exposure events"></ul>
+        <button id="more-exposures" type="button" hidden>Load more exposures</button>
+      </details>
       <div class="table-wrap serving-telemetry" role="region" aria-labelledby="serving-outcome-heading" tabindex="0">
         <h3 id="serving-outcome-heading">Serving outcomes</h3>
         <p id="serving-outcome-status" class="detail">Failure rate uses retained runtime outcomes.</p>

@@ -86,6 +86,9 @@ Runtime callbacks and cooperative cancellation stay on the owner.
 For [serving telemetry](docs/contracts/serving-latency.md), the owner can publish
 validated runtime outcomes, duration, measured cost, and optional runtime span
 correlation with the original retained assignment and immutable iteration pins.
+The [assignment-bound stateless lane](docs/adr/0023-assignment-bound-stateless-serving.md)
+also publishes these receipts for its subject-bound assignment and verified
+runtime response. Pipelines with a JSON guardrail artifact use the protected owner.
 XP retains scoped diagnostic receipts and serves per-arm aggregates and execution
 details by outcome through its control plane. The runtime owns measurement and
 authorization, and the trace backend owns span storage and access. These receipts

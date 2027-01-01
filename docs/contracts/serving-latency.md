@@ -9,14 +9,22 @@ collection. The [1.0.0](../../contracts/control/v1/serving-latency.schema.json),
 the [control OpenAPI document](../../contracts/control/v1/openapi.json) define
 the wire surface.
 
-The XP protected owner is the trusted producer. It derives execution details
+The assignment-bound XP serving lane is the trusted producer. It derives execution details
 from a validated [stateless runtime receipt](shadow.md#runtime-boundary) whose
 scope, execution, purpose, manifest, and pipeline match its dispatch. It
-publishes a completed receipt after the final breaker check admits the reply. It copies the assignment ID, original snapshot ID,
+publishes a completed receipt after accepting the reply. A protected owner's
+final breaker check must also admit the reply. The producer copies the assignment ID, original snapshot ID,
 experiment and version, variant, and pipeline pin from the assignment retained
 by the local SDK. A request caller cannot supply those claims. Duration uses the
 runtime's execution boundary in whole milliseconds, including zero. The
 publisher sends no subject identity, turn input, reply, or trace payload.
+
+[ADR 0023](../adr/0023-assignment-bound-stateless-serving.md) also permits a
+dedicated stateless lane with `assignment` configuration and a pipeline that
+has no JSON guardrail artifact. It uses the same assignment and publication
+checks, ordinary stateless Turn and validated terminal Receipt. A wrong or
+unavailable assignment withholds dispatch. It uses the existing receipt
+versions and writer credential.
 
 Receipt 1.1.0 adds optional `cost_usd_micros`. An owner configured with
 `serving_latency_schema_version: "1.1.0"` copies the measured USD micros from

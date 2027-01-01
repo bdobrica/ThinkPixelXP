@@ -1,4 +1,68 @@
 services:
+  postgres:
+    image: postgres:16.13-alpine
+    profiles: ["control"]
+    environment:
+      POSTGRES_DB: xp
+      POSTGRES_USER: xp_dev
+      POSTGRES_PASSWORD_FILE: /run/secrets/xp_postgres_password
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        install -d -m 0700 -o postgres -g postgres /run/xp-pg-tls
+        install -m 0600 -o postgres -g postgres /run/secrets/xp_postgres_cert /run/xp-pg-tls/tls.crt
+        install -m 0600 -o postgres -g postgres /run/secrets/xp_postgres_key /run/xp-pg-tls/tls.key
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: [postgres, -c, ssl=on, -c, ssl_cert_file=/run/xp-pg-tls/tls.crt, -c, ssl_key_file=/run/xp-pg-tls/tls.key]
+    secrets: [xp_postgres_password, xp_postgres_cert, xp_postgres_key]
+    ports:
+      - "127.0.0.1:${XP_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - xp-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "xp_dev", "-d", "xp"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    restart: unless-stopped
+  xp-control:
+    image: ${XP_IMAGE:-quay.io/bdobrica/thinkpixelxp@sha256:b9613c13869afa4d647f525b9b767e4f9ad6daaef07a68b8a74bfbe24698c72d}
+    profiles: ["control"]
+    command: ["xp-control"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: ${XP_DEV_CONFIG_DIR:-./.local/xp}/runtime.env
+        required: false
+    environment:
+      XP_LISTEN: 0.0.0.0:8443
+      XP_ARTIFACT_BACKEND: directory
+      XP_ARTIFACT_ROOT: /xp/artifacts
+      XP_CREDENTIALS_FILE: /xp/config/credentials.json
+      XP_TLS_CERT_FILE: /xp/config/tls.crt
+      XP_TLS_KEY_FILE: /xp/config/tls.key
+    ports:
+      - "127.0.0.1:${XP_CONTROL_PORT:-8443}:8443"
+    volumes:
+      - type: bind
+        source: ${XP_DEV_CONFIG_DIR:-./.local/xp}/control
+        target: /xp/config
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${XP_DEV_ARTIFACTS:-./.local/xp/artifacts}
+        target: /xp/artifacts
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
   rustfs:
     image: rustfs/rustfs:1.0.0-rc.5
     profiles: ["storage"]
@@ -52,11 +116,18 @@ services:
     restart: unless-stopped
 
 volumes:
+  xp-postgres-data:
   xp-rustfs-data:
   xp-clickhouse-data:
   xp-nats-data:
 
 secrets:
+  xp_postgres_password:
+    file: ${XP_DEV_CONFIG_DIR:-./.local/xp}/postgres-password
+  xp_postgres_cert:
+    file: ${XP_DEV_CONFIG_DIR:-./.local/xp}/control/db-ca.crt
+  xp_postgres_key:
+    file: ${XP_DEV_CONFIG_DIR:-./.local/xp}/postgres-tls.key
   rustfs_access_key:
     file: ${XP_RUSTFS_SECRETS_DIR:-./.local/rustfs}/server_access_key
   rustfs_secret_key:

@@ -67,6 +67,8 @@ iteration’s pipeline pins, assignment and exposure counts, and evidence readin
 Use the [serving breaker quick start](docs/breakers.md#quick-start-for-one-serving-cost-trip)
 to stop an over-budget turn, then [inspect the breaker status](docs/breakers.md#check-circuit-breaker-status-in-the-browser)
 on the owner.
+Use the [container quick starts](docs/container.md) to run the published image
+in Docker Compose or Kubernetes.
 
 ## Key concepts
 

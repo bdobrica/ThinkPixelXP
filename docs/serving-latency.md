@@ -60,7 +60,8 @@ serving lanes exit.
 | Candidate (B) | 0 | 1 | 100% (1 of 1) |
 
 The quick start sends one request per arm through the normal `xp-shadow`
-endpoint. The control completes and returns its reply. The candidate sends a
+endpoint. The protected control completes and returns its reply. The candidate
+uses the assignment-bound stateless lane and sends a
 valid failed terminal receipt and the serving endpoint returns HTTP 502
 with `control turn unavailable`. Both runtimes stay under the 40 USD micros
 execution cap. The control shows **400 ms** and **10 USD micros** from one
@@ -105,6 +106,33 @@ For more than one protected variant lane in that iteration, use a shared
 eligibility allowlist and bind a separate approved subject through each lane's
 `breaker.subject_file`. See the [protected serving contract](contracts/breakers.md#protected-serving-lane)
 for the file shapes and credential requirements.
+
+### Collect from an assignment-bound stateless lane
+
+On a dedicated stateless deployment whose published pipeline has no JSON
+guardrail artifact, supply the existing `scope`, `registry`, `control`,
+serving token and receipt writer settings. Configure the `assignment` binding
+with the local approved subject, its exact published eligibility bytes, and
+one durable assignment store. For example:
+
+```json
+{
+  "snapshot_file": "/etc/xp/snapshot.json",
+  "eligibility_file": "/etc/xp/eligibility.json",
+  "subject_file": "/etc/xp/subject.json",
+  "assignment_path": "/var/lib/xp/assigned.db",
+  "experiment_id": "support-ab",
+  "experiment_version": 1,
+  "variant_id": "B"
+}
+```
+
+Store the object under `assignment` and omit `breaker`, `candidate`, and
+`session`. Give the serving credential only to the caller approved for that
+subject. Start `xp-shadow` normally and send the usual `POST /v1/turns`
+request. Omit `subject_file` when the published eligibility is the single
+subject object. If the assignment does not match the pinned variant and
+pipeline, the request returns HTTP 503 before invoking the runtime.
 
 Publication is best effort. If the receiver is unavailable or the owner's
 publication slots are full, serving continues and the owner logs the delivery

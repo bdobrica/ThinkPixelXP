@@ -45,6 +45,7 @@ type server struct {
 	control, candidate               runtime
 	session                          *sessionConfig
 	breaker                          *breakerLane
+	assigned                         *assignedLane
 	protectedOwner                   *servingOwner
 	latency                          *latencyPublisher
 	resumeKey                        *[32]byte
@@ -142,6 +143,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	req := s.newTurn(ctx, s.control, "production", "runtime_authorized", input.Input)
 	var protected *protectedExecution
+	var assignment *xp.Assignment
 	if s.breaker != nil {
 		var ok bool
 		protected, ok = s.breaker.begin(ctx, req.Execution)
@@ -150,7 +152,18 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer s.breaker.end(protected)
+		assignment = &protected.assignment
+	} else if s.assigned != nil {
+		assignment = s.assigned.decide()
+		if assignment == nil {
+			http.Error(w, "assigned variant unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
+	if assignment != nil {
 		w.Header().Set("X-XP-Execution-ID", req.Execution)
+	}
+	if protected != nil {
 		if s.breaker.reserve(protected, req.Execution+".admit", breakers.Usage{}) != nil {
 			http.Error(w, "assigned variant unavailable", http.StatusServiceUnavailable)
 			return
@@ -173,7 +186,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok || control.Outcome != "completed" {
 		http.Error(w, "control turn unavailable", http.StatusBadGateway)
 		if ok {
-			s.scheduleLatency(protected, control, correlation)
+			s.scheduleLatency(assignment, control, correlation)
 		}
 		return
 	}
@@ -192,7 +205,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"reply": control.Reply})
-	s.scheduleLatency(protected, control, correlation)
+	s.scheduleLatency(assignment, control, correlation)
 }
 
 func (s *server) schedule(input string, control arm, servingSpan trace.SpanContext) string {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	cp "thinkpixelxp/controlplane"
+	xp "thinkpixelxp/sdk/go/assignment"
 	"thinkpixelxp/sdk/go/telemetry"
 )
 
@@ -40,8 +41,8 @@ func newLatencyPublisher(cfg config, client *http.Client, token string, timeout 
 	return &latencyPublisher{client, u.String(), token, version, timeout, make(chan struct{}, cfg.MaxInFlight)}, nil
 }
 
-func (s *server) scheduleLatency(protected *protectedExecution, result terminal, trace *telemetry.TraceCorrelation) {
-	if s.latency == nil || protected == nil || result.Millis == nil {
+func (s *server) scheduleLatency(assignment *xp.Assignment, result terminal, trace *telemetry.TraceCorrelation) {
+	if s.latency == nil || assignment == nil || result.Millis == nil {
 		return
 	}
 	version := s.latency.version
@@ -49,7 +50,6 @@ func (s *server) scheduleLatency(protected *protectedExecution, result terminal,
 	if result.Outcome == "failed" && !publishesOutcome {
 		return
 	}
-	assignment := protected.assignment
 	s.admission.Lock()
 	defer s.admission.Unlock()
 	if s.stopped {

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:iteration-evidence:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "projection_revision", "guardrail_metrics", "exposure_traces"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "projection_revision": {"type": "integer", "minimum": 1},
+    "guardrail_metrics": {"type": "array", "items": {"$ref": "#/$defs/Guardrail"}},
+    "exposure_traces": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/Exposure"}},
+    "next_after": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"}
+  },
+  "$defs": {
+    "Guardrail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric_id", "metric_version", "name", "arms"],
+      "properties": {
+        "metric_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "metric_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "name": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["binary", "continuous"]},
+        "arms": {"type": "array", "items": {"$ref": "#/$defs/Arm"}}
+      }
+    },
+    "Arm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["variant_id", "observed", "assigned"],
+      "properties": {
+        "variant_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "observed": {"type": "integer", "minimum": 0},
+        "assigned": {"type": "integer", "minimum": 0},
+        "observed_mean": {
+          "type": "object", "additionalProperties": false,
+          "required": ["numerator", "denominator"],
+          "properties": {
+            "numerator": {"type": "string", "pattern": "^-?(0|[1-9][0-9]*)$"},
+            "denominator": {"type": "string", "pattern": "^[1-9][0-9]*$"}
+          }
+        }
+      }
+    },
+    "Exposure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "variant_id", "execution_id", "trace"],
+      "properties": {
+        "event_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "variant_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "execution_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+        "trace": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/TraceCorrelation"}
+      }
+    }
+  }
+}

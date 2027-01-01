@@ -60,3 +60,25 @@ the control plane.
 The acceptance test matched the iteration responses to the existing scope
 audit records and checked anonymous, cross-scope, and missing-iteration
 requests.
+
+## Retained guardrails and exposure traces
+
+`make verify-experiment-browser` opened the synthetic published iteration through
+the production `xp-control` CLI against disposable PostgreSQL. Chromium matched
+each arm's guardrail coverage and observed mean to the retained projection,
+opened the selected exposure span in a disposable trace backend, and loaded the
+next page of exposure events. The checks repeated after restarting with the next
+ledger revision. The same credential was denied when any one scope component
+changed, and the newer iteration had no evidence from Iteration 1.
+
+## Assigned stateless receipt coverage
+
+The serving telemetry quick start used a breaker-protected control and an
+assignment-bound stateless candidate. Both used the production `xp-shadow`
+CLI and ordinary serving endpoint with independent outside runtime fixtures.
+The candidate received a plain stateless Turn, returned a valid failed
+terminal receipt, and produced the normal HTTP 502. Chromium opened its
+retained failure and corresponding runtime span after the lane exited.
+The control's measured cost and runtime span remained available through the
+same registry. The two-worker JetStream acceptance also passed with the
+shared assignment binding code.

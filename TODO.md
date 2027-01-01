@@ -349,14 +349,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ---
 
-## P1 — UI
-
-- [ ] Guardrail metrics.
-- [ ] Shadow comparison.
-- [ ] Extend experiment trace drill-down to evidence beyond serving outcomes.
-
----
-
 ## P2 — Content/payload storage
 
 - [ ] Define `ContentBlock`.
@@ -382,9 +374,7 @@ Workspace digests, compute release, and durable evaluation evidence.
 - [ ] Expose remaining operator settings, including fixed CLI operation deadlines, through documented environment variables or a config file.
 - [ ] Data deletion workflow.
 - [ ] TLS defaults.
-- [ ] Org/project/environment isolation tests.
 - [ ] Quotas.
-- [ ] Kubernetes manifests / Helm chart.
 - [ ] Backup/restore docs.
 - [ ] Observability for ThinkPixelXP itself.
 

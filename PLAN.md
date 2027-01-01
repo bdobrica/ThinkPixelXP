@@ -537,26 +537,22 @@ opens local saved runs and displays each trial pair's pipeline pins, status,
 evaluator version, score, and links to the recorded runtime spans. The
 [breaker status view](docs/breakers.md#check-circuit-breaker-status-in-the-browser)
 shows the protected variant's pause state and latest trip on the breaker owner.
+The iteration view reports observed guardrail coverage and opens trace links
+from retained production exposures. The [shadow comparison](docs/shadow.md#quick-start-for-the-browser-comparison)
+shows its saved arms and candidate diagnostics using the scoped inspection credential.
 
-Deliver:
+[Assigned stateless serving](docs/serving-latency.md#collect-from-an-assignment-bound-stateless-lane)
+extends receipt collection beyond breaker owners while retaining the original
+subject binding, assignment, and published iteration and variant. The
+[Compose and Kubernetes quick starts](docs/container.md) provide a pinned-image
+control-plane deployment. The local Compose stack includes PostgreSQL, NATS
+with JetStream, ClickHouse, RustFS, and the OpenTelemetry Collector.
 
-- extend operational receipt coverage to additional serving integrations;
-- shadow comparison;
-- extend trace drill-down to experiment evidence beyond serving outcomes;
-- org/project/environment identity;
-- deployment configuration and qualification using the [tagged XP image](docs/container.md);
-- Docker Compose development environment;
-- Kubernetes/Helm path.
-
-Local stack:
-
-```text
-PostgreSQL
-NATS + JetStream
-ClickHouse
-RustFS
-OpenTelemetry Collector
-```
+The [deployment qualification](docs/evidence/phase8-deployment.md) verified
+organization, project, and environment isolation, authenticated registry
+access, and restart persistence. The homelab Kubernetes check used SSD-backed
+CSI volumes. Remaining enterprise hardening is tracked separately in
+[TODO.md](TODO.md#p2--enterprise-hardening).
 
 ---
 

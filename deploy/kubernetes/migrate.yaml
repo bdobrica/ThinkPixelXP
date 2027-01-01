@@ -1,0 +1,48 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: thinkpixelxp-migrate
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 65532
+      containers:
+        - name: xp-migrate
+          image: quay.io/bdobrica/thinkpixelxp@sha256:b9613c13869afa4d647f525b9b767e4f9ad6daaef07a68b8a74bfbe24698c72d
+          command: [/usr/local/bin/xp-control]
+          args: [migrate]
+          env:
+            - name: XP_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: thinkpixelxp-database-migrate
+                  key: url
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: database-ca
+              mountPath: /xp/database-ca
+              readOnly: true
+      volumes:
+        - name: database-ca
+          secret:
+            secretName: thinkpixelxp-database-ca
+            optional: true

@@ -65,6 +65,8 @@ type config struct {
 	MaxInFlight             int            `json:"max_in_flight"`
 	OTLPTracesURL           string         `json:"otlp_traces_url"`
 	TraceUIURL              string         `json:"trace_ui_url"`
+
+	Assignment *assignedServingConfig `json:"assignment"`
 }
 
 func loadFile(path string, limit int64) ([]byte, error) {
@@ -110,8 +112,11 @@ func loadConfig(path string) (config, error) {
 	if dec.Decode(&cfg) != nil || dec.Decode(new(any)) != io.EOF || !cp.ValidScope(cfg.Scope) {
 		return config{}, errors.New("invalid shadow service configuration")
 	}
-	if cfg.ServingLatencyTokenFile != "" && cfg.Breaker == nil {
-		return config{}, errors.New("serving latency requires an assignment-bound breaker owner")
+	if cfg.ServingLatencyTokenFile != "" && cfg.Breaker == nil && cfg.Assignment == nil {
+		return config{}, errors.New("serving latency requires an assignment-bound lane")
+	}
+	if cfg.Assignment != nil && (cfg.Breaker != nil || cfg.Candidate != nil || cfg.Session != nil) {
+		return config{}, errors.New("assignment requires a dedicated stateless serving lane")
 	}
 	if cfg.Breaker != nil && (cfg.Candidate != nil || cfg.Session != nil) {
 		return config{}, errors.New("breaker requires a dedicated stateless serving lane")
@@ -119,7 +124,7 @@ func loadConfig(path string) (config, error) {
 	if b := cfg.Breaker; b != nil && (b.JetStream == nil) != (b.ResumeTokenFile == "") {
 		return config{}, errors.New("breaker operator resume requires JetStream delivery and a separate resume credential")
 	}
-	if cfg.ProtectedOwner != nil && (cfg.Breaker != nil || cfg.Candidate != nil || cfg.Session != nil ||
+	if cfg.ProtectedOwner != nil && (cfg.Breaker != nil || cfg.Assignment != nil || cfg.Candidate != nil || cfg.Session != nil ||
 		cfg.Registry != (endpoint{}) || cfg.Control != (runtimeConfig{}) || cfg.InspectTokenFile != "" ||
 		cfg.JournalPath != "" || cfg.OTLPTracesURL != "" || cfg.TraceUIURL != "") {
 		return config{}, errors.New("protected worker needs only its serving credential and the owner connection")
@@ -206,6 +211,31 @@ func Run(parent context.Context, path string) error {
 		control.url = strings.TrimSuffix(control.url, "/v1/pipeline-turns") + "/v1/session-turns"
 	}
 	s.control = control
+	if cfg.Assignment != nil {
+		if len(control.guardrails) != 0 || serveToken == registryToken || serveToken == control.token || control.token == registryToken {
+			return errors.New("assigned serving requires separate credentials and a pipeline without a JSON guardrail artifact")
+		}
+		lane, closeLane, err := openAssigned(cfg.Scope, control.pipeline, *cfg.Assignment)
+		if err != nil {
+			return err
+		}
+		defer closeLane()
+		s.assigned = lane
+	}
+	latencyToken := ""
+	if cfg.ServingLatencyTokenFile != "" {
+		latencyToken, err = loadToken(cfg.ServingLatencyTokenFile)
+		if err != nil {
+			return err
+		}
+		if latencyToken == serveToken || latencyToken == control.token || latencyToken == registryToken {
+			return errors.New("serving latency requires a separate write credential")
+		}
+		s.latency, err = newLatencyPublisher(cfg, s.client, latencyToken, timeout)
+		if err != nil {
+			return err
+		}
+	}
 	if cfg.Breaker != nil {
 		inspectToken, err := loadToken(cfg.InspectTokenFile)
 		if err != nil {
@@ -225,20 +255,8 @@ func Run(parent context.Context, path string) error {
 		if err != nil {
 			return err
 		}
-		latencyToken := ""
-		if cfg.ServingLatencyTokenFile != "" {
-			token, err := loadToken(cfg.ServingLatencyTokenFile)
-			if err != nil {
-				return err
-			}
-			if token == serveToken || token == inspectToken || token == control.token || token == registryToken {
-				return errors.New("serving latency requires a separate write credential")
-			}
-			latencyToken = token
-			s.latency, err = newLatencyPublisher(cfg, s.client, token, timeout)
-			if err != nil {
-				return err
-			}
+		if latencyToken != "" && latencyToken == inspectToken {
+			return errors.New("serving latency requires a separate write credential")
 		}
 		if cfg.Breaker.JetStream != nil {
 			stopDelivery, err := s.startBreakerDelivery(ctx, cfg, serveToken, inspectToken, control.token, registryToken, latencyToken)

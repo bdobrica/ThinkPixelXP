@@ -112,6 +112,10 @@ ordering and distinguish estimate availability from decision-grade health.
 The optional [control-plane preview read](control-plane.md#experiment-overview)
 serves AnalysisResult 1.0.0 through a new scoped GET route. Existing endpoints,
 schemas, and stored documents retain their formats.
+The [iteration evidence page](control-plane.md#experiment-overview) is an
+additive scoped read of the same ledger revision. It uses its own 1.0.0 schema;
+primary analysis results, ledger projections and semantic events keep their
+published formats.
 
 Operational breaker Policy/Event `1.0.0` is an independent opt-in release under
 `contracts/breakers/v1/`. Its [contract](breakers.md) and separate JetStream subjects

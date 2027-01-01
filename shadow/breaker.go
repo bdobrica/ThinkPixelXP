@@ -13,11 +13,9 @@ import (
 	"time"
 
 	"thinkpixelxp/breakers"
-	"thinkpixelxp/contracts"
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/objectstore"
 	xp "thinkpixelxp/sdk/go/assignment"
-	"thinkpixelxp/sdk/go/localstore"
 )
 
 const (
@@ -52,11 +50,9 @@ type protectedExecution struct {
 }
 
 type breakerLane struct {
+	*assignedLane
 	engine        *breakers.Engine
-	decisions     *xp.Client
 	policy        breakers.Policy
-	pipeline      xp.PipelineReference
-	subject       xp.Subject
 	runtimeKey    [32]byte
 	runtimeActor  string
 	operatorActor string
@@ -106,32 +102,6 @@ func ProvisionBreaker(path string) error {
 	return store.Close()
 }
 
-// A shared eligibility artifact lets different variant owners bind their own
-// subjects to the same immutable experiment eligibility.
-func readBreakerSubject(cfg *breakerConfig) (xp.Subject, string, error) {
-	eligibility, err := loadFile(cfg.EligibilityFile, 64<<10)
-	if err != nil {
-		return xp.Subject{}, "", err
-	}
-	body := eligibility
-	if cfg.SubjectFile != "" {
-		body, err = loadFile(cfg.SubjectFile, 64<<10)
-	}
-	var subject xp.Subject
-	if err != nil || !decode(contracts.Semantic+"Subject", body, &subject) || subject.Unit == "workflow_instance" {
-		return xp.Subject{}, "", errors.New("invalid stateless breaker subject")
-	}
-	if cfg.SubjectFile != "" {
-		var group struct {
-			Subjects []xp.Subject `json:"subjects"`
-		}
-		if !decode(breakerEligibilitySchema, eligibility, &group) || !slices.Contains(group.Subjects, subject) {
-			return xp.Subject{}, "", errors.New("breaker subject missing from published eligibility")
-		}
-	}
-	return subject, objectstore.Digest(eligibility), nil
-}
-
 func openBreaker(cfg config, target runtime) (*breakerLane, func(), error) {
 	policy, digest, maxRecords, err := readBreakerPolicy(cfg)
 	if err != nil {
@@ -144,59 +114,27 @@ func openBreaker(cfg config, target runtime) (*breakerLane, func(), error) {
 	if !cp.ValidID(b.RuntimeActor) || !cp.ValidID(b.OperatorActor) || b.RuntimeActor == b.OperatorActor || b.AssignmentPath == "" {
 		return nil, nil, errors.New("breaker requires distinct runtime and operator principals and an assignment store")
 	}
-	snapshotBody, err := loadFile(b.SnapshotFile, 8<<20)
-	if err != nil {
-		return nil, nil, err
-	}
-	snapshot, err := xp.ParseSnapshot(snapshotBody)
-	if err != nil || snapshot.Scope != cfg.Scope {
-		return nil, nil, errors.New("invalid published breaker snapshot")
-	}
-	subject, eligibilityDigest, err := readBreakerSubject(b)
-	if err != nil {
-		return nil, nil, err
-	}
-	eligible := func(ref xp.ArtifactReference, candidate xp.Subject) (bool, error) {
-		return ref.Digest == eligibilityDigest && ref.MediaType == "application/json" && candidate == subject, nil
-	}
-	matching := false
-	for _, experiment := range snapshot.Experiments {
-		if experiment.ExperimentID != policy.ExperimentID || experiment.ExperimentVersion != policy.ExperimentVersion {
-			continue
-		}
-		approved, _ := eligible(experiment.Eligibility, subject)
-		for _, variant := range experiment.Variants {
-			if approved && experiment.RandomizationUnit == subject.Unit && variant.VariantID == policy.VariantID && variant.Pipeline == target.pipeline {
-				matching = true
-			}
-		}
-	}
-	if !matching {
-		return nil, nil, errors.New("published snapshot does not match the protected variant and subject artifact")
-	}
-
 	store, err := breakers.Open(b.StorePath, policy, maxRecords)
 	if err != nil {
 		return nil, nil, err
 	}
-	assignments, err := localstore.Open(b.AssignmentPath)
+	assigned, closeAssigned, err := openAssigned(cfg.Scope, target.pipeline, assignedServingConfig{
+		SnapshotFile: b.SnapshotFile, EligibilityFile: b.EligibilityFile, SubjectFile: b.SubjectFile,
+		AssignmentPath: b.AssignmentPath, ExperimentID: policy.ExperimentID,
+		ExperimentVersion: policy.ExperimentVersion, VariantID: policy.VariantID,
+	})
 	if err != nil {
 		store.Close()
 		return nil, nil, err
 	}
 	closeStores := func() {
-		assignments.Close()
+		closeAssigned()
 		store.Close()
 	}
 	lane := &breakerLane{
-		policy: policy, pipeline: target.pipeline, subject: subject,
+		assignedLane: assigned, policy: policy,
 		runtimeKey: key(target.token), runtimeActor: b.RuntimeActor, operatorActor: b.OperatorActor,
 		slots: make(chan struct{}, cfg.MaxInFlight),
-	}
-	lane.decisions, err = xp.NewClient(cfg.Scope, eligible, xp.Options{Store: assignments})
-	if err != nil || !lane.decisions.Refresh(snapshot) {
-		closeStores()
-		return nil, nil, errors.New("breaker snapshot rejected by assignment SDK")
 	}
 	lane.engine, err = breakers.New(store, policy, lane, time.Now)
 	if err != nil {
@@ -204,11 +142,6 @@ func openBreaker(cfg config, target runtime) (*breakerLane, func(), error) {
 		return nil, nil, err
 	}
 	return lane, closeStores, nil
-}
-
-func (b *breakerLane) matches(a xp.Assignment) bool {
-	return a.ExperimentID == b.policy.ExperimentID && a.ExperimentVersion == b.policy.ExperimentVersion &&
-		a.VariantID == b.policy.VariantID && a.Pipeline == b.pipeline && a.Subject == b.subject
 }
 
 func (b *breakerLane) Authorize(ctx context.Context, policy breakers.Policy, action string, req breakers.Request) (string, error) {
@@ -231,13 +164,13 @@ func (b *breakerLane) begin(ctx context.Context, id string) (*protectedExecution
 	default:
 		return nil, false
 	}
-	result, err := b.decisions.Decide(b.policy.ExperimentID, b.subject, "production", "")
-	if err != nil || result.Assignment == nil || !b.matches(*result.Assignment) {
+	assignment := b.decide()
+	if assignment == nil {
 		<-b.slots
 		return nil, false
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
-	run := &protectedExecution{ctx: ctx, cancel: cancel, id: id, assignment: *result.Assignment}
+	run := &protectedExecution{ctx: ctx, cancel: cancel, id: id, assignment: *assignment}
 	b.active.Store(id, run)
 	return run, true
 }

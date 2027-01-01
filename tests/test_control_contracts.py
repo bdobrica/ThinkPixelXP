@@ -138,6 +138,23 @@ class ControlContractTests(unittest.TestCase):
         ):
             self.assertFalse(execution_validator.is_valid(invalid))
 
+    def test_iteration_evidence_projection(self):
+        semantic = json.loads((ROOT / "contracts/v1/semantic.schema.json").read_text())
+        schema = json.loads((ROOT / "contracts/control/v1/iteration-evidence.schema.json").read_text())
+        Draft202012Validator.check_schema(schema)
+        registry = Registry().with_resource(semantic["$id"], Resource.from_contents(semantic))
+        validator = Draft202012Validator(schema, registry=registry)
+        exposure = {"event_id": "exposure-1", "variant_id": "A", "execution_id": "execution-1",
+                    "trace": {"trace_id": "a" * 32}}
+        arm = {"variant_id": "A", "observed": 3, "assigned": 4,
+               "observed_mean": {"numerator": "2", "denominator": "3"}}
+        page = {"schema_version": "1.0.0", "projection_revision": 1, "exposure_traces": [exposure],
+                "guardrail_metrics": [{"metric_id": "quality", "metric_version": 1, "kind": "binary",
+                                       "name": "Quality", "arms": [arm]}]}
+        validator.validate(page)
+        self.assertFalse(validator.is_valid({**page, "exposure_traces": [exposure] * 51}))
+        self.assertFalse(validator.is_valid({**page, "exposure_traces": [{**exposure, "subject": "private"}]}))
+
     def test_openapi_reference_integrity(self):
         path = ROOT / "contracts/control/v1/openapi.json"
         api = json.loads(path.read_text())
@@ -163,6 +180,7 @@ class ControlContractTests(unittest.TestCase):
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-failures"])
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-executions"])
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/audit"])
+        self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/evidence"])
         self.assertIn("post", api["paths"][root + "/serving-latency"])
-        self.assertEqual(len(api["paths"]), 23)
+        self.assertEqual(len(api["paths"]), 24)
         self.assertEqual(api["security"], [{"Bearer": []}])

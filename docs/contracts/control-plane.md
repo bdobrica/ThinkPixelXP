@@ -36,6 +36,7 @@ identity only and does not grant Run authority or membership in other components
 | GET `/{collection}/{id}/{version}` | Read a published pipeline, metric, evaluator, dataset, or iteration. |
 | PUT `/experiments/{id}/state` | Pause/resume/ramp the explicitly named active iteration. |
 | GET `/iterations/{id}/{version}/preview` | Read a configured analysis preview for that exact published iteration. |
+| GET `/iterations/{id}/{version}/evidence?after={event_id}` | Read descriptive guardrail coverage and retained exposure trace references for the preview iteration. |
 | GET `/iterations/{id}/{version}/audit` | Read publication and operational audit records for the exact published iteration. |
 | GET `/snapshot` | Read the current DecisionSnapshot. |
 | GET `/snapshots/{snapshot_id}` | Read an immutable historical snapshot. |
@@ -110,6 +111,23 @@ exact match between the retained and published iteration documents. A missing
 iteration or preview returns 404. A different retained definition returns 409.
 Preview responses contain aggregate counts for the plan's enrollment population.
 The browser receives no subject-level projection data.
+
+The [iteration evidence page](../../contracts/control/v1/iteration-evidence.schema.json)
+uses the same credential, published-iteration match, and retained ledger
+revision as the preview. It sends `Cache-Control: no-store`. Guardrail rows
+identify each pinned metric version and arm. `assigned` counts weight-one
+assignments retained for that iteration, and `observed` counts those with a
+measured value for the pin. The exact `observed_mean` excludes imputed and
+missing values. Binary means are fractions of observed subjects with a true
+value. These descriptive rows cover the retained iteration and do not apply
+the primary analysis plan's cohort or statistical health checks.
+
+The exposure section lists validated production exposures attached to those
+retained assignments that carry trace IDs. It returns event, execution, and
+variant IDs with the original trace correlation. Neither subject identities
+nor event payloads are returned. The page has at most 50 exposure rows in
+event ID order. Pass `next_after` as `after` for the next page. A scope without
+a configured matching preview returns 404.
 
 The iteration audit route reads the same immutable `Audit` records as the
 scope-wide route. It returns `iterations.publish`, `experiment.resume`,

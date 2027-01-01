@@ -72,6 +72,33 @@ assert.equal(cli.projection_revision, projection.revision);
 assert.equal(cli.projection_revision, refreshed ? 2 : 1);
 assert.equal(cli.arms.reduce((sum, arm) => sum + arm.assigned, 0), refreshed ? 420 : 400);
 assert.equal(cli.arms.reduce((sum, arm) => sum + arm.exposed, 0), refreshed ? 315 : 300);
+const retained = projection.facts.filter(fact => fact.kind === 'exposure' && fact.state === 'valid' && fact.envelope.trace)
+  .sort((a, b) => a.event_id < b.event_id ? -1 : 1);
+const evidenceURL = api + path + '/evidence';
+const evidenceResponse = await fetch(evidenceURL, { headers });
+assert.equal(evidenceResponse.status, 200);
+assert.equal(evidenceResponse.headers.get('cache-control'), 'no-store');
+const evidence = await evidenceResponse.json();
+assert.equal(evidence.projection_revision, projection.revision);
+assert.deepEqual(evidence.exposure_traces, retained.slice(0, 50).map(fact => ({
+  event_id: fact.event_id, variant_id: fact.variant_id, execution_id: fact.envelope.payload.execution_id, trace: fact.envelope.trace,
+})));
+for (const part of ['aa-synthetic', 'seed-7', 'qualification']) {
+  assert.equal((await fetch(evidenceURL.replace(`/${part}/`, '/different/'), { headers })).status, 403);
+}
+assert.equal((await fetch(evidenceURL.replace('/aa/1/', '/aa/2/'), { headers })).status, 404);
+const guardrail = evidence.guardrail_metrics[0];
+assert.equal(guardrail.metric_id, 'guardrail');
+assert.equal(guardrail.metric_version, 1);
+for (const arm of guardrail.arms) {
+  const units = projection.units.filter(unit => unit.variant_id === arm.variant_id);
+  const measured = units.flatMap(unit => unit.measurements.filter(m => m.metric_id === 'guardrail' && m.state === 'observed'));
+  assert.equal(arm.assigned, units.length);
+  assert.equal(arm.observed, measured.length);
+  assert.ok(arm.observed > 0 && arm.observed < arm.assigned);
+  assert.equal(Number(arm.observed_mean.numerator) / Number(arm.observed_mean.denominator),
+    measured.filter(m => m.boolean).length / measured.length);
+}
 const initialFile = join(directory, 'initial-preview.json');
 if (refreshed) {
   const initial = JSON.parse(await readFile(initialFile, 'utf8'));
@@ -157,6 +184,29 @@ try {
     `${preview.evaluated_at.slice(0, 19).replace('T', ' ')} UTC`);
   assert.equal(await page("document.querySelector('#preview-revision').textContent"), String(preview.projection_revision));
   assert.equal(await page("document.querySelector('#analysis-details').hidden"), false);
+  await waitFor('guardrail metrics', () => page("!document.querySelector('#guardrail-table').hidden"));
+  const guardrailRows = await page(`Array.from(document.querySelectorAll('#guardrail-rows tr'), row =>
+    Array.from(row.cells, cell => cell.textContent))`);
+  for (const [metric, variant, mean, coverage] of guardrailRows) {
+    const arm = guardrail.arms.find(arm => arm.variant_id === variant);
+    assert.equal(metric, 'Synthetic guardrail v1');
+    assert.equal(coverage, `${arm.observed} / ${arm.assigned}`);
+    assert.ok(Math.abs(parseFloat(mean) - 100 * Number(arm.observed_mean.numerator) / Number(arm.observed_mean.denominator)) < 0.0001);
+  }
+  await page("document.querySelector('#exposure-panel summary').click()");
+  const link = await waitFor('the first exposure trace', () => page("document.querySelector('#exposure-list a')?.href"));
+  const trace = retained[0].envelope.trace;
+  assert.equal(new URL(link).pathname, `/trace/${trace.trace_id}`);
+  assert.equal(new URL(link).searchParams.get('uiFind'), trace.span_id);
+  await page("document.querySelector('#exposure-list a').click()", true);
+  const tab = await waitFor('the exposure trace tab', async () => {
+    const { targetInfos } = await send('Target.getTargets');
+    return targetInfos.find(target => target.url === link);
+  });
+  const tracePage = await attach(tab.targetId);
+  assert.equal(await waitFor('the exposure span', () => tracePage('document.body?.innerText')), `${trace.trace_id}/${trace.span_id}`);
+  await page("document.querySelector('#more-exposures').click()");
+  await waitFor('the next exposure page', () => page("document.querySelector('#exposure-list').children.length === 100"));
   assert.equal(await page("document.querySelector('#assignment-status').textContent"), 'No assignment imbalance detected');
   const displayedSRM = await page("document.querySelector('#assignment-statistic').textContent");
   const srmValues = /^p-value ([0-9.]+) · threshold ([0-9.]+)$/.exec(displayedSRM);
@@ -208,6 +258,7 @@ try {
   await waitFor('the current iteration overview again', () => page("!document.querySelector('#overview').hidden"));
   assert.equal(await page("document.querySelector('#analysis-details').hidden"), true);
   assert.equal(await page("document.querySelector('#preview-source').hidden"), true);
+  assert.equal(await page("document.querySelector('#exposure-panel').hidden"), true);
   await checkAudit(2);
 } finally {
   await close();

@@ -17,9 +17,10 @@ import (
 
 func main() {
 	nextCount := flag.Int("next", 0, "also commit a later synthetic projection with this many subjects")
+	diagnostics := flag.Bool("diagnostics", false, "include exposure traces and one observed guardrail metric")
 	flag.Parse()
 	if flag.NArg() != 4 {
-		log.Fatal("usage: xp-aa [-next LATER_N] SEED N request|user|session|workflow_instance binary|continuous")
+		log.Fatal("usage: xp-aa [-diagnostics] [-next LATER_N] SEED N request|user|session|workflow_instance binary|continuous")
 	}
 	seed, err := strconv.ParseUint(flag.Arg(0), 10, 64)
 	if err != nil {
@@ -32,7 +33,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	unit, kind := flag.Arg(2), flag.Arg(3)
-	p, s, err := statistics.GenerateAA(ctx, seed, n, unit, kind)
+	p, s, err := statistics.GenerateAAFixture(ctx, seed, n, unit, kind, *diagnostics)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func main() {
 		if *nextCount <= n {
 			log.Fatal("next sample size must exceed the initial sample size")
 		}
-		_, next, err := statistics.GenerateAA(ctx, seed, *nextCount, unit, kind)
+		_, next, err := statistics.GenerateAAFixture(ctx, seed, *nextCount, unit, kind, *diagnostics)
 		if err != nil {
 			log.Fatal(err)
 		}

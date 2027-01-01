@@ -12,7 +12,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
@@ -78,14 +78,15 @@ def publish(directory, api):
     request(api + "/experiments", admin, example("experiment"))
     request(api + "/metrics", admin, example("metric"))
     for arm, manifest_file in [("A", "pipeline"), ("B", "pipeline-candidate")]:
-        policy = {"schema_version": VERSION, "scope": SCOPE, "policy_id": f"latency-{arm}",
-                  "experiment_id": EXPERIMENT, "experiment_version": 1, "variant_id": arm, "currency": "USD",
-                  "max_cost_per_execution": 40, "max_tokens_per_execution": 40, "max_agent_turns": 1,
-                  "max_tool_calls": 0, "max_variant_spend_per_hour": 80}
         manifest = example(manifest_file)
         manifest["components"][0]["artifact"] = artifact(directory, "runtime.json", b"{}")
-        manifest["components"].append({"component_id": "breaker", "role": "guardrail",
-                                       "artifact": artifact(directory, f"policy-{arm}.json", encode(policy))})
+        if arm == "A":
+            policy = {"schema_version": VERSION, "scope": SCOPE, "policy_id": f"latency-{arm}",
+                      "experiment_id": EXPERIMENT, "experiment_version": 1, "variant_id": arm, "currency": "USD",
+                      "max_cost_per_execution": 40, "max_tokens_per_execution": 40, "max_agent_turns": 1,
+                      "max_tool_calls": 0, "max_variant_spend_per_hour": 80}
+            manifest["components"].append({"component_id": "breaker", "role": "guardrail",
+                                           "artifact": artifact(directory, f"policy-{arm}.json", encode(policy))})
         request(api + "/pipelines", admin, manifest)
     request(api + "/iterations", admin, iteration)
     request(api + f"/experiments/{EXPERIMENT}/state", admin,
@@ -141,7 +142,7 @@ class Runtime(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         envelope = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        turn = envelope["turn"]
+        turn = envelope["turn"] if self.arm == "A" else envelope
         expected = {"schema_version": VERSION, "scope": SCOPE, "pipeline": self.pipeline,
                     "manifest_digest": self.manifest, "execution_purpose": "production"}
         if (envelope["schema_version"] != VERSION or any(turn[key] != value for key, value in expected.items())
@@ -149,9 +150,10 @@ class Runtime(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         execution = turn["execution_id"]
-        request(self.serving + "/v1/breakers/reservations", self.token,
-                {"schema_version": VERSION, "execution_id": execution, "step_id": "model",
-                 "usage": {"cost": 30, "tokens": 10, "agent_turns": 1, "tool_calls": 0}})
+        if self.arm == "A":
+            request(self.serving + "/v1/breakers/reservations", self.token,
+                    {"schema_version": VERSION, "execution_id": execution, "step_id": "model",
+                     "usage": {"cost": 30, "tokens": 10, "agent_turns": 1, "tool_calls": 0}})
         self.observed.append(execution)
         _, trace_id, parent_id, flags = self.headers["traceparent"].split("-")
         span_id = secrets.token_hex(8)
@@ -198,27 +200,34 @@ def serve(directory, origin, api, variant, subject, outcome, duration, measured_
                       "serving_latency_schema_version": "1.3.0",
                       "registry": {"url": origin, "token_file": str(directory / "reader")},
                       "control": {"url": f"http://127.0.0.1:{runtime.server_port}", "pipeline": pipeline,
-                                  "token_file": str(lane / "runtime"), "max_cost_micros": 40},
-                      "breaker": {"policy_file": str(directory / f"policy-{arm}.json"),
-                                  "snapshot_file": str(directory / "snapshot.json"),
-                                  "eligibility_file": str(directory / "eligibility.json"),
-                                  "subject_file": str(lane / "subject.json"),
-                                  "assignment_path": str(lane / "assignment.db"), "store_path": str(lane / "breaker.db"),
-                                  "runtime_actor_id": "runtime", "operator_actor_id": "operator"}}
+                                  "token_file": str(lane / "runtime"), "max_cost_micros": 40}}
+            assignment = {"snapshot_file": str(directory / "snapshot.json"),
+                          "eligibility_file": str(directory / "eligibility.json"),
+                          "subject_file": str(lane / "subject.json"),
+                          "assignment_path": str(lane / "assignment.db")}
+            if arm == "A":
+                config["breaker"] = {**assignment, "policy_file": str(directory / f"policy-{arm}.json"),
+                                     "store_path": str(lane / "breaker.db"),
+                                     "runtime_actor_id": "runtime", "operator_actor_id": "operator"}
+            else:
+                config["assignment"] = {**assignment, "experiment_id": EXPERIMENT,
+                                        "experiment_version": 1, "variant_id": arm}
             config_file = lane / "config.json"
             config_file.write_bytes(encode(config))
             env = dict(os.environ, XP_SHADOW_CONFIG=str(config_file))
             binary = str(directory / "xp-shadow")
-            subprocess.run([binary, "provision-breaker"], env=env, check=True, timeout=10)
+            if arm == "A":
+                subprocess.run([binary, "provision-breaker"], env=env, check=True, timeout=10)
             server = subprocess.Popen([binary], env=env)
             try:
                 for _ in range(100):
                     if server.poll() is not None:
                         raise RuntimeError(f"serving lane {arm} exited")
                     try:
-                        request(serving + "/v1/breakers/audit", tokens["inspect"])
+                        with socket.create_connection(("127.0.0.1", port), timeout=1):
+                            pass
                         break
-                    except URLError:
+                    except OSError:
                         time.sleep(0.05)
                 try:
                     body, headers = request(serving + "/v1/turns", tokens["serve"], {"input": "Summarize the sample ticket."})

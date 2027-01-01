@@ -136,25 +136,24 @@ function hideExecutions() {
   moreExecutions.onclick = null;
 }
 
+function traceLink(trace, label) {
+  if (!trace) return 'Trace unavailable';
+  if (!traceUI) return trace.span_id ? `Trace ${trace.trace_id} · Span ${trace.span_id}` : `Trace ${trace.trace_id}`;
+  const link = document.createElement('a');
+  const url = new URL(`${traceUI}/trace/${encodeURIComponent(trace.trace_id)}`);
+  if (trace.span_id) url.searchParams.set('uiFind', trace.span_id);
+  link.href = url.href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = label;
+  return link;
+}
+
 function executionItem({ execution_id, trace }) {
   const item = document.createElement('li');
   const id = document.createElement('code');
   id.textContent = execution_id;
-  item.append(id);
-  if (!trace) {
-    item.append('Trace unavailable');
-  } else if (!traceUI) {
-    item.append(`Trace ${trace.trace_id} · Span ${trace.span_id}`);
-  } else {
-    const link = document.createElement('a');
-    const url = new URL(`${traceUI}/trace/${encodeURIComponent(trace.trace_id)}`);
-    url.searchParams.set('uiFind', trace.span_id);
-    link.href = url.href;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'Open runtime trace';
-    item.append(link);
-  }
+  item.append(id, traceLink(trace, 'Open runtime trace'));
   return item;
 }
 
@@ -271,6 +270,81 @@ async function loadAudit(path, options) {
   }
 }
 
+function loadEvidence(path, options, iteration, hasPreview) {
+  const guardrails = document.querySelector('#guardrail-panel');
+  const guardrailStatus = document.querySelector('#guardrail-status');
+  const table = document.querySelector('#guardrail-table');
+  const rows = document.querySelector('#guardrail-rows');
+  const exposures = document.querySelector('#exposure-panel');
+  const exposureStatus = document.querySelector('#exposure-status');
+  const list = document.querySelector('#exposure-list');
+  const more = document.querySelector('#more-exposures');
+  guardrails.hidden = !iteration.guardrail_metrics.length;
+  table.hidden = true;
+  rows.replaceChildren();
+  exposures.hidden = !hasPreview;
+  exposures.open = false;
+  list.replaceChildren();
+  more.hidden = true;
+  more.onclick = null;
+  if (!hasPreview) {
+    guardrailStatus.textContent = 'Retained guardrail measurements are unavailable.';
+    return;
+  }
+  guardrailStatus.textContent = 'Loading guardrail measurements…';
+
+  async function load(after) {
+    more.disabled = true;
+    exposureStatus.textContent = 'Loading exposure traces…';
+    try {
+      const suffix = after ? `?${new URLSearchParams({ after })}` : '';
+      const response = await fetch(`${path}/evidence${suffix}`, options);
+      if (!response.ok) throw new Error('Evidence unavailable');
+      const evidence = await response.json();
+      if (evidence.schema_version !== '1.0.0') throw new Error('Unsupported evidence version');
+      if (options.signal.aborted) return;
+      if (!after) {
+        for (const metric of evidence.guardrail_metrics) {
+          for (const arm of metric.arms) {
+            const row = rows.insertRow();
+            const label = document.createElement('th');
+            label.scope = 'row';
+            label.textContent = `${metric.name} v${metric.metric_version}`;
+            row.append(label);
+            row.insertCell().textContent = arm.variant_id;
+            const binary = metric.kind === 'binary';
+            row.insertCell().textContent = arm.observed_mean
+              ? formatDifference(arm.observed_mean, binary) + (binary ? '%' : '')
+              : '—';
+            row.insertCell().textContent = `${arm.observed} / ${arm.assigned}`;
+          }
+        }
+        guardrailStatus.textContent = 'Descriptive measurements for retained assignments. Missing and imputed values are excluded from the mean.';
+        table.hidden = !rows.childElementCount;
+      }
+      for (const { event_id, variant_id, execution_id, trace } of evidence.exposure_traces) {
+        const item = document.createElement('li');
+        const label = document.createElement('code');
+        label.textContent = `${event_id} · ${variant_id} · ${execution_id}`;
+        item.append(label, ' ', traceLink(trace, 'Open exposure trace'));
+        list.append(item);
+      }
+      exposureStatus.textContent = list.childElementCount ? '' : 'No trace links were retained for this iteration.';
+      more.hidden = !evidence.next_after;
+      more.onclick = evidence.next_after ? () => load(evidence.next_after) : null;
+    } catch {
+      if (!options.signal.aborted) {
+        if (!after) guardrailStatus.textContent = 'Could not load guardrail measurements.';
+        exposureStatus.textContent = 'Could not load exposure traces. Try again.';
+      }
+    } finally {
+      if (!options.signal.aborted) more.disabled = false;
+    }
+  }
+
+  return load();
+}
+
 function render(iteration, preview, latency, path, options) {
   document.querySelector('#iteration-heading').textContent =
     `${iteration.experiment_id} · Iteration ${iteration.experiment_version}`;
@@ -346,6 +420,7 @@ async function openIteration() {
     if (request.signal.aborted) return;
     render(iteration, preview, ['1.0.0', '1.1.0', '1.2.0'].includes(latency?.schema_version) ? latency : null, path, options);
     loadAudit(path, options);
+    loadEvidence(path, options, iteration, Boolean(preview));
     message.textContent = analysis.ok || analysis.status === 404 ? '' :
       analysis.status === 409 ? 'The analysis preview does not match the published iteration.' :
         requestError(analysis.status, '', 'Could not load the analysis preview.');

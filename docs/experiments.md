@@ -17,6 +17,9 @@ Select an arm's completed or failed count to inspect its retained execution IDs
 and open the recorded runtime spans.
 **Audit history** shows publication and traffic changes for the selected
 iteration, including the authenticated actor and UTC time for each change.
+**Guardrail metrics** shows the observed mean and coverage per arm for every
+published guardrail pin. **Exposure traces** opens the trace links retained in
+validated production exposure evidence from the same ledger revision.
 
 ## Quick start
 
@@ -35,7 +38,7 @@ export XP_ARTIFACT_BACKEND=directory XP_ARTIFACT_ROOT="$dir/artifacts"
 export XP_CREDENTIALS_FILE="$dir/credentials.json"
 export XP_ANALYSIS_PLAN_FILE="$dir/plan.json" XP_ANALYSIS_PROJECTION_FILE="$dir/projection.json"
 
-go run ./tools/xp-aa -next 420 7 400 user binary > "$dir/aa.json"
+go run ./tools/xp-aa -diagnostics -next 420 7 400 user binary > "$dir/aa.json"
 jq .plan "$dir/aa.json" > "$XP_ANALYSIS_PLAN_FILE"
 jq .projection "$dir/aa.json" > "$XP_ANALYSIS_PROJECTION_FILE"
 jq .next_projection "$dir/aa.json" > "$dir/projection-next.json"
@@ -66,7 +69,10 @@ jq '{schema_version, scope, experiment_id, name:"Synthetic A/A", created_at:.reg
   curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/experiments"
 for kind in pipelines metrics iterations; do
   jq -r --arg kind "$kind" '.projection.references[] | select(.kind==$kind) | .body_base64 | @base64d' "$dir/aa.json" |
-    curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/$kind"
+    while IFS= read -r definition; do
+      printf '%s' "$definition" |
+        curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/$kind"
+    done
 done
 curl -fsS -X PUT -H "@$dir/operator.header" -H 'Content-Type: application/json' \
   --data-binary '{"schema_version":"1.0.0","experiment_version":1,"state":"running","traffic_basis_points":1000}' \
@@ -98,6 +104,11 @@ printf '\nOpen %s/experiments and use the read token in %s/reader\n' "$origin" "
 5. In **Audit history**, Iteration 1 shows **Published** by `publisher`,
    then **Resumed** and **Paused** by `operator`, each with a UTC timestamp.
    Switch back to Iteration 2 to see its own **Published** entry.
+6. In Iteration 1, check **Guardrail metrics** for `Synthetic guardrail v1`.
+   Both arms have observed and unobserved subjects. Open **Exposure traces**
+   to see the retained exposure and execution IDs. If `XP_SERVING_TRACE_UI_URL`
+   is configured, select **Open exposure trace**. Otherwise the view shows
+   the recorded trace and span IDs.
 
 Keep the quick-start shell open while inspecting the page. Use the same page to
 switch experiments or iterations. The credential stays in page memory. Reopening

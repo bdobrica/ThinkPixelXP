@@ -129,7 +129,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case len(parts) == 9 && parts[7] == "experiments":
 			out, err = h.Service.Get(r.Context(), scope, Experiments, parts[8], 0)
 		case len(parts) == 11 && parts[7] == "iterations" &&
-			(parts[10] == "preview" || parts[10] == "audit" || parts[10] == "serving-latency" ||
+			(parts[10] == "preview" || parts[10] == "evidence" || parts[10] == "audit" || parts[10] == "serving-latency" ||
 				parts[10] == "serving-failures" || parts[10] == "serving-executions"):
 			w.Header().Set("Cache-Control", "no-store")
 			var v int64
@@ -139,6 +139,8 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = ErrInvalid
 			case parts[10] == "preview":
 				out, err = h.Preview.get(r.Context(), h.Service, scope, parts[8], v)
+			case parts[10] == "evidence":
+				out, err = h.Preview.evidencePage(r.Context(), h.Service, scope, parts[8], v, r.URL.Query().Get("after"))
 			case parts[10] == "audit":
 				var records []Audit
 				records, err = h.Service.audits(r.Context(), scope, parts[8], v)
