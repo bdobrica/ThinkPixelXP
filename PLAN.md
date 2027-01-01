@@ -534,7 +534,9 @@ assignment for the selected iteration. Operators can open an arm's completed
 or failed executions and follow links to recorded runtime spans. The
 [offline comparison view](docs/offline.md#open-a-saved-comparison)
 opens local saved runs and displays each trial pair's pipeline pins, status,
-evaluator version, score, and links to the recorded runtime spans.
+evaluator version, score, and links to the recorded runtime spans. The
+[breaker status view](docs/breakers.md#check-circuit-breaker-status-in-the-browser)
+shows the protected variant's pause state and latest trip on the breaker owner.
 
 Deliver:
 

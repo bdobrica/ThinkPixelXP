@@ -145,6 +145,15 @@ the response includes `X-XP-Execution-ID`. A separately authenticated
 array. The audit includes the execution and assignment IDs on the trip event.
 The serving and runtime credentials have no audit access.
 
+`GET /v1/breakers/status` uses the same inspection credential and returns
+the serving release's `Status` document with `Cache-Control: no-store`.
+It identifies the owner's scope, experiment, iteration, and variant, and reads
+the durable `paused` flag and `latest_trip` in one transaction. `latest_trip`
+is the retained trip Event, including after resume, or `null` before any trip.
+The route returns HTTP 401 for a wrong or missing credential, HTTP 404 on a
+server without a breaker, and HTTP 503 when the state cannot be read. The
+owner's `/breakers` page uses this read. Inspection carries no resume authority.
+
 ### Shared serving owner
 
 In the opt-in `protected_owner` worker configuration, the worker authenticates

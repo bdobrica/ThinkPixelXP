@@ -249,3 +249,26 @@ func (e *Engine) Audit(ctx context.Context) ([]Event, error) {
 	err := e.transaction(ctx, func(s *State) error { result = append([]Event{}, s.Audit...); return nil })
 	return result, err
 }
+
+// Status reads the durable latch and its associated trip from the same transaction.
+// The last trip remains available after resume. Access requires audit authority.
+func (e *Engine) Status(ctx context.Context) (paused bool, latestTrip *Event, err error) {
+	if _, err := e.actor(ctx, "audit", Request{}); err != nil {
+		return false, nil, err
+	}
+	err = e.transaction(ctx, func(s *State) error {
+		paused = s.Paused
+		if !s.Paused && s.PauseID == "" && len(s.Audit) == 0 {
+			return nil
+		}
+		for i := len(s.Audit) - 1; i >= 0; i-- {
+			trip := s.Audit[i]
+			if trip.Action == "trip" && trip.EventID == s.PauseID {
+				latestTrip = &trip
+				return nil
+			}
+		}
+		return ErrUnavailable
+	})
+	return paused, latestTrip, err
+}

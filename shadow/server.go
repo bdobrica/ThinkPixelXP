@@ -53,7 +53,7 @@ type server struct {
 	tracer                           trace.Tracer
 	client                           *http.Client
 	journal                          *bolt.DB
-	comparisonView                   http.Handler
+	operatorView                     http.Handler
 	bucket                           []byte
 	slots                            chan struct{}
 	pending                          sync.Map
@@ -88,12 +88,17 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serve(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/breakers/reservations" && s.breaker != nil:
 		s.breaker.reserveStep(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/v1/breakers/audit" && s.breaker != nil:
+	case r.Method == http.MethodGet && s.breaker != nil &&
+		(r.URL.Path == "/v1/breakers/audit" || r.URL.Path == "/v1/breakers/status"):
 		if !authorized(r, s.inspectKey) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		s.breaker.audit(w, r)
+		if r.URL.Path == "/v1/breakers/status" {
+			s.breaker.status(w, r)
+		} else {
+			s.breaker.audit(w, r)
+		}
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/breakers/resume" && s.resumeKey != nil:
 		if !authorized(r, *s.resumeKey) {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -106,8 +111,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.inspect(w, strings.TrimPrefix(r.URL.Path, "/v1/comparisons/"))
-	case r.Method == http.MethodGet && s.comparisonView != nil:
-		s.comparisonView.ServeHTTP(w, r)
+	case r.Method == http.MethodGet && s.operatorView != nil:
+		s.operatorView.ServeHTTP(w, r)
 	default:
 		http.NotFound(w, r)
 	}

@@ -162,6 +162,19 @@ status=$(curl -sS -o blocked.json -w '%{http_code}' \
 test "$status" = 503
 ```
 
+### Check circuit breaker status in the browser
+
+After the first block, open `$OWNER_URL/breakers` in a browser. Enter the
+inspection token from `INSPECT_TOKEN_FILE` and select **Check status**.
+Expect **Paused** for the protected variant. The latest trip shows the cost
+limit reason (`max_cost_per_execution`), the execution ID from
+`tripped-execution.txt`, the trip ID, and the trip time in UTC.
+
+Run the next block with the separate resume credential. Then check the page
+again with the inspection token. Expect **Resumed** with the same trip details
+and a successful reply from worker B. An owner that has never tripped shows
+**Active** with no trip details.
+
 ```sh
 curl -fsS -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
   "$OWNER_URL/v1/breakers/audit" > shared-audit.json
@@ -303,8 +316,11 @@ go test -race -count=1 -run '^TestServingBreakerQuickStart$' -v ./shadow/integra
 go test -race ./breakers/...
 make verify PYTHON=.venv/bin/python
 make verify-nats
+XP_SHADOW_BROWSER=chromium make verify-nats
 ```
 
-The last command uses a disposable local NATS instance for semantic evidence and
-the two-worker quick start, including delayed breaker-event delivery. See
+`make verify-nats` uses a disposable local NATS instance for semantic evidence
+and the two-worker quick start, including delayed breaker-event delivery.
+Set `XP_SHADOW_BROWSER` to a Chromium executable to check the status page before
+and after resume in that same run. See
 [verification evidence](evidence/breakers-v1.md).

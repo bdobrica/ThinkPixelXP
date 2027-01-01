@@ -44,6 +44,27 @@
         "trip_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"}
       }
     },
+    "Status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "scope", "experiment_id", "experiment_version", "variant_id", "paused", "latest_trip"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "scope": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/Scope"},
+        "experiment_id": {"$ref": "urn:thinkpixel:xp:breakers:1.0.0#/$defs/ID"},
+        "experiment_version": {"$ref": "urn:thinkpixel:xp:breakers:1.0.0#/$defs/Version"},
+        "variant_id": {"$ref": "urn:thinkpixel:xp:breakers:1.0.0#/$defs/ID"},
+        "paused": {"type": "boolean"},
+        "latest_trip": {
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "urn:thinkpixel:xp:breakers:1.0.0#/$defs/Event", "properties": {"action": {"const": "trip"}}}
+          ]
+        }
+      },
+      "if": {"properties": {"paused": {"const": true}}},
+      "then": {"properties": {"latest_trip": {"type": "object"}}}
+    },
     "Quantity": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
   }
 }

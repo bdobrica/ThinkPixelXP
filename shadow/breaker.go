@@ -299,6 +299,30 @@ func (b *breakerLane) audit(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(events)
 }
 
+func (b *breakerLane) status(w http.ResponseWriter, r *http.Request) {
+	ctx := context.WithValue(r.Context(), breakerPrincipalKey{}, breakerPrincipal{operatorAction: "audit"})
+	paused, trip, err := b.engine.Status(ctx)
+	if err != nil {
+		http.Error(w, "breaker status unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	status := struct {
+		Version           string          `json:"schema_version"`
+		Scope             xp.Scope        `json:"scope"`
+		ExperimentID      string          `json:"experiment_id"`
+		ExperimentVersion int64           `json:"experiment_version"`
+		VariantID         string          `json:"variant_id"`
+		Paused            bool            `json:"paused"`
+		LatestTrip        *breakers.Event `json:"latest_trip"`
+	}{
+		Version: "1.0.0", Scope: b.policy.Scope, ExperimentID: b.policy.ExperimentID,
+		ExperimentVersion: b.policy.ExperimentVersion, VariantID: b.policy.VariantID,
+		Paused: paused, LatestTrip: trip,
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(status)
+}
+
 func (b *breakerLane) resume(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		TripID string `json:"trip_id"`

@@ -136,6 +136,12 @@ documents retain their wire formats. The same owner opens the existing stores.
 Earlier serving deployments without worker or delivery configuration continue
 to work with their existing credentials and routes.
 
+The [owner's breaker status](breakers.md#protected-serving-lane) adds a `Status`
+definition and read endpoint using the existing inspection credential. It
+reads the existing store and includes the retained trip in its original Event
+format. Existing audit, resume, reservation and worker routes retain their
+formats and credentials.
+
 The [object-storage adapter contract](storage.md) adds a versioned `v1/` physical
 key layout without changing ArtifactReference, semantic evidence or API payloads.
 Directory resolution remains the default; S3 is explicit opt-in. Migration copies

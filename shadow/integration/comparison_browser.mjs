@@ -13,7 +13,9 @@ try {
   const { targetId } = await send('Target.createTarget', { url: `${origin}/comparisons` });
   const page = await attach(targetId);
   // Follow the browser comparison quick start using the actual serving run's ID.
-  await waitFor('the comparison form', () => page(`Boolean(document.querySelector('#comparison-id'))`));
+  await waitFor('the comparison form', () => page(`
+    document.readyState === 'complete' && Boolean(document.querySelector('#comparison-id'))
+  `));
   await page(`
     document.querySelector('#comparison-id').value = ${JSON.stringify(comparison.comparison_id)};
     document.querySelector('#operator-token').value = ${JSON.stringify(token)};

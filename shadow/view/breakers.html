@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Circuit breaker status · ThinkPixelXP</title>
+  <link rel="stylesheet" href="/breakers.css">
+  <script defer src="/breakers.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="container">ThinkPixelXP</div></header>
+  <main class="container">
+    <h1>Circuit breaker status</h1>
+    <form class="inspection-form" method="post" autocomplete="off">
+      <label for="inspection-token">Inspection token
+        <input id="inspection-token" type="password" required>
+      </label>
+      <button type="submit">Check status</button>
+    </form>
+    <p id="status" role="status"></p>
+    <noscript>Enable JavaScript to check the circuit breaker status.</noscript>
+    <section class="card breaker-details" id="breaker" hidden aria-labelledby="breaker-state">
+      <h2 id="breaker-state" aria-live="polite"></h2>
+      <p class="muted" id="scope"></p>
+      <dl>
+        <div><dt>Experiment</dt><dd id="experiment"></dd></div>
+        <div><dt>Variant</dt><dd id="variant"></dd></div>
+      </dl>
+      <p id="no-trip" hidden>No trips recorded.</p>
+      <section id="latest-trip" hidden aria-labelledby="trip-heading">
+        <h3 id="trip-heading">Latest trip</h3>
+        <dl>
+          <div><dt>Reason</dt><dd id="trip-reason"><span></span> <code></code></dd></div>
+          <div><dt>Execution ID</dt><dd><code id="execution-id"></code></dd></div>
+          <div><dt>Trip ID</dt><dd><code id="trip-id"></code></dd></div>
+          <div><dt>Time</dt><dd><time id="trip-time"></time></dd></div>
+        </dl>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

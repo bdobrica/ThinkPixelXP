@@ -352,7 +352,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 ## P1 — UI
 
 - [ ] Guardrail metrics.
-- [ ] Circuit-breaker state.
 - [ ] Shadow comparison.
 - [ ] Extend experiment trace drill-down to evidence beyond serving outcomes.
 

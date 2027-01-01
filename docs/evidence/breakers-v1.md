@@ -195,3 +195,23 @@ The disposable XP and broker resources were removed, and the previous AR
 qualification route was restored. AR retained the isolated SSD-backed session
 Workspaces, including one from a preflight run. Its session-close endpoint
 returned HTTP 404. The local `make verify-nats` suite also passed.
+
+## Breaker status browser acceptance
+
+On 2027-01-01, `XP_SHADOW_BROWSER=chromium make verify-nats` ran the
+[two-worker quick start](../breakers.md#quick-start-for-two-serving-workers-and-operator-resume)
+against the production `xp-shadow` binary, external runtime and provider
+fixtures, and disposable JetStream. The owner's status response initially
+reported an active variant with no trip.
+
+- After worker A's cost trip, Chromium showed **Paused** for the protected
+  variant while delivery was pending. The reason, execution ID, trip ID and
+  UTC timestamp matched the retained audit event. Worker B reached neither
+  the runtime nor the provider during the pause.
+- After the authenticated resume, Chromium showed **Resumed** with the same
+  trip. Worker B's next request completed after one new provider call. The
+  original execution remained aborted, and JetStream recorded `trip`, `pause`,
+  and `resume` in order.
+- The status response excluded caching, and only the inspection credential
+  could read it. Both serving workers lacked the owner-only status surface.
+  `make verify-shadow-browser` also passed with the shared operator assets.

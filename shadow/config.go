@@ -221,6 +221,10 @@ func Run(parent context.Context, path string) error {
 		}
 		defer closeLane()
 		s.breaker, s.inspectKey = lane, key(inspectToken)
+		s.operatorView, err = newOperatorView("breakers", nil)
+		if err != nil {
+			return err
+		}
 		latencyToken := ""
 		if cfg.ServingLatencyTokenFile != "" {
 			token, err := loadToken(cfg.ServingLatencyTokenFile)
@@ -245,11 +249,11 @@ func Run(parent context.Context, path string) error {
 		}
 	}
 	if cfg.Candidate != nil {
-		view, err := newComparisonView(cfg.TraceUIURL)
+		view, err := newOperatorView("comparisons", cfg.TraceUIURL)
 		if err != nil {
 			return err
 		}
-		s.comparisonView = view
+		s.operatorView = view
 		inspectToken, err := loadToken(cfg.InspectTokenFile)
 		if err != nil {
 			return err

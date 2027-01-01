@@ -65,7 +65,8 @@ or [try an isolated candidate workspace write](docs/shadow.md#quick-start-for-on
 Open the [experiment overview](docs/experiments.md#quick-start) to compare a published
 iteration’s pipeline pins, assignment and exposure counts, and evidence readiness.
 Use the [serving breaker quick start](docs/breakers.md#quick-start-for-one-serving-cost-trip)
-to stop an over-budget turn and look up its trip by execution ID.
+to stop an over-budget turn, then [inspect the breaker status](docs/breakers.md#check-circuit-breaker-status-in-the-browser)
+on the owner.
 
 ## Key concepts
 

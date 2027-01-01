@@ -394,11 +394,6 @@ func runSharedBreaker(t *testing.T, blocks [2]string, dir, natsURL string, scope
 	run := quickStartRunner(t, dir, owner.url, owner.tokenFile, inspectFile,
 		"OWNER_URL="+owner.url, "WORKER_A_URL="+a.url, "WORKER_B_URL="+b.url,
 		"WORKER_A_TOKEN_FILE="+a.tokenFile, "WORKER_B_TOKEN_FILE="+b.tokenFile, "RESUME_TOKEN_FILE="+resumeFile)
-	run(blocks[0])
-	if runtimeCalls.Load() != 1 || providerCalls.Load() != 1 {
-		t.Fatal("paused work reached the runtime or provider through worker B")
-	}
-	aborted := strings.TrimSpace(string(read(t, filepath.Join(dir, "tripped-execution.txt"))))
 	request := func(method, url, credential string, body []byte, want int) []byte {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -418,20 +413,69 @@ func runSharedBreaker(t *testing.T, blocks [2]string, dir, natsURL string, scope
 		if err != nil || res.StatusCode != want {
 			t.Fatalf("%s %s: got %d, want %d: %s (%v)", method, req.URL.Path, res.StatusCode, want, got, err)
 		}
+		if req.URL.Path == "/v1/breakers/status" && res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatal("breaker status responses must be excluded from caches")
+		}
 		return got
 	}
 	auditURL := owner.url + "/v1/breakers/audit"
 	resumeURL := owner.url + "/v1/breakers/resume"
+	statusURL := owner.url + "/v1/breakers/status"
 	inspectToken, resumeToken := string(read(t, inspectFile)), string(read(t, resumeFile))
+	readStatus := func() []byte {
+		t.Helper()
+		body := request(http.MethodGet, statusURL, inspectToken, nil, 200)
+		if _, err := contracts.Validate("urn:thinkpixel:xp:breakers-serving:1.0.0#/$defs/Status", body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	var initial struct {
+		Paused     bool            `json:"paused"`
+		LatestTrip *breakers.Event `json:"latest_trip"`
+	}
+	if err := json.Unmarshal(readStatus(), &initial); err != nil || initial.Paused || initial.LatestTrip != nil {
+		t.Fatalf("expected an active breaker with no recorded trip: %+v (%v)", initial, err)
+	}
+	run(blocks[0])
+	if runtimeCalls.Load() != 1 || providerCalls.Load() != 1 {
+		t.Fatal("paused work reached the runtime or provider through worker B")
+	}
+	aborted := strings.TrimSpace(string(read(t, filepath.Join(dir, "tripped-execution.txt"))))
 	var audit []breakers.Event
 	if err := json.Unmarshal(request(http.MethodGet, auditURL, inspectToken, nil, 200), &audit); err != nil ||
 		len(audit) != 2 || audit[0].Action != "trip" || audit[0].ExecutionID != aborted || audit[1].Action != "pause" {
 		t.Fatalf("expected the tripped execution and pause: %+v (%v)", audit, err)
 	}
+	checkStatus := func(paused bool, label string) {
+		t.Helper()
+		checkBrowserBreakerStatus(t, owner.url, inspectFile, label, audit[0])
+		body := readStatus()
+		var status struct {
+			Scope             xp.Scope       `json:"scope"`
+			ExperimentID      string         `json:"experiment_id"`
+			ExperimentVersion int64          `json:"experiment_version"`
+			VariantID         string         `json:"variant_id"`
+			Paused            bool           `json:"paused"`
+			LatestTrip        breakers.Event `json:"latest_trip"`
+		}
+		trip := audit[0]
+		if err := json.Unmarshal(body, &status); err != nil || status.Paused != paused || status.LatestTrip != trip ||
+			status.Scope != scope || status.ExperimentID != trip.ExperimentID ||
+			status.ExperimentVersion != trip.ExperimentVersion || status.VariantID != trip.VariantID {
+			t.Fatalf("status does not match the owner audit: %s (%v)", body, err)
+		}
+	}
+	checkStatus(true, "Paused")
 	resume, _ := json.Marshal(map[string]string{"schema_version": "1.0.0", "trip_id": audit[0].EventID})
 	for _, token := range []string{string(read(t, owner.tokenFile)), inspectToken, "fixture-runtime"} {
 		request(http.MethodPost, resumeURL, token, resume, 401)
 	}
+	for _, token := range []string{"", string(read(t, owner.tokenFile)), resumeToken, "fixture-runtime"} {
+		request(http.MethodGet, statusURL, token, nil, 401)
+	}
+	request(http.MethodGet, a.url+"/breakers", inspectToken, nil, 404)
+	request(http.MethodGet, b.url+"/v1/breakers/status", inspectToken, nil, 404)
 	request(http.MethodGet, auditURL, resumeToken, nil, 401)
 	request(http.MethodPost, a.url+"/v1/breakers/resume", resumeToken, resume, 404)
 	request(http.MethodPost, resumeURL, resumeToken, []byte(`{"schema_version":"2.0.0","trip_id":"invalid"}`), 400)
@@ -463,6 +507,7 @@ func runSharedBreaker(t *testing.T, blocks [2]string, dir, natsURL string, scope
 	})
 	request(http.MethodPost, resumeURL, resumeToken, []byte(`{"schema_version":"1.0.0","trip_id":"stale"}`), 409)
 	run(blocks[1])
+	checkStatus(false, "Resumed")
 	if runtimeCalls.Load() != 2 || providerCalls.Load() != 2 {
 		t.Fatal("expected exactly one new provider call after resume")
 	}
