@@ -10,6 +10,7 @@ import (
 	"time"
 
 	cp "thinkpixelxp/controlplane"
+	"thinkpixelxp/sdk/go/telemetry"
 )
 
 type latencyPublisher struct {
@@ -32,16 +33,20 @@ func newLatencyPublisher(cfg config, client *http.Client, token string, timeout 
 	switch version {
 	case "":
 		version = cp.ServingLatencyVersion
-	case cp.ServingLatencyVersion, cp.ServingLatencyCostVersion, cp.ServingOutcomeVersion:
+	case cp.ServingLatencyVersion, cp.ServingLatencyCostVersion, cp.ServingOutcomeVersion, cp.ServingTraceVersion:
 	default:
 		return nil, errors.New("unsupported serving latency schema version")
 	}
 	return &latencyPublisher{client, u.String(), token, version, timeout, make(chan struct{}, cfg.MaxInFlight)}, nil
 }
 
-func (s *server) scheduleLatency(protected *protectedExecution, result terminal) {
-	if s.latency == nil || protected == nil || result.Millis == nil ||
-		(result.Outcome == "failed" && s.latency.version != cp.ServingOutcomeVersion) {
+func (s *server) scheduleLatency(protected *protectedExecution, result terminal, trace *telemetry.TraceCorrelation) {
+	if s.latency == nil || protected == nil || result.Millis == nil {
+		return
+	}
+	version := s.latency.version
+	publishesOutcome := version == cp.ServingOutcomeVersion || version == cp.ServingTraceVersion
+	if result.Outcome == "failed" && !publishesOutcome {
 		return
 	}
 	assignment := protected.assignment
@@ -57,7 +62,7 @@ func (s *server) scheduleLatency(protected *protectedExecution, result terminal)
 		return
 	}
 	receipt := cp.ServingLatencyReceipt{
-		Version: s.latency.version, Scope: result.Scope, ExecutionID: result.Execution, Purpose: result.Purpose,
+		Version: version, Scope: result.Scope, ExecutionID: result.Execution, Purpose: result.Purpose,
 		AssignmentID: assignment.AssignmentID, SnapshotID: assignment.ConfigSnapshotID,
 		ExperimentID: assignment.ExperimentID, ExperimentVersion: assignment.ExperimentVersion,
 		VariantID: assignment.VariantID, Pipeline: assignment.Pipeline, DurationMillis: *result.Millis,
@@ -65,8 +70,11 @@ func (s *server) scheduleLatency(protected *protectedExecution, result terminal)
 	if receipt.Version != cp.ServingLatencyVersion {
 		receipt.CostUSDMicros = &result.Cost.Micros
 	}
-	if receipt.Version == cp.ServingOutcomeVersion {
+	if publishesOutcome {
 		receipt.Outcome = result.Outcome
+	}
+	if version == cp.ServingTraceVersion {
+		receipt.Trace = trace
 	}
 	s.workers.Go(func() {
 		defer func() { <-s.latency.slots }()

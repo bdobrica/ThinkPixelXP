@@ -2,13 +2,16 @@ package controlplane
 
 import (
 	"embed"
+	"html/template"
 	"net/http"
 )
 
 //go:embed view/experiments.html view/experiments.css view/experiments.js
 var experimentAssets embed.FS
 
-func serveExperimentView(w http.ResponseWriter, r *http.Request) bool {
+var experimentPage = template.Must(template.ParseFS(experimentAssets, "view/experiments.html"))
+
+func serveExperimentView(w http.ResponseWriter, r *http.Request, traceUIURL string) bool {
 	var name, contentType string
 	switch r.URL.Path {
 	case "/experiments":
@@ -25,17 +28,18 @@ func serveExperimentView(w http.ResponseWriter, r *http.Request) bool {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return true
 	}
-	body, err := experimentAssets.ReadFile("view/" + name)
-	if err != nil {
-		http.Error(w, "Page unavailable", http.StatusInternalServerError)
-		return true
-	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.Method == http.MethodGet {
-		_, _ = w.Write(body)
+		if name == "experiments.html" {
+			_ = experimentPage.Execute(w, traceUIURL)
+		} else {
+			// Asset names above are fixed and included in experimentAssets.
+			body, _ := experimentAssets.ReadFile("view/" + name)
+			_, _ = w.Write(body)
+		}
 	}
 	return true
 }

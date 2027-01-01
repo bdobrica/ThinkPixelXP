@@ -56,9 +56,11 @@ The protected serving eligibility artifact has a separate schema and version.
 Existing turn and reservation schemas retain their formats. The latency
 adapter's opt-in 1.1.0 release adds measured serving cost to its receipt and
 summary. The opt-in 1.2.0 release adds explicit runtime outcomes and outcome
-counts. The receiver accepts all three versions and defaults to the 1.0.0
-summary. Migrations 003 and 004 add nullable columns for cost and outcome,
-preserving all stored receipt bodies. See the [upgrade order](serving-latency.md).
+counts. The opt-in 1.3.0 receipt adds optional runtime span IDs and a scoped
+failure page. The receiver accepts all four receipt versions and defaults
+to the 1.0.0 summary. Migrations 003 and 004 add nullable columns for cost
+and outcome. The 1.3.0 receipt uses the existing JSON body, and all stored
+receipt bodies retain their original versions. See the [upgrade order](serving-latency.md).
 
 Evidence ingestion API 1.0.0 and the scoped JetStream subject binding introduce no
 new semantic payload fields. The [event OpenAPI](../../contracts/events/v1/openapi.json)

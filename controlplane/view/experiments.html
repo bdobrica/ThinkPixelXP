@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="trace-ui-url" content="{{.}}">
   <title>Experiments · ThinkPixelXP</title>
   <link rel="stylesheet" href="/experiments.css">
   <script type="module" src="/experiments.js"></script>
@@ -80,6 +81,12 @@
           </thead>
           <tbody id="serving-outcome-arms"></tbody>
         </table>
+      </div>
+      <div id="serving-failures" class="analysis-card serving-telemetry" role="region" aria-labelledby="serving-failures-heading" hidden>
+        <h3 id="serving-failures-heading" tabindex="-1"></h3>
+        <p id="serving-failures-status" class="detail" role="status"></p>
+        <ul id="serving-failure-list" aria-label="Failed execution IDs"></ul>
+        <button id="more-failures" type="button" hidden>Load more failures</button>
       </div>
       <div class="table-wrap serving-telemetry" role="region" aria-labelledby="serving-latency-heading" tabindex="0">
         <h3 id="serving-latency-heading">Serving latency and cost</h3>

@@ -3,8 +3,9 @@
 [ADR 0021](../adr/0021-assigned-serving-latency.md) defines this opt-in runtime
 adapter and [ADR 0022](../adr/0022-assigned-serving-outcomes.md) defines outcome
 collection. The [1.0.0](../../contracts/control/v1/serving-latency.schema.json),
-[1.1.0](../../contracts/control/v1/serving-latency-1.1.schema.json), and
-[1.2.0](../../contracts/control/v1/serving-latency-1.2.schema.json) schemas and
+[1.1.0](../../contracts/control/v1/serving-latency-1.1.schema.json),
+[1.2.0](../../contracts/control/v1/serving-latency-1.2.schema.json), and
+[1.3.0](../../contracts/control/v1/serving-latency-1.3.schema.json) schemas and
 the [control OpenAPI document](../../contracts/control/v1/openapi.json) define
 the wire surface.
 
@@ -31,8 +32,16 @@ returning the normal serving error. A breaker denial takes precedence over
 outcome publication. Retention requires a valid terminal receipt, so transport
 errors and missing or invalid receipts fall outside outcome coverage.
 
+Receipt 1.3.0 adds optional `trace` with both `trace_id` and `span_id`. An owner configured with
+`serving_latency_schema_version: "1.3.0"` copies the correlation from the
+validated terminal response. The runtime span must be in the dispatched
+trace and have a different span ID from the XP dispatch span. The owner
+omits the field when the response has no matching runtime span. The IDs
+are diagnostic references. Trace export, retention, and access are
+independently managed in the trace backend.
+
 `POST /v1/organizations/{org}/projects/{project}/environments/{env}/serving-latency`
-accepts Receipt 1.0.0, 1.1.0, and 1.2.0 up to 4 KiB and dispatches on the exact
+accepts Receipt 1.0.0, 1.1.0, 1.2.0, and 1.3.0 up to 4 KiB and dispatches on the exact
 `schema_version`. It requires a dedicated scoped serving latency write credential.
 The receiver verifies scope, published iteration, and the exact snapshot and
 variant-to-pipeline binding. The credential
@@ -67,12 +76,23 @@ counts and an unavailable rate. The response omits `outcomes` if it has no
 entries. The default 1.0.0 summary continues to serve completed-turn duration
 across receipt versions.
 
-Apply `xp-control migrate` and upgrade the receiver before configuring 1.1.0
-or 1.2.0 on an owner. Migration 003 adds a nullable cost column and migration
-004 adds a nullable outcome column. Stored receipt bodies retain their original
+`GET .../iterations/{experiment_id}/{version}/serving-failures?variant_id={variant}`
+requires the scoped read credential. It returns Failure Page 1.3.0 with up
+to 50 explicitly failed executions for that arm of the published iteration.
+Each item carries `execution_id` and its saved `trace` when available. The
+page includes older failed receipts with no trace. If there are more rows,
+pass `next_after` as `after` to continue in execution ID order. An unknown
+iteration returns 404. A valid filter with no matching failures returns
+an empty list. This read projects from the same immutable receipt bodies
+used to retain the original assignment and iteration pins.
+
+Apply `xp-control migrate` and upgrade the receiver before configuring later
+receipt versions on an owner. Migration 003 adds a nullable cost column and
+migration 004 adds a nullable outcome column. Stored receipt bodies retain their original
 versions. Historical duration-only and duration-and-cost receipts continue to
 contribute to their respective measurements. Outcome counts begin with
-explicit 1.2.0 observations.
+explicit 1.2.0 observations. Receipt 1.3.0 uses the existing JSON body for
+trace correlation and the existing Summary 1.2.0 for outcome aggregates.
 
 Only trusted XP writers may submit receipts. They use authenticated transport,
 with the existing explicit literal-loopback mode for disposable environments.

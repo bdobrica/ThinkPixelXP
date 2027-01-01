@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -72,6 +73,16 @@ func run() error {
 		return errors.New("artifact backend configuration invalid")
 	}
 	handler := cp.Handler{Service: &cp.Service{Repository: repo, Artifacts: resolver}, Auth: tokens, LatencyWriters: latencyWriters}
+	loopback := os.Getenv("XP_ALLOW_LOOPBACK_HTTP") == "1"
+	if raw := os.Getenv("XP_SERVING_TRACE_UI_URL"); raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" ||
+			u.Fragment != "" || u.RawPath != "" || u.Scheme != "https" &&
+			!(u.Scheme == "http" && loopback && net.ParseIP(u.Hostname()).IsLoopback()) {
+			return errors.New("XP_SERVING_TRACE_UI_URL requires a Jaeger HTTPS base URL or explicitly allowed literal loopback HTTP")
+		}
+		handler.TraceUIURL = u.String()
+	}
 	planFile, projectionFile := os.Getenv("XP_ANALYSIS_PLAN_FILE"), os.Getenv("XP_ANALYSIS_PROJECTION_FILE")
 	if planFile != "" || projectionFile != "" {
 		if planFile == "" || projectionFile == "" {
@@ -95,7 +106,7 @@ func run() error {
 		defer done()
 		_ = server.Shutdown(shutdown)
 	}()
-	if os.Getenv("XP_ALLOW_LOOPBACK_HTTP") == "1" {
+	if loopback {
 		host, _, e := net.SplitHostPort(address)
 		if e != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
 			return errors.New("development HTTP must bind a loopback IP")

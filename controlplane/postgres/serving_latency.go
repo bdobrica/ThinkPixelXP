@@ -1,6 +1,10 @@
 package postgres
 
-import cp "thinkpixelxp/controlplane"
+import (
+	"encoding/json"
+
+	cp "thinkpixelxp/controlplane"
+)
 
 func (t *transaction) InsertServingLatency(receipt cp.ServingLatencyReceipt, body []byte) error {
 	result, err := t.tx.ExecContext(t.ctx, `INSERT INTO xp.serving_latency
@@ -55,4 +59,30 @@ func (t *transaction) ServingLatency(id string, version int64) ([]cp.ServingLate
 		arms = append(arms, arm)
 	}
 	return arms, rows.Err()
+}
+
+func (t *transaction) ServingFailures(id string, version int64, variant, after string, limit int) ([]cp.ServingFailure, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT execution_id, body->'trace'
+ FROM xp.serving_latency WHERE `+whereScope+` AND experiment_id=$4 AND experiment_version=$5
+ AND variant_id=$6 AND outcome='failed' AND execution_id > $7
+ ORDER BY execution_id LIMIT $8`, t.args(id, version, variant, after, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var failures []cp.ServingFailure
+	for rows.Next() {
+		var failure cp.ServingFailure
+		var trace []byte
+		if err := rows.Scan(&failure.ExecutionID, &trace); err != nil {
+			return nil, err
+		}
+		if len(trace) != 0 {
+			if err := json.Unmarshal(trace, &failure.Trace); err != nil {
+				return nil, err
+			}
+		}
+		failures = append(failures, failure)
+	}
+	return failures, rows.Err()
 }

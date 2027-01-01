@@ -39,10 +39,11 @@ class ControlContractTests(unittest.TestCase):
         schema = json.loads((folder / "serving-latency.schema.json").read_text())
         cost_schema = json.loads((folder / "serving-latency-1.1.schema.json").read_text())
         outcome_schema = json.loads((folder / "serving-latency-1.2.schema.json").read_text())
-        for release in (schema, cost_schema, outcome_schema):
+        trace_schema = json.loads((folder / "serving-latency-1.3.schema.json").read_text())
+        for release in (schema, cost_schema, outcome_schema, trace_schema):
             Draft202012Validator.check_schema(release)
         registry = Registry()
-        for resource in (semantic, schema, cost_schema, outcome_schema):
+        for resource in (semantic, schema, cost_schema, outcome_schema, trace_schema):
             registry = registry.with_resource(resource["$id"], Resource.from_contents(resource))
         validator = Draft202012Validator({"$ref": schema["$id"] + "#/$defs/Receipt"}, registry=registry)
         receipt = json.loads((folder / "examples/serving-latency.json").read_text())
@@ -100,6 +101,27 @@ class ControlContractTests(unittest.TestCase):
         for invalid in ({**arm, "failed": 0}, {**arm, "completed": -1}, {**arm, "failed": "1"}):
             self.assertFalse(outcomes_validator.is_valid({**outcomes, "outcomes": [invalid]}))
 
+        trace_validator = Draft202012Validator(
+            {"$ref": trace_schema["$id"] + "#/$defs/Receipt"}, registry=registry
+        )
+        traced = json.loads((folder / "examples/serving-latency-1.3.json").read_text())
+        trace_validator.validate(traced)
+        trace = traced.pop("trace")
+        trace_validator.validate(traced)
+        self.assertFalse(outcome_validator.is_valid({**traced, "schema_version": "1.2.0", "trace": trace}))
+        trace_validator.validate({key: value for key, value in traced.items() if key != "outcome"})
+        for invalid in (None, {"trace_id": trace["trace_id"]}, {**trace, "span_id": "0" * 16},
+                        {**trace, "trace_id": "0" * 32}, {**trace, "url": "https://example.test"}):
+            self.assertFalse(trace_validator.is_valid({**traced, "trace": invalid}))
+
+        page_validator = Draft202012Validator(
+            {"$ref": trace_schema["$id"] + "#/$defs/Failures"}, registry=registry
+        )
+        failure = {"execution_id": traced["execution_id"]}
+        page = {"schema_version": "1.3.0", "failures": [failure, {**failure, "trace": trace}]}
+        page_validator.validate(page)
+        self.assertFalse(page_validator.is_valid({**page, "failures": [failure] * 51}))
+
     def test_openapi_reference_integrity(self):
         path = ROOT / "contracts/control/v1/openapi.json"
         api = json.loads(path.read_text())
@@ -122,6 +144,7 @@ class ControlContractTests(unittest.TestCase):
         check(api)
         root = "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}"
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-latency"])
+        self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-failures"])
         self.assertIn("post", api["paths"][root + "/serving-latency"])
-        self.assertEqual(len(api["paths"]), 20)
+        self.assertEqual(len(api["paths"]), 21)
         self.assertEqual(api["security"], [{"Bearer": []}])

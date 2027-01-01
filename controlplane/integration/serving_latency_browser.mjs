@@ -10,6 +10,7 @@ const writer = (await readFile(join(directory, 'latency-writer'), 'utf8')).trim(
 const makeHeaders = credential => ({ Authorization: `Bearer ${credential}` });
 const headers = makeHeaders(token);
 const latency = version => `${api}/iterations/support-ab/${version}/serving-latency`;
+const failures = (version, variant) => `${api}/iterations/support-ab/${version}/serving-failures?variant_id=${variant}`;
 assert.equal((await fetch(latency(1))).status, 401);
 assert.equal((await fetch(latency(1), { headers: makeHeaders(writer) })).status, 401);
 assert.equal((await fetch(latency(1).replace('/test/', '/elsewhere/'), { headers })).status, 403);
@@ -50,6 +51,27 @@ assert.deepEqual(await telemetry.json(), {
   ],
 });
 
+const span = JSON.parse(await readFile(join(directory, 'B', 'span.json'), 'utf8'));
+const traceUI = (await readFile(join(directory, 'trace-ui-url'), 'utf8')).trim();
+const candidateFailures = failures(1, 'B');
+assert.equal((await fetch(candidateFailures)).status, 401);
+assert.equal((await fetch(candidateFailures, { headers: makeHeaders(writer) })).status, 401);
+assert.equal((await fetch(candidateFailures.replace('/test/', '/elsewhere/'), { headers })).status, 403);
+assert.equal((await fetch(failures(3, 'B'), { headers })).status, 404);
+assert.equal((await fetch(failures(1, ''), { headers })).status, 400);
+const failurePage = await fetch(candidateFailures, { headers });
+assert.equal(failurePage.status, 200);
+assert.equal(failurePage.headers.get('cache-control'), 'no-store');
+assert.deepEqual(await failurePage.json(), {
+  schema_version: '1.3.0',
+  failures: [{ execution_id: span['execution.id'], trace: { trace_id: span.trace_id, span_id: span.span_id } }],
+});
+for (const url of [failures(1, 'A'), failures(2, 'B')]) {
+  const response = await fetch(url, { headers });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { schema_version: '1.3.0', failures: [] });
+}
+
 const { send, attach, close } = launchChromium(executable, directory);
 try {
   const { targetId } = await send('Target.createTarget', {
@@ -78,6 +100,20 @@ try {
   ]);
   assert.match(await page("document.querySelector('#variants [data-variant=A]').innerText"), /support v1/);
   assert.match(await page("document.querySelector('#variants [data-variant=B]').innerText"), /support v2/);
+  assert.equal(await page("Boolean(document.querySelector('#serving-outcome-arms [data-variant=A] button'))"), false);
+  await page("document.querySelector('#serving-outcome-arms [data-variant=B] button').click()");
+  const href = await waitFor('the candidate runtime link', () => page("document.querySelector('#serving-failures a')?.href"));
+  assert.equal(await page("document.querySelector('#serving-failures code').textContent"), span['execution.id']);
+  assert.equal(href, `${traceUI}/trace/${span.trace_id}?uiFind=${span.span_id}`);
+  await page("document.querySelector('#serving-failures a').click()", true);
+  const traceTab = await waitFor('the runtime trace tab', async () => {
+    const { targetInfos } = await send('Target.getTargets');
+    return targetInfos.find(target => target.url === href);
+  });
+  const tracePage = await attach(traceTab.targetId);
+  const trace = await waitFor('the recorded runtime span', () => tracePage('document.body?.innerText'));
+  assert.deepEqual(JSON.parse(trace), span);
+  assert.equal(span['execution.purpose'], 'production');
   await page(`
     (() => {
       const iteration = document.querySelector('#iteration-choice');
@@ -89,6 +125,7 @@ try {
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'support-ab · Iteration 2');
   assert.deepEqual(await rows('serving-outcome-arms'), [['Control (A)', '0', '0', '—'], ['Candidate (B)', '0', '0', '—']]);
   assert.deepEqual(await rows('serving-latency-arms'), [['Control (A)', '—', '0', '—', '0'], ['Candidate (B)', '—', '0', '—', '0']]);
+  assert.equal(await page("document.querySelector('#serving-failures').hidden"), true);
 } finally {
   await close();
 }

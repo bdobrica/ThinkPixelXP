@@ -13,6 +13,8 @@ when XP computed the preview and which ledger revision it used. The
 failed outcome counts, failure rate, mean runtime duration, and total measured
 cost in USD micros. The rate uses retained runtime outcomes. Duration and cost
 each show how many completed executions contributed a measurement.
+Select an arm's failed count to inspect its retained execution IDs and open the
+recorded runtime spans.
 
 ## Quick start
 

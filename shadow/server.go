@@ -168,7 +168,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok || control.Outcome != "completed" {
 		http.Error(w, "control turn unavailable", http.StatusBadGateway)
 		if ok {
-			s.scheduleLatency(protected, control)
+			s.scheduleLatency(protected, control, correlation)
 		}
 		return
 	}
@@ -187,7 +187,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"reply": control.Reply})
-	s.scheduleLatency(protected, control)
+	s.scheduleLatency(protected, control, correlation)
 }
 
 func (s *server) schedule(input string, control arm, servingSpan trace.SpanContext) string {

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,7 @@ import (
 	xp "thinkpixelxp/sdk/go/assignment"
 	"thinkpixelxp/sdk/go/config"
 	"thinkpixelxp/sdk/go/localstore"
+	"thinkpixelxp/sdk/go/telemetry"
 	"time"
 )
 
@@ -361,6 +363,45 @@ func TestPostgresControlPlane(t *testing.T) {
 		check(cp.ServingLatencyCostVersion, want)
 		want[0].Cost = nil
 		check(cp.ServingLatencyVersion, want)
+
+		traced := outcome
+		traced.ExecutionID = "trace-failed"
+		traced.Outcome = "failed"
+		traced.Trace = &telemetry.TraceCorrelation{TraceID: strings.Repeat("a", 32), SpanID: strings.Repeat("b", 16)}
+		post(traced, http.StatusBadRequest)
+		traced.Version = cp.ServingTraceVersion
+		post(traced, http.StatusNoContent)
+		post(traced, http.StatusNoContent)
+		conflict = traced
+		conflict.Trace = &telemetry.TraceCorrelation{TraceID: traced.Trace.TraceID, SpanID: strings.Repeat("c", 16)}
+		post(conflict, http.StatusConflict)
+
+		legacy := cp.ServingFailure{ExecutionID: "outcome-failed"}
+		correlated := cp.ServingFailure{ExecutionID: traced.ExecutionID, Trace: traced.Trace}
+		first := []cp.ServingFailure{legacy}
+		for i := range 49 {
+			outcome.ExecutionID = fmt.Sprintf("page-failure-%02d", i)
+			outcome.Outcome = "failed"
+			post(outcome, http.StatusNoContent)
+			first = append(first, cp.ServingFailure{ExecutionID: outcome.ExecutionID})
+		}
+		url := "/iterations/support-ab/1/serving-failures?variant_id=" + a.VariantID
+		checkPage := func(suffix string, failures []cp.ServingFailure, after string) {
+			t.Helper()
+			body := request("GET", url+suffix, nil, http.StatusOK, true)
+			var page struct {
+				Version   string              `json:"schema_version"`
+				Failures  []cp.ServingFailure `json:"failures"`
+				NextAfter string              `json:"next_after"`
+			}
+			if json.Unmarshal(body, &page) != nil || page.Version != cp.ServingTraceVersion ||
+				!reflect.DeepEqual(page.Failures, failures) || page.NextAfter != after {
+				t.Fatal("unexpected serving failures", string(body))
+			}
+		}
+		after := first[len(first)-1].ExecutionID
+		checkPage("", first, after)
+		checkPage("&after="+after, []cp.ServingFailure{correlated}, "")
 	})
 	t.Run("durable polling and workflow assignment", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "runtime.db")

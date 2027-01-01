@@ -528,7 +528,8 @@ metric effect and confidence interval. It also shows when XP computed the
 preview and which ledger revision it used. The [serving telemetry panel](docs/serving-latency.md)
 shows completed and failed outcomes, failure rate, mean duration, and total
 measured cost from retained runtime receipts attributed to the original
-assignment for the selected iteration. The [offline comparison view](docs/offline.md#open-a-saved-comparison)
+assignment for the selected iteration. Operators can open an arm's failed
+executions and follow links to recorded runtime spans. The [offline comparison view](docs/offline.md#open-a-saved-comparison)
 opens local saved runs and displays each trial pair's pipeline pins, status,
 evaluator version, score, and links to the recorded runtime spans.
 
@@ -536,7 +537,7 @@ Deliver:
 
 - extend operational receipt coverage to additional serving integrations;
 - shadow comparison;
-- trace drill-down from experiment evidence by variant and outcome;
+- extend trace drill-down to completed serving outcomes and other experiment evidence;
 - audit history;
 - org/project/environment identity;
 - deployment configuration and qualification using the [tagged XP image](docs/container.md);

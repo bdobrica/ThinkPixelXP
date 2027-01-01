@@ -8,9 +8,16 @@ const experimentChoice = document.querySelector('#experiment-choice');
 const iterationLabel = document.querySelector('#iteration-label');
 const iterationChoice = document.querySelector('#iteration-choice');
 const analysisDetails = document.querySelector('#analysis-details');
+const failurePanel = document.querySelector('#serving-failures');
+const failureHeading = document.querySelector('#serving-failures-heading');
+const failureStatus = document.querySelector('#serving-failures-status');
+const failureList = document.querySelector('#serving-failure-list');
+const moreFailures = document.querySelector('#more-failures');
+const traceUI = document.querySelector('meta[name=trace-ui-url]').content.replace(/\/+$/, '');
 const scopeFields = ['organization', 'project', 'environment'];
 let session;
 let iterationRequest;
+let failureRequest;
 
 const reasons = {
   horizon_open: 'The planned analysis time is still ahead.',
@@ -115,7 +122,71 @@ function servingRow(variant, values) {
   return row;
 }
 
-function renderServing(variants, summary) {
+function hideFailures() {
+  failureRequest?.abort();
+  failurePanel.hidden = true;
+  failureList.replaceChildren();
+  moreFailures.hidden = true;
+  moreFailures.onclick = null;
+}
+
+function failureItem({ execution_id, trace }) {
+  const item = document.createElement('li');
+  const id = document.createElement('code');
+  id.textContent = execution_id;
+  item.append(id);
+  if (!trace) {
+    item.append('Trace unavailable');
+  } else if (!traceUI) {
+    item.append(`Trace ${trace.trace_id} · Span ${trace.span_id}`);
+  } else {
+    const link = document.createElement('a');
+    const url = new URL(`${traceUI}/trace/${encodeURIComponent(trace.trace_id)}`);
+    url.searchParams.set('uiFind', trace.span_id);
+    link.href = url.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Open runtime trace';
+    item.append(link);
+  }
+  return item;
+}
+
+function openFailures(path, options, variant) {
+  hideFailures();
+  const request = new AbortController();
+  failureRequest = request;
+  failureHeading.textContent = `Failed executions · ${variant.name} (${variant.variant_id})`;
+  failurePanel.hidden = false;
+  failureHeading.focus();
+
+  async function load(after) {
+    const query = new URLSearchParams({ variant_id: variant.variant_id });
+    if (after) query.set('after', after);
+    moreFailures.disabled = true;
+    failureStatus.textContent = 'Loading failed executions…';
+    try {
+      const response = await fetch(`${path}/serving-failures?${query}`, { ...options, signal: request.signal });
+      if (!response.ok) throw new Error('Failure lookup unavailable');
+      const { failures, next_after } = await response.json();
+      if (request.signal.aborted) return;
+      failureList.append(...failures.map(failureItem));
+      failureStatus.textContent = failureList.childElementCount ? '' : 'No retained failed executions.';
+      moreFailures.hidden = !next_after;
+      moreFailures.onclick = next_after ? () => load(next_after) : null;
+    } catch {
+      if (!request.signal.aborted) {
+        failureStatus.textContent = 'Could not load failed executions. Try again.';
+      }
+    } finally {
+      if (!request.signal.aborted) moreFailures.disabled = false;
+    }
+  }
+
+  return load();
+}
+
+function renderServing(variants, summary, path, options) {
   const hasOutcomes = summary?.schema_version === '1.2.0';
   document.querySelector('#serving-outcome-status').textContent = hasOutcomes
     ? 'Failure rate uses retained runtime outcomes.'
@@ -130,7 +201,18 @@ function renderServing(variants, summary) {
     const rate = total
       ? `${percentage.format(Number(failed) / Number(total))} (${failedCount} of ${total.toLocaleString()})`
       : '—';
-    return servingRow(variant, [completed.toLocaleString(), failedCount, rate]);
+    const row = servingRow(variant, [completed.toLocaleString(), failedCount, rate]);
+    if (failed) {
+      const count = document.createElement('button');
+      count.type = 'button';
+      count.className = 'failed-count';
+      count.textContent = failedCount;
+      count.setAttribute('aria-label', `Show failed executions for ${variant.name} (${variant.variant_id}), ${failedCount}`);
+      count.setAttribute('aria-controls', 'serving-failures');
+      count.onclick = () => openFailures(path, options, variant);
+      row.cells[2].replaceChildren(count);
+    }
+    return row;
   }));
 
   document.querySelector('#serving-latency-status').textContent = summary
@@ -149,7 +231,7 @@ function renderServing(variants, summary) {
   }));
 }
 
-function render(iteration, preview, latency) {
+function render(iteration, preview, latency, path, options) {
   document.querySelector('#iteration-heading').textContent =
     `${iteration.experiment_id} · Iteration ${iteration.experiment_version}`;
   document.querySelector('#readiness').textContent = preview
@@ -186,12 +268,13 @@ function render(iteration, preview, latency) {
     }
     return row;
   }));
-  renderServing(iteration.variants, latency);
+  renderServing(iteration.variants, latency, path, options);
   overview.hidden = false;
 }
 
 async function openIteration() {
   iterationRequest?.abort();
+  hideFailures();
   overview.hidden = true;
   const experiment = experimentChoice.value;
   const version = iterationChoice.value;
@@ -221,7 +304,7 @@ async function openIteration() {
     const preview = analysis.ok ? JSON.parse(await analysis.text(), (key, value, context) =>
       key === 'projection_revision' ? context?.source ?? value : value) : null;
     if (request.signal.aborted) return;
-    render(iteration, preview, ['1.0.0', '1.1.0', '1.2.0'].includes(latency?.schema_version) ? latency : null);
+    render(iteration, preview, ['1.0.0', '1.1.0', '1.2.0'].includes(latency?.schema_version) ? latency : null, path, options);
     message.textContent = analysis.ok || analysis.status === 404 ? '' :
       analysis.status === 409 ? 'The analysis preview does not match the published iteration.' :
         requestError(analysis.status, '', 'Could not load the analysis preview.');
@@ -254,6 +337,7 @@ form.addEventListener('submit', async event => {
   tokenField.value = '';
   button.disabled = true;
   iterationRequest?.abort();
+  hideFailures();
   session = null;
   experimentList.hidden = true;
   overview.hidden = true;

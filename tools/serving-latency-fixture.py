@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,11 +96,44 @@ def publish(directory, api):
     return iteration, subjects
 
 
+class TraceBackend(BaseHTTPRequestHandler):
+    def __init__(self, directory, *args):
+        self.directory = directory
+        super().__init__(*args)
+
+    def do_GET(self):
+        if self.headers.get("Authorization") or self.headers.get("Referer"):
+            self.send_error(403)
+            return
+        url = urlsplit(self.path)
+        for path in self.directory.glob("*/span.json"):
+            body = path.read_bytes()
+            span = json.loads(body)
+            if (url.path == "/jaeger/trace/" + span["trace_id"]
+                    and parse_qs(url.query).get("uiFind") == [span["span_id"]]):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+        self.send_error(404)
+
+
+def traces(directory):
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(TraceBackend, directory)) as backend:
+        ready = directory / "trace-ui.ready"
+        ready.write_text(f"http://127.0.0.1:{backend.server_port}/jaeger")
+        ready.replace(directory / "trace-ui-url")
+        backend.serve_forever()
+
+
 class Runtime(BaseHTTPRequestHandler):
-    def __init__(self, token, serving, pipeline, manifest, arm, outcome, duration, measured_cost, observed, *args):
+    def __init__(self, token, serving, pipeline, manifest, arm, outcome, duration, measured_cost, observed,
+                 span_file, *args):
         self.token, self.serving, self.pipeline, self.manifest = token, serving, pipeline, manifest
         self.arm, self.outcome, self.observed = arm, outcome, observed
         self.duration, self.measured_cost = duration, measured_cost
+        self.span_file = span_file
         super().__init__(*args)
 
     def do_POST(self):
@@ -119,8 +153,15 @@ class Runtime(BaseHTTPRequestHandler):
                 {"schema_version": VERSION, "execution_id": execution, "step_id": "model",
                  "usage": {"cost": 30, "tokens": 10, "agent_turns": 1, "tool_calls": 0}})
         self.observed.append(execution)
+        _, trace_id, parent_id, flags = self.headers["traceparent"].split("-")
+        span_id = secrets.token_hex(8)
+        assert span_id != parent_id
+        span = {"name": "pipeline.turn", "trace_id": trace_id, "span_id": span_id,
+                "execution.id": execution, "execution.purpose": turn["execution_purpose"]}
+        self.span_file.write_bytes(encode(span))
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Traceparent", f"00-{trace_id}-{span_id}-{flags}")
         self.end_headers()
         receipt = {**expected, "execution_id": execution, "outcome": self.outcome,
                    "cost": {"currency": "USD", "micros": self.measured_cost}, "duration_ms": self.duration}
@@ -145,7 +186,8 @@ def serve(directory, origin, api, variant, subject, outcome, duration, measured_
         (lane / role).write_text(token)
     (lane / "subject.json").write_bytes(encode(subject))
     handler = partial(Runtime, tokens["runtime"], serving, pipeline,
-                      "sha256:" + sha256(manifest).hexdigest(), arm, outcome, duration, measured_cost, observed)
+                      "sha256:" + sha256(manifest).hexdigest(), arm, outcome, duration, measured_cost, observed,
+                      lane / "span.json")
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as runtime:
         thread = threading.Thread(target=runtime.serve_forever)
         thread.start()
@@ -153,7 +195,7 @@ def serve(directory, origin, api, variant, subject, outcome, duration, measured_
             config = {"scope": SCOPE, "listen": f"127.0.0.1:{port}", "allow_loopback_http": True,
                       "serve_token_file": str(lane / "serve"), "inspect_token_file": str(lane / "inspect"),
                       "serving_latency_token_file": str(directory / "latency-writer"),
-                      "serving_latency_schema_version": "1.2.0",
+                      "serving_latency_schema_version": "1.3.0",
                       "registry": {"url": origin, "token_file": str(directory / "reader")},
                       "control": {"url": f"http://127.0.0.1:{runtime.server_port}", "pipeline": pipeline,
                                   "token_file": str(lane / "runtime"), "max_cost_micros": 40},
@@ -222,4 +264,4 @@ def run(directory, origin, api):
 
 if __name__ == "__main__":
     action, path, *args = sys.argv[1:]
-    {"prepare": prepare, "run": run}[action](Path(path), *args)
+    {"prepare": prepare, "run": run, "traces": traces}[action](Path(path), *args)

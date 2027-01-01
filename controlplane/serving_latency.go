@@ -6,33 +6,37 @@ import (
 
 	"thinkpixelxp/contracts"
 	xp "thinkpixelxp/sdk/go/assignment"
+	"thinkpixelxp/sdk/go/telemetry"
 )
 
 const (
 	ServingLatencyVersion     = "1.0.0"
 	ServingLatencyCostVersion = "1.1.0"
 	ServingOutcomeVersion     = "1.2.0"
+	ServingTraceVersion       = "1.3.0"
 	ServingLatencySchema      = "urn:thinkpixel:xp:serving-latency:1.0.0#/$defs/"
 	servingLatencyCostSchema  = "urn:thinkpixel:xp:serving-latency:1.1.0#/$defs/"
 	servingOutcomeSchema      = "urn:thinkpixel:xp:serving-latency:1.2.0#/$defs/"
+	servingTraceSchema        = "urn:thinkpixel:xp:serving-latency:1.3.0#/$defs/"
 )
 
 // ServingLatencyReceipt joins validated runtime telemetry to the retained
 // assignment. It carries no subject, input, reply, or runtime credentials.
 type ServingLatencyReceipt struct {
-	Version           string               `json:"schema_version"`
-	Scope             xp.Scope             `json:"scope"`
-	ExecutionID       string               `json:"execution_id"`
-	Purpose           string               `json:"execution_purpose"`
-	AssignmentID      string               `json:"assignment_id"`
-	SnapshotID        string               `json:"config_snapshot_id"`
-	ExperimentID      string               `json:"experiment_id"`
-	ExperimentVersion int64                `json:"experiment_version"`
-	VariantID         string               `json:"variant_id"`
-	Pipeline          xp.PipelineReference `json:"pipeline"`
-	DurationMillis    uint64               `json:"duration_ms"`
-	CostUSDMicros     *uint64              `json:"cost_usd_micros,omitempty"`
-	Outcome           string               `json:"outcome,omitempty"`
+	Version           string                      `json:"schema_version"`
+	Scope             xp.Scope                    `json:"scope"`
+	ExecutionID       string                      `json:"execution_id"`
+	Purpose           string                      `json:"execution_purpose"`
+	AssignmentID      string                      `json:"assignment_id"`
+	SnapshotID        string                      `json:"config_snapshot_id"`
+	ExperimentID      string                      `json:"experiment_id"`
+	ExperimentVersion int64                       `json:"experiment_version"`
+	VariantID         string                      `json:"variant_id"`
+	Pipeline          xp.PipelineReference        `json:"pipeline"`
+	DurationMillis    uint64                      `json:"duration_ms"`
+	CostUSDMicros     *uint64                     `json:"cost_usd_micros,omitempty"`
+	Outcome           string                      `json:"outcome,omitempty"`
+	Trace             *telemetry.TraceCorrelation `json:"trace,omitempty"`
 }
 
 type ServingLatencyArm struct {
@@ -54,6 +58,11 @@ type ServingOutcomeArm struct {
 	Failed    int64  `json:"failed"`
 }
 
+type ServingFailure struct {
+	ExecutionID string                      `json:"execution_id"`
+	Trace       *telemetry.TraceCorrelation `json:"trace,omitempty"`
+}
+
 func (s *Service) recordServingLatency(ctx context.Context, scope xp.Scope, body []byte) error {
 	if !contracts.BoundedNumbers(body) {
 		return ErrInvalid
@@ -72,6 +81,8 @@ func (s *Service) recordServingLatency(ctx context.Context, scope xp.Scope, body
 		schema = servingLatencyCostSchema
 	case ServingOutcomeVersion:
 		schema = servingOutcomeSchema
+	case ServingTraceVersion:
+		schema = servingTraceSchema
 	default:
 		return ErrInvalid
 	}
@@ -108,6 +119,37 @@ func (s *Service) recordServingLatency(ctx context.Context, scope xp.Scope, body
 		}
 		return ErrConflict
 	})
+}
+
+func (s *Service) servingFailures(ctx context.Context, scope xp.Scope, id string, version int64, variant, after string) ([]byte, error) {
+	if !ValidID(variant) || after != "" && !ValidID(after) {
+		return nil, ErrInvalid
+	}
+	const pageSize = 50
+	page := struct {
+		Version   string           `json:"schema_version"`
+		Failures  []ServingFailure `json:"failures"`
+		NextAfter string           `json:"next_after,omitempty"`
+	}{Version: ServingTraceVersion, Failures: []ServingFailure{}}
+	err := s.Repository.WithScope(ctx, scope, false, func(tx Tx) error {
+		if _, err := tx.Get(Iterations, id, version); err != nil {
+			return err
+		}
+		failures, err := tx.ServingFailures(id, version, variant, after, pageSize+1)
+		if err != nil {
+			return err
+		}
+		if len(failures) > pageSize {
+			page.NextAfter = failures[pageSize-1].ExecutionID
+			failures = failures[:pageSize]
+		}
+		page.Failures = append(page.Failures, failures...)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(page)
 }
 
 func (s *Service) servingLatency(ctx context.Context, scope xp.Scope, id string, version int64, schemaVersion string) ([]byte, error) {

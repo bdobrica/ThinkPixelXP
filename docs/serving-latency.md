@@ -8,6 +8,11 @@ of completed executions, with a count for each measurement. A dash means
 there are no measurements to compute the value. Reload the iteration to see
 newly retained receipts.
 
+Select an arm's failed count to see retained execution IDs. Select **Open
+runtime trace** to open the recorded span in Jaeger. When XP has the IDs and
+no configured trace backend, the panel shows the IDs for manual lookup.
+**Trace unavailable** means the receipt has no recorded span.
+
 ## Quick start
 
 From the repository root, use Bash, Go 1.26+, Python 3, curl, and a disposable
@@ -18,13 +23,22 @@ loopback address if port 8080 is in use.
 set -euo pipefail
 umask 077
 dir=$(mktemp -d)
-trap 'if [[ -n ${xp_pid:-} ]]; then kill "$xp_pid" 2>/dev/null || true; wait "$xp_pid" || true; fi; rm -rf "$dir"' EXIT
+trap 'for pid in ${xp_pid:-} ${trace_pid:-}; do kill "$pid" 2>/dev/null || true; wait "$pid" || true; done; rm -rf "$dir"' EXIT
 export XP_LISTEN="${XP_LISTEN:-127.0.0.1:8080}" XP_ALLOW_LOOPBACK_HTTP=1
 export XP_ARTIFACT_BACKEND=directory XP_ARTIFACT_ROOT="$dir/artifacts"
 export XP_CREDENTIALS_FILE="$dir/credentials.json"
 unset XP_ANALYSIS_PLAN_FILE XP_ANALYSIS_PROJECTION_FILE
 go build -o "$dir/" ./cmd/xp-control ./cmd/xp-shadow
 python3 tools/serving-latency-fixture.py prepare "$dir"
+python3 tools/serving-latency-fixture.py traces "$dir" &
+trace_pid=$!
+for attempt in {1..50}; do
+  [[ -s "$dir/trace-ui-url" ]] && break
+  kill -0 "$trace_pid"
+  sleep 0.1
+done
+XP_SERVING_TRACE_UI_URL="$(cat "$dir/trace-ui-url")"
+export XP_SERVING_TRACE_UI_URL
 "$dir/xp-control" migrate
 "$dir/xp-control" > "$dir/control.log" 2>&1 &
 xp_pid=$!
@@ -54,6 +68,10 @@ completed execution. Its breaker reservation is 30 USD micros. The candidate
 has zero completed latency and cost measurements. Iteration 2 has zero
 recorded outcomes and measurements.
 
+In **Serving outcomes**, select the candidate's **1** under **Failed**. The
+panel shows the retained execution ID. **Open runtime trace** opens the
+fixture's trace page at that execution's exact span in a new tab.
+
 Run the browser acceptance check with `make verify-experiment-browser` using
 Docker, Chromium, and Node.js.
 
@@ -67,11 +85,18 @@ outcome publication. Add a scoped entry to `XP_CREDENTIALS_FILE` with
 [protected owner configuration](breakers.md#protected-lane-configuration).
 Collection uses the configured registry origin and the owner's
 `request_timeout` and `max_in_flight` settings. Set
-`serving_latency_schema_version` to `"1.2.0"` to publish runtime outcomes.
+`serving_latency_schema_version` to `"1.3.0"` to publish runtime outcomes and
+available trace IDs. Version `"1.2.0"` publishes runtime outcomes.
 Version `"1.1.0"` publishes cost and duration for completed turns. The default
 `"1.0.0"` publishes duration for completed turns and works with older control
 planes. Older receipts still contribute to completed-turn measurements.
 Outcome counts start with 1.2.0 receipts that carry an explicit outcome.
+
+Set `XP_SERVING_TRACE_UI_URL` on `xp-control` to your Jaeger HTTPS base URL.
+A path prefix such as `/jaeger` is supported. For the disposable quick start,
+`XP_ALLOW_LOOPBACK_HTTP=1` also allows a literal loopback HTTP URL. The
+browser opens the configured backend with the trace ID and span ID. Sign in
+to the trace backend with its own credentials.
 
 Use the published snapshot and eligibility artifact for the intended iteration.
 For more than one protected variant lane in that iteration, use a shared

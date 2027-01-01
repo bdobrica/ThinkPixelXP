@@ -1226,6 +1226,37 @@
         }
       }
     },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/iterations/{entity_id}/{version}/serving-failures": {
+      "parameters": [
+        {"$ref": "#/components/parameters/organization_id"},
+        {"$ref": "#/components/parameters/project_id"},
+        {"$ref": "#/components/parameters/environment_id"},
+        {"$ref": "#/components/parameters/entity_id"},
+        {"$ref": "#/components/parameters/version"}
+      ],
+      "get": {
+        "summary": "Read a page of retained failed executions for one arm of a published iteration",
+        "parameters": [
+          {"name": "variant_id", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"}},
+          {"name": "after", "in": "query", "description": "Use the preceding page's next_after execution ID.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 failed executions in execution ID order",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "./serving-latency-1.3.schema.json#/$defs/Failures"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Error400"},
+          "401": {"$ref": "#/components/responses/Error401"},
+          "403": {"$ref": "#/components/responses/Error403"},
+          "404": {"$ref": "#/components/responses/Error404"},
+          "500": {"$ref": "#/components/responses/Error500"}
+        }
+      }
+    },
     "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/serving-latency": {
       "parameters": [
         {
@@ -1248,7 +1279,8 @@
                 "oneOf": [
                   {"$ref": "./serving-latency.schema.json#/$defs/Receipt"},
                   {"$ref": "./serving-latency-1.1.schema.json#/$defs/Receipt"},
-                  {"$ref": "./serving-latency-1.2.schema.json#/$defs/Receipt"}
+                  {"$ref": "./serving-latency-1.2.schema.json#/$defs/Receipt"},
+                  {"$ref": "./serving-latency-1.3.schema.json#/$defs/Receipt"}
                 ]
               }
             }

@@ -48,6 +48,7 @@ type Handler struct {
 	Auth           Authorizer
 	Preview        *AnalysisPreview
 	LatencyWriters Tokens
+	TraceUIURL     string
 }
 
 func ETag(body []byte) string {
@@ -75,7 +76,7 @@ func writeError(w http.ResponseWriter, err error) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
 }
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if serveExperimentView(w, r) {
+	if serveExperimentView(w, r, h.TraceUIURL) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-cache")
@@ -127,7 +128,8 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case len(parts) == 9 && parts[7] == "experiments":
 			out, err = h.Service.Get(r.Context(), scope, Experiments, parts[8], 0)
-		case len(parts) == 11 && parts[7] == "iterations" && (parts[10] == "preview" || parts[10] == "serving-latency"):
+		case len(parts) == 11 && parts[7] == "iterations" &&
+			(parts[10] == "preview" || parts[10] == "serving-latency" || parts[10] == "serving-failures"):
 			w.Header().Set("Cache-Control", "no-store")
 			var v int64
 			v, err = strconv.ParseInt(parts[9], 10, 32)
@@ -136,6 +138,9 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = ErrInvalid
 			case parts[10] == "preview":
 				out, err = h.Preview.get(r.Context(), h.Service, scope, parts[8], v)
+			case parts[10] == "serving-failures":
+				query := r.URL.Query()
+				out, err = h.Service.servingFailures(r.Context(), scope, parts[8], v, query.Get("variant_id"), query.Get("after"))
 			default:
 				out, err = h.Service.servingLatency(r.Context(), scope, parts[8], v, r.URL.Query().Get("schema_version"))
 			}
