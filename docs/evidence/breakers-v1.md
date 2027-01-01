@@ -71,5 +71,45 @@ disposable external fixtures.
 The focused acceptance, `make verify` and `make verify-shadow-browser` passed.
 
 Qualification covers the single-owner serving integration with a disposable
-provider. Governed ThinkPixelAR and LLMGW integration, outbox delivery, and
-operator resume remain open for this serving lane.
+provider and a runtime fixture. Operational outbox delivery and operator
+resume were outside this check.
+
+## Homelab governed cost trip
+
+On 2027-01-01 at 04:14 UTC, the [serving quick start](../breakers.md#quick-start-for-one-serving-cost-trip)
+ran verbatim against disposable scope `homelab/xp/xp-phase7-4066a43c`.
+The registry published variant A with a pinned breaker policy and one native
+Responses route. The lane used AG `0.1.0-rc.3`, AR `v0.1.0-rc.4`, and
+source-built ARM64 binaries for XP and LLMGW. The gateway source was
+`ff902d9`. The AR qualification lane used SSD-backed ZFS CSI Workspace and
+scratch storage.
+
+- A zero-tool AG Run allowed 40 USD micros. XP set a 20 USD micros
+  execution cap. Each request bound was 14,848 nano-USD, rounded up to
+  15 USD micros for XP. LLMGW retained two lifetime reservations totalling
+  29,696 nano-USD under its 40,000 nano-USD ceiling.
+- The synthetic provider received one request and returned HTTP 503. LLMGW
+  reserved the same-route retry separately and XP denied it before dispatch.
+  The gateway returned HTTP 402 `model_reservation_denied` and disabled the
+  execution key. The provider logged one inference request.
+- XP returned HTTP 503 and execution ID `2CGB454QXW3H2I7OIJ7MR5UKPE`.
+  The operator audit returned its `max_cost_per_execution` trip and pause.
+  The trip carried assignment ID `40248699-5add-4640-b3d3-818a15fd7714`.
+- AG Run `01a2cf74-6761-7750-8599-c6d93a46e0e1` ended `CANCELLED`.
+  AR execution `01a2cf74-682d-791a-86d2-982254f56001` ended `FAILED`
+  with `compute_release_confirmed: true`. The candidate sandbox namespace
+  contained zero live Pods. Jaeger trace `ad28a8b8ecef3870929a86e68dbebb38`
+  contained runtime span `95ff001d044145e4` and the matching AR child span.
+
+The tested `xp-shadow`, governed adapter, and gateway binaries had these SHA-256
+digests.
+
+| Binary | SHA-256 |
+| --- | --- |
+| `xp-shadow` | `8b48257ed3b09d9943bb4301b1bdb79c8e5d24c1153c884cd7812485f12298b2` |
+| `xp-offline-thinkpixel` | `c5128c05bd404f8341b49461b9c000973adaaa8fe5576571e7ad8c189ef554e2` |
+| `gateway` | `c4e906af581e4cf6fab8a14553c8799c3340ce7a94b117a3bdae5b3bf1e5e200` |
+
+ThinkPixelXP `make verify` and ThinkPixelLLMGW `make verify-go` passed.
+Cleanup removed the disposable gateway and registry resources and restored the
+prior AR route.

@@ -16,8 +16,10 @@ and the breaker policy file as a guardrail artifact on that pipeline. The servin
 credential identifies that one subject. For this example, configure the policy
 with a per-execution cap of 20 USD micros. Give the runtime its own higher cap
 of 40 USD micros and a synthetic turn that attempts two model calls with upper
-bounds of 10 and 15 USD micros. Allow the corresponding turns and tokens in the
-policy so cost is the first limit exceeded.
+bounds that each fit under 20 and together exceed it. The standalone fixture
+uses 10 and 15. The governed lane can use two reservations of 15 by having a
+synthetic provider return a retryable failure on the first attempt. Allow the
+corresponding turns and tokens so cost is the first limit exceeded.
 
 Set `XP_SHADOW_CONFIG` to the lane's [configuration](#protected-lane-configuration).
 Provision the breaker store once, then start the normal serving binary.
@@ -89,6 +91,34 @@ Use one owner for this scoped variant and persist both databases.
 Configure the trusted runtime with the XP origin and its dedicated control
 credential to reserve work on the same live turn. Scope that credential to this
 runtime connection. Use TLS outside explicitly enabled literal loopback.
+
+### Governed ThinkPixel lane
+
+Use the [governed turn adapter](shadow.md) with a fresh artifact-backed Session,
+a zero-tool AG grant, and one pinned native Responses route. Add a
+`breaker` object under the adapter's `pipeline_turn` with `xp_url`,
+`gateway_token_file`, and `runtime_tenant_id`. The adapter uses its existing
+caller credential for the XP reservation endpoint. Install a distinct
+gateway credential for `POST /v1/breakers/model-reservations` on the adapter.
+Set the cleanup timeout to cover AG cancellation and the time AR needs to
+confirm compute release on this substrate.
+
+Use a dedicated LLMGW deployment and key store with `RESPONSES_API_ENABLED=true`
+and set `RESPONSES_RESERVATION_ORIGIN` to the adapter's origin and
+`RESPONSES_RESERVATION_TOKEN_FILE` to the gateway credential file.
+Use `RESPONSES_RESERVATION_TIMEOUT` to bound the callback. Direct both AR's
+model-key issuer and the sandbox's authorized model connection to this gateway.
+The sandbox needs only its ordinary short-lived model key. Use separate
+databases and restrict the sandbox's network to the pinned model gateway.
+For the synthetic provider's HTTP 503, enable
+`RESPONSES_RETRY_UNAVAILABLE=true` on this gateway. Its same-route retry needs
+its own reservation before dispatch.
+
+Run the same two shell blocks above. Verify the provider received one
+inference request and the gateway denied the second. Correlate the XP execution
+ID with the governed turn trace, then use its AR execution ID to read
+`GET /v1/executions/{id}?include=compute_release`. For the interrupted turn,
+expect a stopped execution and `compute_release_confirmed: true`.
 
 ## Integration sequence
 

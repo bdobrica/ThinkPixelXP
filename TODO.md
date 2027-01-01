@@ -262,8 +262,10 @@ switch. See [ADR 0009](docs/adr/0009-operational-circuit-breakers.md), the
 [contract](docs/contracts/breakers.md) and [verification evidence](docs/evidence/breakers-v1.md).
 The [protected serving lane](docs/breakers.md#quick-start-for-one-serving-cost-trip)
 binds one production variant to the shared gate and provides an operator audit.
-Deployments still need governed runtime reservations and cancellation, shared-owner
-routing for multiple workers, and operational stream ACLs and consumers.
+The [governed model lane](docs/breakers.md#governed-thinkpixel-lane) adds LLMGW
+reservations and AG Run cancellation for an isolated, zero-tool runtime.
+Deployments still need shared-owner routing for multiple workers and
+operational stream ACLs and consumers.
 Distributed accounting, billing reconciliation and policy/retention
 migrations remain follow-up work. Snapshot state changes never clear a gate latch.
 

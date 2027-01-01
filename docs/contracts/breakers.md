@@ -138,7 +138,45 @@ array. The audit includes the execution and assignment IDs on the trip event.
 The serving and runtime credentials have no audit access.
 
 This adapter uses synchronous context cancellation and retains the trip/pause
-outbox for operational delivery. Serving has no resume or event drain endpoint.
-JetStream delivery and operator resume require a separate deployment integration.
-The current ThinkPixelAR adapter has its own existing budgets and requires
-integration with the protected serving release before it can serve this lane.
+outbox for operational delivery. JetStream delivery and operator resume require
+a separate deployment integration.
+
+## Governed model dispatch
+
+The governed production profile of `xp-offline-thinkpixel` accepts the
+protected Turn for an exact manifest containing one runtime artifact and one
+JSON guardrail policy. It reserves one agent turn and uses the existing
+zero-tool AG admission, AR execution, and compute release workflow. The
+gateway deployment, route and workspace initializer are operator-pinned.
+
+On the dedicated LLMGW deployment, the native Responses handler first applies
+the existing exact-route, model-key, and lifetime-budget checks. It submits the
+[governed reservation](../../contracts/breakers/v1/governed.schema.json) to
+`POST /v1/breakers/model-reservations` on the adapter. The credential is unique
+to this gateway-to-adapter connection. LLMGW takes the tenant and AR execution
+IDs from the authenticated model key's issuer-owned tags. Each dispatch has a
+gateway-generated UUID and sends the qualified context plus enforced output
+token ceilings and the conservative nano-USD charge rounded up to USD micros.
+The deployment admits only zero-tool AR budgeted keys for model calls. The
+protected provider transport issues at most one request per admission and
+disables redirects.
+When explicitly enabled, a native HTTP 503 can trigger one retry on the same
+route before response streaming begins. The retry has a fresh dispatch ID and
+must pass the gateway budgets and XP reservation again.
+
+The adapter checks the configured tenant and independently reads the AR
+execution under its AR credential. The AR Run and Session must match a live
+protected turn in the adapter. The adapter forwards only the bound outer XP
+execution ID and resource usage to the existing XP reservation endpoint. Only
+HTTP 204 admits provider transport. The model key, prompts, and provider
+credentials stay outside this reservation exchange.
+
+An unconfirmed reservation withholds dispatch. LLMGW attempts to disable the
+budgeted key and records zero measured cost for that undispatched attempt.
+The gateway keeps its conservative lifetime debit. For a known active turn,
+XP or the adapter cancels the turn context on a gate error. The adapter uses
+AG's authorized Run-cancel endpoint and polls the exact AR execution for
+terminal compute release within its configured cleanup timeout. The XP serving
+response can arrive before AR finishes cleanup. The governed turn span carries
+the XP execution ID, AG Run ID, AR execution ID, and the cleanup confirmation
+when available. Consult AR for authoritative release confirmation.

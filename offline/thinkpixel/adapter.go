@@ -16,6 +16,7 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+	"go.opentelemetry.io/otel/attribute"
 
 	"thinkpixelxp/contracts"
 	cp "thinkpixelxp/controlplane"
@@ -233,17 +234,25 @@ func (a *Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Adapter) authorized(r *http.Request) bool {
+	return authorized(r, a.credential)
+}
+
+func authorized(r *http.Request, credential [32]byte) bool {
 	values := r.Header.Values("Authorization")
 	if len(values) != 1 {
 		return false
 	}
 	provided := sha256.Sum256([]byte(values[0]))
-	return subtle.ConstantTimeCompare(provided[:], a.credential[:]) == 1
+	return subtle.ConstantTimeCompare(provided[:], credential[:]) == 1
 }
 
 // Only whole-runtime treatment bundles are qualified by this adapter. Each
 // approved mapping binds both the manifest and its immutable runtime artifact.
 func (b Binding) matches(scope xp.Scope, raw []byte) bool {
+	return b.matchesTurn(scope, raw, false)
+}
+
+func (b Binding) matchesTurn(scope xp.Scope, raw []byte, protected bool) bool {
 	var manifest struct {
 		xp.PipelineReference
 		Scope      xp.Scope `json:"scope"`
@@ -253,12 +262,24 @@ func (b Binding) matches(scope xp.Scope, raw []byte) bool {
 			Configuration *xp.ArtifactReference `json:"configuration"`
 		} `json:"components"`
 	}
+	expected := 1
+	if protected {
+		expected++
+	}
 	if objectstore.Digest(raw) != b.ManifestDigest || json.Unmarshal(raw, &manifest) != nil ||
-		manifest.Scope != scope || manifest.PipelineReference != b.Pipeline || len(manifest.Components) != 1 {
+		manifest.Scope != scope || manifest.PipelineReference != b.Pipeline || len(manifest.Components) != expected {
 		return false
 	}
-	component := manifest.Components[0]
-	return component.Role == "runtime" && component.Artifact.Digest == b.ArtifactDigest && component.Configuration == nil
+	var runtime, guardrail bool
+	for _, component := range manifest.Components {
+		switch component.Role {
+		case "runtime":
+			runtime = component.Artifact.Digest == b.ArtifactDigest && component.Configuration == nil
+		case "guardrail":
+			guardrail = component.Artifact.MediaType == "application/json" && component.Configuration == nil
+		}
+	}
+	return runtime && guardrail == protected
 }
 
 type record = map[string]any
@@ -268,6 +289,7 @@ type executionRequest struct {
 	WorkspaceFile                   string
 	Deadline                        time.Time
 	MaxCost                         uint64
+	Protected                       *protectedDispatch
 }
 
 type executionResult struct {
@@ -334,6 +356,10 @@ func (a *Adapter) execute(ctx context.Context, t executionRequest, b Binding, d 
 			defer cancel()
 			_ = a.governance.read(cancelCtx, http.MethodPost, "/v1/runs/"+d.Run+"/cancel", key, "",
 				record{"reason_code": "xp_trial_unconfirmed"}, http.StatusOK, nil)
+			if t.Protected != nil && d.Execution != "" {
+				err := a.waitComputeRelease(cancelCtx, b.Runtime, "/v1/executions/"+d.Execution, d, "")
+				t.Protected.span.SetAttributes(attribute.Bool("thinkpixelar.compute_release_confirmed", err == nil))
+			}
 		}
 	}()
 	if run.Agent != b.AgentID || run.Version != b.VersionDigest || run.State != "ADMITTED" ||
@@ -342,6 +368,10 @@ func (a *Adapter) execute(ctx context.Context, t executionRequest, b Binding, d 
 	}
 	if err := a.save(t.ID, d, false); err != nil {
 		return executionResult{}, err
+	}
+	if t.Protected != nil {
+		unbind := t.Protected.bind(d)
+		defer unbind()
 	}
 	var execution struct {
 		ID        string `json:"id"`
@@ -359,6 +389,9 @@ func (a *Adapter) execute(ctx context.Context, t executionRequest, b Binding, d 
 		return executionResult{}, errors.New("governed execution was not confirmed")
 	}
 	d.Execution = execution.ID
+	if t.Protected != nil {
+		t.Protected.span.SetAttributes(attribute.String("thinkpixelar.execution.id", d.Execution))
+	}
 	if err := a.save(t.ID, d, false); err != nil {
 		return executionResult{}, err
 	}
@@ -530,10 +563,10 @@ func (a *Adapter) waitComputeRelease(ctx context.Context, runtime *Service, path
 		}
 		err := runtime.read(ctx, http.MethodGet, path+"?include=compute_release", "", "", nil, http.StatusOK, &status)
 		if err != nil || status.ID != d.Execution || status.Session != d.Session || status.Run != d.Run ||
-			status.State != state || status.Released == nil {
+			state != "" && status.State != state || status.Released == nil {
 			return errors.New("runtime compute release evidence unavailable")
 		}
-		if *status.Released {
+		if *status.Released && (state != "" || status.State == "CANCELLED" || status.State == "FAILED" || status.State == "TIMED_OUT") {
 			return nil
 		}
 		select {

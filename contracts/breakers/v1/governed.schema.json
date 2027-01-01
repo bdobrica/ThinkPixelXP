@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:breakers-governed:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tenant_id", "ar_execution_id", "step_id", "cost_micros", "tokens"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "tenant_id": {"$ref": "#/$defs/UUID"},
+    "ar_execution_id": {"$ref": "#/$defs/UUID"},
+    "step_id": {"$ref": "#/$defs/UUID"},
+    "cost_micros": {"$ref": "urn:thinkpixel:xp:breakers-serving:1.0.0#/$defs/Quantity"},
+    "tokens": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+  },
+  "$defs": {
+    "UUID": {"type": "string", "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"}
+  }
+}

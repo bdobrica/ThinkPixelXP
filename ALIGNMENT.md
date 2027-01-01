@@ -177,6 +177,12 @@ terminal receipt. The runtime and its governed dependencies own routing,
 tool authorization, and guardrail enforcement. XP binds the evidence to the
 saved execution and its trace.
 
+The [governed cost breaker](docs/contracts/breakers.md#governed-model-dispatch)
+binds an XP-assigned turn to an AG Run and AR Execution. LLMGW reserves the
+pinned Responses route's bounded usage with XP before dispatch. AG authorizes
+and cancels the Run, AR enforces execution and owns compute release, and LLMGW
+retains its own lifetime authorization and provider credentials.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

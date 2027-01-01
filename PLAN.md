@@ -495,9 +495,14 @@ binds a production assignment and live runtime execution to one published
 variant and its breaker policy. The serving acceptance verifies pre-dispatch
 cost denial, runtime cancellation and operator lookup of the durable trip.
 
-Remaining integration work includes governed runtime/provider pre-effect
-reservations and cancellation, routing multiple protected workers to one owner,
-and provisioning operational stream ACLs, delivery and operator resume.
+The [governed model lane](docs/breakers.md#governed-thinkpixel-lane) reserves
+LLMGW's bounded model calls and cancels the exact AG Run if admission fails.
+The [homelab qualification](docs/evidence/breakers-v1.md#homelab-governed-cost-trip)
+verified the pre-dispatch retry denial, the AG cancellation, AR compute release,
+and the operator's audit lookup.
+
+Remaining integration work includes routing multiple protected workers to one
+owner and provisioning operational stream ACLs, delivery and operator resume.
 Distributed reservation coordination, policy migration, retention, billing
 reconciliation and remote process termination remain follow-up work.
 

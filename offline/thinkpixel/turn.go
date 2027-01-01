@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
+	"thinkpixelxp/breakers"
 	"thinkpixelxp/contracts"
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/objectstore"
@@ -33,12 +34,14 @@ type TurnOptions struct {
 	Timeout            time.Duration
 	Tracer             trace.Tracer
 	WorkspaceWriteFile string
+	Breaker            *TurnBreaker
 }
 
 type turnAdapter struct {
 	*Adapter
 	options TurnOptions
 	binding Binding
+	gate    *modelGate
 }
 
 // NewTurn serves the governed stateless protocol for exactly one purpose and
@@ -62,7 +65,16 @@ func NewTurn(adapter Options, options TurnOptions) (http.Handler, error) {
 	if options.WorkspaceWriteFile != "" && (options.Purpose != "shadow" || !contracts.ValidWorkspaceFile(options.WorkspaceWriteFile)) {
 		return nil, errors.New("workspace_write_file requires an approved shadow filename")
 	}
-	return &turnAdapter{Adapter: a, options: options, binding: binding}, nil
+	handler := &turnAdapter{Adapter: a, options: options, binding: binding}
+	if b := options.Breaker; b != nil {
+		if options.Purpose != "production" || b.XP == nil || b.XP.token != adapter.Token || !runtimeID.MatchString(b.RuntimeTenant) ||
+			!validToken(b.GatewayToken) || b.GatewayToken == adapter.Token ||
+			b.GatewayToken == adapter.Governance.token || b.GatewayToken == binding.Runtime.token {
+			return nil, errors.New("invalid governed breaker profile")
+		}
+		handler.gate = newModelGate(b)
+	}
+	return handler, nil
 }
 
 type turnRequest struct {
@@ -80,6 +92,10 @@ type turnRequest struct {
 
 func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if a.gate != nil && r.Method == http.MethodPost && r.URL.Path == modelReservationPath && r.URL.RawQuery == "" {
+		a.reserveModel(w, r)
+		return
+	}
 	if r.Method != http.MethodPost || r.URL.Path != "/v1/pipeline-turns" || r.URL.RawQuery != "" {
 		http.NotFound(w, r)
 		return
@@ -103,6 +119,9 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requestSchema := turnSchema
+	if a.gate != nil {
+		requestSchema = protectedTurnSchema
+	}
 	if a.options.WorkspaceWriteFile != "" {
 		requestSchema = contracts.ShadowWorkspace + "Turn"
 	}
@@ -110,6 +129,9 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
+	}
+	if a.gate != nil {
+		doc = doc["turn"].(map[string]any)
 	}
 	normalized, err := json.Marshal(doc)
 	if err != nil || json.Unmarshal(normalized, &turn) != nil || strings.TrimSpace(turn.Input) == "" {
@@ -142,7 +164,7 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	))
 	defer span.End()
 	manifest, err := a.registry.Get(ctx, a.scope, cp.Pipelines, turn.Pipeline.PipelineID, turn.Pipeline.PipelineVersion)
-	if err != nil || !binding.matches(a.scope, manifest) {
+	if err != nil || !binding.matchesTurn(a.scope, manifest, a.gate != nil) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		return
 	}
@@ -155,9 +177,20 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	var protected *protectedDispatch
+	if a.gate != nil {
+		var stop context.CancelFunc
+		ctx, stop = context.WithCancel(ctx)
+		defer stop()
+		protected = &protectedDispatch{gate: a.gate, ctx: ctx, cancel: stop, span: span, id: turn.ID}
+		if err := protected.reserve(ctx, "agent-turn", breakers.Usage{AgentTurns: 1}); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+	}
 	result, err := a.execute(ctx, executionRequest{
 		ID: turn.ID, Input: turn.Input, Objective: "Execute one approved stateless turn", Deadline: deadline,
-		MaxCost: min(turn.MaxCost, a.options.MaxCost), WorkspaceFile: a.options.WorkspaceWriteFile,
+		MaxCost: min(turn.MaxCost, a.options.MaxCost), WorkspaceFile: a.options.WorkspaceWriteFile, Protected: protected,
 	}, binding, d)
 	if err != nil || ctx.Err() != nil || result.startedAt.IsZero() || result.finishedAt.Before(result.startedAt) {
 		w.WriteHeader(http.StatusServiceUnavailable)

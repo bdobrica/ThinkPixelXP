@@ -99,6 +99,11 @@ Turn envelope and Reservation schema. Runtime deployments opt into that envelope
 explicitly. Existing turn and receipt versions, breaker policies and audit events
 retain their wire formats.
 
+The [governed model dispatch](breakers.md#governed-model-dispatch) adds a closed
+`1.0.0` reservation between a dedicated gateway and the governed adapter.
+The existing protected Turn and Reservation documents, AG Run API, AR execution
+API and LLMGW budgeted model-key contract retain their versions.
+
 The [object-storage adapter contract](storage.md) adds a versioned `v1/` physical
 key layout without changing ArtifactReference, semantic evidence or API payloads.
 Directory resolution remains the default; S3 is explicit opt-in. Migration copies

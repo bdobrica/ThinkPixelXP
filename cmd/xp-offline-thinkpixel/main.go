@@ -35,6 +35,11 @@ type pipelineTurn struct {
 	MaxCostMicros      uint64 `json:"max_cost_micros"`
 	Timeout            string `json:"timeout"`
 	WorkspaceWriteFile string `json:"workspace_write_file"`
+	Breaker            *struct {
+		XPURL            string `json:"xp_url"`
+		GatewayTokenFile string `json:"gateway_token_file"`
+		RuntimeTenantID  string `json:"runtime_tenant_id"`
+	} `json:"breaker"`
 }
 
 type config struct {
@@ -182,11 +187,23 @@ func run(ctx context.Context) error {
 			defer cancel()
 			_ = provider.Shutdown(shutdown)
 		}()
-		handler, err = thinkpixel.NewTurn(options, thinkpixel.TurnOptions{
+		turnOptions := thinkpixel.TurnOptions{
 			Purpose: turn.Purpose, MaxCost: turn.MaxCostMicros, Timeout: turnTimeout,
 			Tracer:             provider.Tracer("thinkpixelxp/thinkpixel-turn"),
 			WorkspaceWriteFile: turn.WorkspaceWriteFile,
-		})
+		}
+		if b := turn.Breaker; b != nil {
+			xpGate, err := thinkpixel.NewService(b.XPURL, caller, cfg.AllowLoopbackHTTP)
+			if err != nil {
+				return err
+			}
+			gateway, err := token(b.GatewayTokenFile)
+			if err != nil {
+				return err
+			}
+			turnOptions.Breaker = &thinkpixel.TurnBreaker{XP: xpGate, GatewayToken: gateway, RuntimeTenant: b.RuntimeTenantID}
+		}
+		handler, err = thinkpixel.NewTurn(options, turnOptions)
 	}
 	if err != nil {
 		return err
