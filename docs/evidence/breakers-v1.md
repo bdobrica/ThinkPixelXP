@@ -136,5 +136,62 @@ provider and all credentials were external fixtures.
   `trip`, `pause`, `resume` order. The broker and all lane processes were disposable.
 
 `make verify` also passed, including the original single-owner serving quick
-start. Production stream ACLs, consumer deployment, and a multi-worker homelab
-rollout remain deployment work.
+start.
+
+## Homelab shared breaker and operator resume
+
+On 2027-01-01 at 13:31 UTC, both blocks of the
+[two-worker quick start](../breakers.md#quick-start-for-two-serving-workers-and-operator-resume)
+ran verbatim against disposable scope `homelab/xp/xp-shared-39f57ddf`. The
+[release workflow](https://github.com/bdobrica/ThinkPixelXP/actions/runs/53143709808)
+verified and published `v0.1.0-rc.5` from `6486b0f` for amd64 and arm64. The
+owner, both worker processes, registry and governed adapter ran as containers
+in the same disposable Pod from the pinned Quay image.
+
+```text
+quay.io/bdobrica/thinkpixelxp@sha256:b9613c13869afa4d647f525b9b767e4f9ad6daaef07a68b8a74bfbe24698c72d
+```
+
+Kubernetes reported the pinned manifest and the expected arm64 image
+configuration for all five containers. The lane used AG `0.1.0-rc.3`,
+AR `v0.1.0-rc.4`, the LLMGW build from the earlier
+[governed cost trip](#homelab-governed-cost-trip), and a synthetic Responses
+provider. The gate state, JetStream file store, consumer records, and AR
+Workspace and scratch used SSD-backed ZFS CSI storage.
+
+- Worker A returned HTTP 503 with a `max_cost_per_execution` trip. The
+  20-micro XP cap admitted the first 15-micro reservation. The synthetic
+  provider returned HTTP 503. LLMGW's second attempt was denied before
+  dispatch despite fitting within the separate 40-micro AG Run budget.
+  AG cancelled the Run and AR confirmed compute release before resume.
+- Worker B returned HTTP 503 while the variant was paused. The provider
+  still had exactly one dispatch. The read-only inspection credential
+  received 401 on resume and a stale trip ID received 409. The authorized
+  operator resumed the current trip with 204.
+- Worker B's next turn returned `The sample ticket is open.` after one
+  new provider call. Its AG Run completed and AR confirmed compute release.
+  The original AG Run stayed cancelled, the original AR execution stayed
+  failed, and a reservation for its XP execution ID received 403. A repeat
+  resume received 409.
+- The NATS 2.14.6 broker used separate mTLS identities for stream provisioning,
+  scoped publication and consumption. It rejected the publisher's attempts
+  to publish outside the scoped subject or query stream and consumer state.
+  The durable pull consumer `qualification` stored the three audit-matching
+  events and explicitly acknowledged stream sequences 1–3 in `trip`,
+  `pause`, `resume` order. Its acknowledgment floor reached 3 with no pending
+  deliveries. The stream was
+  `XP_BREAKERS_46c888af8be20ff289ca23201d0b6306794151d38d6ff4b0ecacd3d0982bfc05`.
+
+| Evidence | Worker A trip | Worker B after resume |
+| --- | --- | --- |
+| XP execution | `C7XUVWCLUKKY7VBT6PDVUL5CP4` | `OE2MQ7I6BZ7IPGQMXNMPG5ABVF` |
+| AG Run | `01a2d172-e2f3-7fca-b805-f83c4987985b` · CANCELLED | `01a2d173-88db-78a8-8573-ec80b9a2e140` · COMPLETED |
+| AR execution | `01a2d172-e39f-7e2c-9726-a95f0b6ae039` · FAILED | `01a2d173-89cb-72af-9fba-c6c6b03de9ab` · SUCCEEDED |
+| Jaeger trace | `2e06c186df51ff94ad440f230ab76bfa` | `3d2796b68bd20268f42e49d275e438e2` |
+
+The trip ID was
+`42ef5bb2b7d9fd56a3713440c5b59a938aab113f91ce6d0096305910738cfcfd.1`.
+The disposable XP and broker resources were removed, and the previous AR
+qualification route was restored. AR retained the isolated SSD-backed session
+Workspaces, including one from a preflight run. Its session-close endpoint
+returned HTTP 404. The local `make verify-nats` suite also passed.

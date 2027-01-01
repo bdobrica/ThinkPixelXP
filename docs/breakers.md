@@ -96,7 +96,10 @@ runtime connection. Use TLS outside explicitly enabled literal loopback.
 
 Start with the same disposable stateless lane and cost caps as above. Make
 `Summarize the sample ticket.` attempt two calls and `Check the sample ticket.`
-use one 10-micro call and return `The sample ticket is open.` Provision the
+use one call and return `The sample ticket is open.` The standalone fixture
+reserves 10 USD micros for that call. The governed lane can use the same pinned
+15-micro bound for each attempt, with a retryable failure for the first prompt
+and a successful response for the second. Provision the
 [scoped JetStream stream](#jetstream-delivery) with separate admin credentials.
 Add the following settings inside the owner's existing `breaker` object. Use
 an operator-only resume token distinct from the read-only inspection token.
@@ -190,6 +193,12 @@ scoped stream's consumer to inspect `trip`, `pause`, and `resume` in order.
 If resume returns `409` after delivery, reread the audit to check the current
 trip or resolve a previous resume whose response was lost. Resume leaves the
 aborted execution and its charges in the owner store.
+
+For a governed qualification, run the same blocks with the
+[ThinkPixel lane](#governed-thinkpixel-lane) below. Check the original AG Run
+and AR compute release by execution ID. The
+[homelab run](evidence/breakers-v1.md#homelab-shared-breaker-and-operator-resume)
+records both executions and the durable consumer's acknowledged event sequence.
 
 ### Governed ThinkPixel lane
 

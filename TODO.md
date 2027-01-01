@@ -266,7 +266,9 @@ The [governed model lane](docs/breakers.md#governed-thinkpixel-lane) adds LLMGW
 reservations and AG Run cancellation for an isolated, zero-tool runtime.
 The [two-worker quick start](docs/breakers.md#quick-start-for-two-serving-workers-and-operator-resume)
 exercises a shared pause, operator resume and ordered operational delivery.
-Production deployments still provision stream ACLs and durable consumers.
+The [governed homelab verification](docs/evidence/breakers-v1.md#homelab-shared-breaker-and-operator-resume)
+qualified that workflow using the tagged XP image, scoped JetStream credentials,
+and a durable consumer.
 Distributed accounting, billing reconciliation and policy/retention
 migrations remain follow-up work. Snapshot state changes never clear a gate latch.
 

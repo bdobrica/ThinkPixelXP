@@ -505,7 +505,9 @@ and the operator's audit lookup.
 The [shared-owner workflow](docs/breakers.md#quick-start-for-two-serving-workers-and-operator-resume)
 withholds paused work across serving workers and allows the operator to resume
 the exact trip after the ordered trip and pause events reach JetStream.
-Production deployments still provision scoped stream ACLs and durable consumers.
+The [governed homelab qualification](docs/evidence/breakers-v1.md#homelab-shared-breaker-and-operator-resume)
+verified the tagged image, cancellation and compute release, cross-worker pause,
+operator resume, and ordered delivery to a scoped durable consumer.
 Distributed reservation coordination, policy migration, retention, billing
 reconciliation and remote process termination remain follow-up work.
 
