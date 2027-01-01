@@ -194,6 +194,43 @@ func (t *transaction) Insert(k cp.Kind, id string, v int64, b []byte) error {
 	_, err = t.tx.ExecContext(t.ctx, "INSERT INTO "+name+" (organization_id,project_id,environment_id,entity_id,version,body) VALUES ($1,$2,$3,$4,$5,$6)", t.args(id, v, b)...)
 	return err
 }
+func (t *transaction) ListExperiments() ([]cp.ExperimentSummary, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `
+		SELECT e.entity_id, e.body->>'name', COALESCE(o.experiment_version, 0), COALESCE(i.version, 0)
+		FROM xp.experiments e
+		LEFT JOIN xp.operational_state o
+		  ON (o.organization_id, o.project_id, o.environment_id, o.experiment_id) =
+		     (e.organization_id, e.project_id, e.environment_id, e.entity_id)
+		LEFT JOIN xp.experiment_iterations i
+		  ON (i.organization_id, i.project_id, i.environment_id, i.entity_id) =
+		     (e.organization_id, e.project_id, e.environment_id, e.entity_id)
+		WHERE e.organization_id=$1 AND e.project_id=$2 AND e.environment_id=$3
+		ORDER BY e.entity_id COLLATE "C", i.version DESC `, t.args()...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	experiments := []cp.ExperimentSummary{}
+	for rows.Next() {
+		var experiment cp.ExperimentSummary
+		var version int64
+		if err := rows.Scan(&experiment.ExperimentID, &experiment.Name, &experiment.CurrentVersion, &version); err != nil {
+			return nil, err
+		}
+		count := len(experiments)
+		if count == 0 || experiments[count-1].ExperimentID != experiment.ExperimentID {
+			experiment.PublishedVersions = []int64{}
+			experiments = append(experiments, experiment)
+		}
+		if version > 0 {
+			entry := &experiments[len(experiments)-1]
+			entry.PublishedVersions = append(entry.PublishedVersions, version)
+		}
+	}
+	return experiments, rows.Err()
+}
+
 func (t *transaction) Operations() ([]cp.Operational, error) {
 	rows, err := t.tx.QueryContext(t.ctx, "SELECT experiment_id,experiment_version,state,traffic_basis_points FROM xp.operational_state WHERE "+whereScope, t.args()...)
 	if err != nil {

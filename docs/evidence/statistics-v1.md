@@ -73,3 +73,16 @@ The preview returned 401 without a credential and 403 with a credential for
 another scope. The browser cleared the credential after use and left it out of
 the page URL. The existing shadow comparison browser acceptance also passed
 with the shared Chromium test helper.
+
+## Phase 8 scoped iteration history acceptance
+
+On 2027-01-01, `make verify-experiment-browser` ran the updated
+[quick start](../experiments.md#quick-start) in disposable PostgreSQL and
+Chromium. It published both iterations through the production control-plane API.
+After one scope lookup, the browser showed Synthetic A/A and marked iteration 2
+as current. The candidate pinned `identical v2` and the analysis preview was
+unavailable for that iteration. Selecting iteration 1 showed `identical v1` for
+both arms and matched its CLI preview (198 and 202 assigned, zero exposed, and
+evidence still open). Unauthenticated and wrong-scope list requests returned
+401 and 403 respectively. The browser reused the credential for navigation
+and cleared the token input.

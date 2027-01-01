@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-func TestExperimentOverviewQuickStart(t *testing.T) {
+func TestExperimentHistoryQuickStart(t *testing.T) {
 	browser := os.Getenv("XP_EXPERIMENT_BROWSER")
 	if browser == "" {
 		t.Skip("run make verify-experiment-browser to provision PostgreSQL and Chromium")

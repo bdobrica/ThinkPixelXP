@@ -31,6 +31,7 @@ identity only and does not grant Run authority or membership in other components
 | POST `/pipelines`, `/metrics`, `/evaluators` | Publish an immutable versioned definition. |
 | POST `/iterations` | Publish an ExperimentVersion and select it as current, paused at zero traffic. |
 | POST `/datasets` | Publish immutable metadata pointing to a digest-verified dataset snapshot. |
+| GET `/experiments` | List experiments, current iteration, and published iteration history in the scope. |
 | GET `/experiments/{id}` | Read the experiment record. |
 | GET `/{collection}/{id}/{version}` | Read a published pipeline, metric, evaluator, dataset, or iteration. |
 | PUT `/experiments/{id}/state` | Pause/resume/ramp the explicitly named active iteration. |
@@ -90,8 +91,16 @@ not require an editing endpoint. Audit reads are initially unpaginated.
 
 ## Experiment overview
 
-The same-origin browser at `/experiments` loads a published iteration and its
-optional preview through the scope-authorized GET routes. The preview route
+The same-origin browser at `/experiments` loads the experiment list once per
+scope lookup. The scoped list API returns experiment IDs and names ordered by
+ASCII ID, published iteration numbers in descending order, and the current
+iteration from authoritative operational state. For an experiment without
+published iterations, the history is empty and `current_version` is omitted.
+An existing scope without experiments returns an empty list. The response is
+unpaginated and uses `Cache-Control: no-store`.
+
+Selecting an iteration uses the scope-authorized GET routes for its immutable
+definition and optional preview. The preview route
 returns the existing [AnalysisResult 1.0.0](../../contracts/statistics/v1/result.schema.json)
 payload. The operator supplies a trusted plan and complete ledger projection
 at process startup. XP runs the same analyzer as the CLI without a closure

@@ -1,10 +1,11 @@
 # Experiment overview
 
 Open the [control plane](control-plane.md)'s `/experiments` page with a scoped
-read credential. Enter the organization, project, environment, experiment ID,
-and published iteration number. XP shows the immutable pipeline version for each
-variant. When an analysis preview is configured, it also shows the numbers of
-assigned subjects and subjects with a recorded exposure in the analysis population.
+read credential. Enter your organization, project, and environment once. Pick
+an experiment by name and choose any published iteration. XP labels the current
+iteration and shows the exact pipeline version for each arm of the selected
+iteration. When an analysis preview is configured for that iteration, it shows
+evidence readiness, assigned subjects, and subjects with a recorded exposure.
 
 ## Quick start
 
@@ -50,17 +51,28 @@ for kind in pipelines metrics iterations; do
   jq -r --arg kind "$kind" '.projection.references[] | select(.kind==$kind) | .body_base64 | @base64d' "$dir/aa.json" |
     curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/$kind"
 done
+jq -r '.projection.references[] | select(.kind=="pipelines") | .body_base64 | @base64d | fromjson | .pipeline_version = 2' "$dir/aa.json" |
+  curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/pipelines"
+jq -r '.projection.references[] | select(.kind=="iterations") | .body_base64 | @base64d | fromjson |
+  .experiment_version = 2 | (.variants[] | select(.variant_id=="B") | .pipeline.pipeline_version) = 2' "$dir/aa.json" |
+  curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/iterations"
 "$dir/xp-statistics" analyze "$XP_ANALYSIS_PLAN_FILE" "$XP_ANALYSIS_PROJECTION_FILE" > "$dir/result.json"
 jq '{arms:[.arms[] | {variant_id, assigned, exposed}], health:(.health | {state, reasons})}' "$dir/result.json"
 printf '\nOpen %s/experiments and use the read token in %s/reader\n' "$origin" "$dir"
 ```
 
-Open `/experiments`. Enter `aa-synthetic`, `seed-7`, `qualification`,
-experiment `aa`, and iteration `1`. Paste the read token and select **Open
-iteration**. Both arms should show pipeline `identical` version `1`. The two
-assigned counts add up to 400 and match the CLI per arm. The fixture has no
-exposure events, so each arm shows zero exposed subjects. The page reports
-**Result not ready** and explains that evidence is still open.
+1. Open `/experiments`. Enter `aa-synthetic`, `seed-7`, and `qualification`,
+   paste the read token, and select **Load experiments**.
+2. Choose **Synthetic A/A (aa)**. **Iteration 2 (current)** shows the candidate
+   pinned to `identical v2` and **Analysis preview unavailable**.
+3. Choose **Iteration 1**. Both arms show `identical v1`. The two assigned
+   counts add up to 400 and match the CLI per arm. Both exposure counts are
+   zero. The page reports **Result not ready** and explains that evidence is
+   still open.
+
+Use the same page to switch experiments or iterations. The credential stays in
+page memory. Reopening an iteration URL starts with the scope filled in and asks
+for a read token.
 
 ## Configure an analysis preview
 

@@ -12,6 +12,15 @@ const cli = JSON.parse(await readFile(join(directory, 'result.json'), 'utf8'));
 const path = `/iterations/${plan.experiment_id}/${plan.experiment_version}`;
 const headers = { Authorization: `Bearer ${token}` };
 
+assert.equal((await fetch(api + '/experiments')).status, 401);
+assert.equal((await fetch(api.replace('/seed-7/', '/other-project/') + '/experiments', { headers })).status, 403);
+const list = await fetch(api + '/experiments', { headers });
+assert.equal(list.status, 200);
+assert.equal(list.headers.get('cache-control'), 'no-store');
+assert.deepEqual(await list.json(), [{
+  experiment_id: 'aa', name: 'Synthetic A/A', current_version: 2, published_versions: [2, 1],
+}]);
+
 const response = await fetch(api + path, { headers });
 assert.equal(response.status, 200);
 const iteration = await response.json();
@@ -40,15 +49,40 @@ try {
         organization: plan.scope.organization_id,
         project: plan.scope.project_id,
         environment: plan.scope.environment_id,
-        experiment: plan.experiment_id,
-        version: String(plan.experiment_version),
       })};
       for (const [field, value] of Object.entries(inputs)) form.elements.namedItem(field).value = value;
       document.querySelector('#read-token').value = ${JSON.stringify(token)};
       form.querySelector('button').click();
     })()
   `);
-  await waitFor('the published iteration overview', () => page("!document.querySelector('#overview').hidden"));
+
+  await waitFor('the experiment list', () => page("!document.querySelector('#experiment-list').hidden"));
+  assert.deepEqual(await page("Array.from(document.querySelector('#experiment-choice').options, option => option.text)"), [
+    'Choose an experiment', 'Synthetic A/A (aa)',
+  ]);
+  await page(`
+    (() => {
+      const experiment = document.querySelector('#experiment-choice');
+      experiment.value = 'aa';
+      experiment.dispatchEvent(new Event('change'));
+    })()
+  `);
+  await waitFor('the current iteration overview', () => page("!document.querySelector('#overview').hidden"));
+  assert.deepEqual(await page("Array.from(document.querySelector('#iteration-choice').options, option => option.text)"), [
+    'Iteration 2 (current)', 'Iteration 1',
+  ]);
+  assert.equal(await page("document.querySelector('#iteration-choice').value"), '2');
+  assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'aa · Iteration 2');
+  assert.equal(await page("document.querySelector('#readiness').textContent"), 'Analysis preview unavailable');
+  assert.match(await page("document.querySelector('#variants [data-variant=B]').innerText"), /identical v2/);
+  await page(`
+    (() => {
+      const iteration = document.querySelector('#iteration-choice');
+      iteration.value = '1';
+      iteration.dispatchEvent(new Event('change'));
+    })()
+  `);
+  await waitFor('the historical iteration overview', () => page("!document.querySelector('#overview').hidden"));
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'aa · Iteration 1');
   assert.equal(await page("document.querySelector('#readiness').textContent"), 'Result not ready');
   assert.match(await page("document.querySelector('#reasons').innerText"), /Evidence is still open/);

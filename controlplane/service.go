@@ -50,6 +50,15 @@ type Operational struct {
 	State        string `json:"state"`
 	Traffic      int64  `json:"traffic_basis_points"`
 }
+
+// ExperimentSummary identifies a published experiment and its iteration history.
+type ExperimentSummary struct {
+	ExperimentID      string  `json:"experiment_id"`
+	Name              string  `json:"name"`
+	CurrentVersion    int64   `json:"current_version,omitempty"`
+	PublishedVersions []int64 `json:"published_versions"`
+}
+
 type Audit struct {
 	AuditID    string       `json:"audit_id"`
 	ActorID    string       `json:"actor_id"`
@@ -64,6 +73,7 @@ type Tx interface {
 	Get(Kind, string, int64) ([]byte, error)
 	LatestVersion(Kind, string) (int64, error)
 	Insert(Kind, string, int64, []byte) error
+	ListExperiments() ([]ExperimentSummary, error)
 	Operations() ([]Operational, error)
 	PutOperation(Operational) error
 	Snapshot(string) ([]byte, error) // empty ID selects latest
@@ -415,6 +425,14 @@ func (s *Service) Get(ctx context.Context, scope xp.Scope, kind Kind, id string,
 	err = s.Repository.WithScope(ctx, scope, false, func(tx Tx) error { var e error; out, e = tx.Get(kind, id, version); return e })
 	return
 }
+func (s *Service) ListExperiments(ctx context.Context, scope xp.Scope) (out []ExperimentSummary, err error) {
+	err = s.Repository.WithScope(ctx, scope, false, func(tx Tx) error {
+		out, err = tx.ListExperiments()
+		return err
+	})
+	return
+}
+
 func (s *Service) Audits(ctx context.Context, scope xp.Scope) (out []Audit, err error) {
 	err = s.Repository.WithScope(ctx, scope, false, func(tx Tx) error { var e error; out, e = tx.Audits(); return e })
 	return

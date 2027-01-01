@@ -44,7 +44,9 @@ OperationalChange definitions in `urn:thinkpixel:xp:control:1.0.0`. Its
 [OpenAPI surface](../../contracts/control/v1/openapi.json) references the unchanged
 semantic and assignment releases. The PostgreSQL migration creates new XP-owned
 tables; it does not rewrite historical wire payloads. Existing SDK snapshot readers
-remain compatible. See the [control-plane contract](control-plane.md).
+remain compatible. The optional [experiment history read](control-plane.md#experiment-overview)
+adds a GET operation to the experiments collection. Existing routes, schemas,
+and stored documents retain their formats.
 
 Evidence ingestion API 1.0.0 and the scoped JetStream subject binding introduce no
 new semantic payload fields. The [event OpenAPI](../../contracts/events/v1/openapi.json)

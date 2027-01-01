@@ -112,6 +112,13 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if err == nil {
 				out, err = json.Marshal(a)
 			}
+		case len(parts) == 8 && parts[7] == "experiments":
+			w.Header().Set("Cache-Control", "no-store")
+			var experiments []ExperimentSummary
+			experiments, err = h.Service.ListExperiments(r.Context(), scope)
+			if err == nil {
+				out, err = json.Marshal(experiments)
+			}
 		case len(parts) == 9 && parts[7] == "experiments":
 			out, err = h.Service.Get(r.Context(), scope, Experiments, parts[8], 0)
 		case len(parts) == 11 && parts[7] == "iterations" && parts[10] == "preview":

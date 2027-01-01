@@ -351,7 +351,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — UI
 
-- [ ] Experiments list.
 - [ ] Health panel: SRM / exposure coverage / metric freshness.
 - [ ] Primary metric A/B result.
 - [ ] Guardrail metrics.

@@ -70,6 +70,64 @@
           "$ref": "#/components/parameters/environment_id"
         }
       ],
+      "get": {
+        "summary": "List experiments and published iteration history in the authorized scope",
+        "responses": {
+          "200": {
+            "description": "Experiments ordered by ASCII ID with published versions in descending order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "experiment_id",
+                      "name",
+                      "published_versions"
+                    ],
+                    "properties": {
+                      "experiment_id": {
+                        "$ref": "../../v1/semantic.schema.json#/$defs/ID"
+                      },
+                      "name": {
+                        "$ref": "../../v1/semantic.schema.json#/$defs/Experiment/properties/name"
+                      },
+                      "current_version": {
+                        "$ref": "../../v1/semantic.schema.json#/$defs/ExperimentVersion/properties/experiment_version",
+                        "description": "Operationally current iteration, omitted if there is no published iteration"
+                      },
+                      "published_versions": {
+                        "type": "array",
+                        "uniqueItems": true,
+                        "items": {
+                          "$ref": "../../v1/semantic.schema.json#/$defs/ExperimentVersion/properties/experiment_version"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
       "post": {
         "summary": "Publish Experiment",
         "requestBody": {
