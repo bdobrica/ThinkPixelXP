@@ -376,23 +376,23 @@ func TestPostgresControlPlane(t *testing.T) {
 		conflict.Trace = &telemetry.TraceCorrelation{TraceID: traced.Trace.TraceID, SpanID: strings.Repeat("c", 16)}
 		post(conflict, http.StatusConflict)
 
-		legacy := cp.ServingFailure{ExecutionID: "outcome-failed"}
-		correlated := cp.ServingFailure{ExecutionID: traced.ExecutionID, Trace: traced.Trace}
-		first := []cp.ServingFailure{legacy}
+		legacy := cp.ServingExecution{ExecutionID: "outcome-failed"}
+		correlated := cp.ServingExecution{ExecutionID: traced.ExecutionID, Trace: traced.Trace}
+		first := []cp.ServingExecution{legacy}
 		for i := range 49 {
 			outcome.ExecutionID = fmt.Sprintf("page-failure-%02d", i)
 			outcome.Outcome = "failed"
 			post(outcome, http.StatusNoContent)
-			first = append(first, cp.ServingFailure{ExecutionID: outcome.ExecutionID})
+			first = append(first, cp.ServingExecution{ExecutionID: outcome.ExecutionID})
 		}
 		url := "/iterations/support-ab/1/serving-failures?variant_id=" + a.VariantID
-		checkPage := func(suffix string, failures []cp.ServingFailure, after string) {
+		checkPage := func(suffix string, failures []cp.ServingExecution, after string) {
 			t.Helper()
 			body := request("GET", url+suffix, nil, http.StatusOK, true)
 			var page struct {
-				Version   string              `json:"schema_version"`
-				Failures  []cp.ServingFailure `json:"failures"`
-				NextAfter string              `json:"next_after"`
+				Version   string                `json:"schema_version"`
+				Failures  []cp.ServingExecution `json:"failures"`
+				NextAfter string                `json:"next_after"`
 			}
 			if json.Unmarshal(body, &page) != nil || page.Version != cp.ServingTraceVersion ||
 				!reflect.DeepEqual(page.Failures, failures) || page.NextAfter != after {
@@ -401,7 +401,20 @@ func TestPostgresControlPlane(t *testing.T) {
 		}
 		after := first[len(first)-1].ExecutionID
 		checkPage("", first, after)
-		checkPage("&after="+after, []cp.ServingFailure{correlated}, "")
+		checkPage("&after="+after, []cp.ServingExecution{correlated}, "")
+
+		completedURL := "/iterations/support-ab/1/serving-executions?variant_id=" + a.VariantID + "&outcome=completed"
+		body := request("GET", completedURL, nil, http.StatusOK, true)
+		var page struct {
+			Version    string                `json:"schema_version"`
+			Executions []cp.ServingExecution `json:"executions"`
+			NextAfter  string                `json:"next_after"`
+		}
+		wantExecutions := []cp.ServingExecution{{ExecutionID: "outcome-completed"}}
+		if json.Unmarshal(body, &page) != nil || page.Version != "1.0.0" ||
+			!reflect.DeepEqual(page.Executions, wantExecutions) || page.NextAfter != "" {
+			t.Fatal("only the explicit completed outcome should be listed", string(body))
+		}
 	})
 	t.Run("durable polling and workflow assignment", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "runtime.db")

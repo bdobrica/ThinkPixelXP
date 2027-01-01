@@ -1257,6 +1257,38 @@
         }
       }
     },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/iterations/{entity_id}/{version}/serving-executions": {
+      "parameters": [
+        {"$ref": "#/components/parameters/organization_id"},
+        {"$ref": "#/components/parameters/project_id"},
+        {"$ref": "#/components/parameters/environment_id"},
+        {"$ref": "#/components/parameters/entity_id"},
+        {"$ref": "#/components/parameters/version"}
+      ],
+      "get": {
+        "summary": "Read retained executions by arm and explicit outcome for a published iteration",
+        "parameters": [
+          {"name": "variant_id", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"}},
+          {"name": "outcome", "in": "query", "required": true, "schema": {"type": "string", "enum": ["completed", "failed"]}},
+          {"name": "after", "in": "query", "description": "Use the preceding page's next_after execution ID with the same filters.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 matching executions in execution ID order",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "./serving-executions.schema.json"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Error400"},
+          "401": {"$ref": "#/components/responses/Error401"},
+          "403": {"$ref": "#/components/responses/Error403"},
+          "404": {"$ref": "#/components/responses/Error404"},
+          "500": {"$ref": "#/components/responses/Error500"}
+        }
+      }
+    },
     "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/serving-latency": {
       "parameters": [
         {

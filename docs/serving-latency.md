@@ -8,10 +8,10 @@ of completed executions, with a count for each measurement. A dash means
 there are no measurements to compute the value. Reload the iteration to see
 newly retained receipts.
 
-Select an arm's failed count to see retained execution IDs. Select **Open
-runtime trace** to open the recorded span in Jaeger. When XP has the IDs and
-no configured trace backend, the panel shows the IDs for manual lookup.
-**Trace unavailable** means the receipt has no recorded span.
+Select an arm's completed or failed count to see retained execution IDs.
+Select **Open runtime trace** to open the recorded span in Jaeger. When XP
+has the IDs and no configured trace backend, the panel shows the IDs for manual
+lookup. **Trace unavailable** means the receipt has no recorded span.
 
 ## Quick start
 
@@ -68,9 +68,11 @@ completed execution. Its breaker reservation is 30 USD micros. The candidate
 has zero completed latency and cost measurements. Iteration 2 has zero
 recorded outcomes and measurements.
 
-In **Serving outcomes**, select the candidate's **1** under **Failed**. The
-panel shows the retained execution ID. **Open runtime trace** opens the
-fixture's trace page at that execution's exact span in a new tab.
+In **Serving outcomes**, select the control's **1** under **Completed**, then
+select **Open runtime trace**. The trace page opens in a new tab at the span
+for the execution ID shown in the panel. Return to Iteration 1 and select the
+candidate's **1** under **Failed**. Use **Open runtime trace** again to open
+the candidate's own recorded span.
 
 Run the browser acceptance check with `make verify-experiment-browser` using
 Docker, Chromium, and Node.js.

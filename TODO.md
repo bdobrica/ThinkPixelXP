@@ -354,7 +354,7 @@ Workspace digests, compute release, and durable evaluation evidence.
 - [ ] Guardrail metrics.
 - [ ] Circuit-breaker state.
 - [ ] Shadow comparison.
-- [ ] Extend experiment trace drill-down to completed serving outcomes and other evidence.
+- [ ] Extend experiment trace drill-down to evidence beyond serving outcomes.
 - [ ] Audit history.
 
 ---

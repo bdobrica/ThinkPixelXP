@@ -82,7 +82,7 @@ type Tx interface {
 	Audits() ([]Audit, error)
 	InsertServingLatency(ServingLatencyReceipt, []byte) error
 	ServingLatency(string, int64) ([]ServingLatencyArm, error)
-	ServingFailures(id string, version int64, variant, after string, limit int) ([]ServingFailure, error)
+	ServingExecutions(id string, version int64, variant, outcome, after string, limit int) ([]ServingExecution, error)
 }
 type Repository interface {
 	CreateScope(context.Context, xp.Scope, Audit) error

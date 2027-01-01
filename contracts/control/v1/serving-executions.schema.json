@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thinkpixel:xp:serving-executions:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "executions"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "executions": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["execution_id"],
+        "properties": {
+          "execution_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"},
+          "trace": {"$ref": "urn:thinkpixel:xp:serving-latency:1.3.0#/$defs/RuntimeSpan"}
+        }
+      }
+    },
+    "next_after": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"}
+  }
+}

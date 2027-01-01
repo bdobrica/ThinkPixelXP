@@ -8,16 +8,16 @@ const experimentChoice = document.querySelector('#experiment-choice');
 const iterationLabel = document.querySelector('#iteration-label');
 const iterationChoice = document.querySelector('#iteration-choice');
 const analysisDetails = document.querySelector('#analysis-details');
-const failurePanel = document.querySelector('#serving-failures');
-const failureHeading = document.querySelector('#serving-failures-heading');
-const failureStatus = document.querySelector('#serving-failures-status');
-const failureList = document.querySelector('#serving-failure-list');
-const moreFailures = document.querySelector('#more-failures');
+const executionPanel = document.querySelector('#serving-executions');
+const executionHeading = document.querySelector('#serving-executions-heading');
+const executionStatus = document.querySelector('#serving-executions-status');
+const executionList = document.querySelector('#serving-execution-list');
+const moreExecutions = document.querySelector('#more-executions');
 const traceUI = document.querySelector('meta[name=trace-ui-url]').content.replace(/\/+$/, '');
 const scopeFields = ['organization', 'project', 'environment'];
 let session;
 let iterationRequest;
-let failureRequest;
+let executionRequest;
 
 const reasons = {
   horizon_open: 'The planned analysis time is still ahead.',
@@ -122,15 +122,15 @@ function servingRow(variant, values) {
   return row;
 }
 
-function hideFailures() {
-  failureRequest?.abort();
-  failurePanel.hidden = true;
-  failureList.replaceChildren();
-  moreFailures.hidden = true;
-  moreFailures.onclick = null;
+function hideExecutions() {
+  executionRequest?.abort();
+  executionPanel.hidden = true;
+  executionList.replaceChildren();
+  moreExecutions.hidden = true;
+  moreExecutions.onclick = null;
 }
 
-function failureItem({ execution_id, trace }) {
+function executionItem({ execution_id, trace }) {
   const item = document.createElement('li');
   const id = document.createElement('code');
   id.textContent = execution_id;
@@ -152,34 +152,36 @@ function failureItem({ execution_id, trace }) {
   return item;
 }
 
-function openFailures(path, options, variant) {
-  hideFailures();
+function openExecutions(path, options, variant, outcome) {
+  hideExecutions();
   const request = new AbortController();
-  failureRequest = request;
-  failureHeading.textContent = `Failed executions · ${variant.name} (${variant.variant_id})`;
-  failurePanel.hidden = false;
-  failureHeading.focus();
+  executionRequest = request;
+  const label = outcome === 'completed' ? 'Completed' : 'Failed';
+  executionHeading.textContent = `${label} executions · ${variant.name} (${variant.variant_id})`;
+  executionPanel.hidden = false;
+  executionHeading.focus();
 
   async function load(after) {
-    const query = new URLSearchParams({ variant_id: variant.variant_id });
+    const query = new URLSearchParams({ variant_id: variant.variant_id, outcome });
     if (after) query.set('after', after);
-    moreFailures.disabled = true;
-    failureStatus.textContent = 'Loading failed executions…';
+    moreExecutions.disabled = true;
+    executionStatus.textContent = `Loading ${outcome} executions…`;
     try {
-      const response = await fetch(`${path}/serving-failures?${query}`, { ...options, signal: request.signal });
-      if (!response.ok) throw new Error('Failure lookup unavailable');
-      const { failures, next_after } = await response.json();
+      const response = await fetch(`${path}/serving-executions?${query}`, { ...options, signal: request.signal });
+      if (!response.ok) throw new Error('Execution lookup unavailable');
+      const { schema_version, executions, next_after } = await response.json();
+      if (schema_version !== '1.0.0') throw new Error('Unsupported execution page version');
       if (request.signal.aborted) return;
-      failureList.append(...failures.map(failureItem));
-      failureStatus.textContent = failureList.childElementCount ? '' : 'No retained failed executions.';
-      moreFailures.hidden = !next_after;
-      moreFailures.onclick = next_after ? () => load(next_after) : null;
+      executionList.append(...executions.map(executionItem));
+      executionStatus.textContent = executionList.childElementCount ? '' : `No retained ${outcome} executions.`;
+      moreExecutions.hidden = !next_after;
+      moreExecutions.onclick = next_after ? () => load(next_after) : null;
     } catch {
       if (!request.signal.aborted) {
-        failureStatus.textContent = 'Could not load failed executions. Try again.';
+        executionStatus.textContent = `Could not load ${outcome} executions. Try again.`;
       }
     } finally {
-      if (!request.signal.aborted) moreFailures.disabled = false;
+      if (!request.signal.aborted) moreExecutions.disabled = false;
     }
   }
 
@@ -202,15 +204,17 @@ function renderServing(variants, summary, path, options) {
       ? `${percentage.format(Number(failed) / Number(total))} (${failedCount} of ${total.toLocaleString()})`
       : '—';
     const row = servingRow(variant, [completed.toLocaleString(), failedCount, rate]);
-    if (failed) {
+    for (const [status, value, column] of [['completed', completed, 1], ['failed', failed, 2]]) {
+      if (!value) continue;
+      const cell = row.cells[column];
       const count = document.createElement('button');
       count.type = 'button';
-      count.className = 'failed-count';
-      count.textContent = failedCount;
-      count.setAttribute('aria-label', `Show failed executions for ${variant.name} (${variant.variant_id}), ${failedCount}`);
-      count.setAttribute('aria-controls', 'serving-failures');
-      count.onclick = () => openFailures(path, options, variant);
-      row.cells[2].replaceChildren(count);
+      count.className = 'outcome-count';
+      count.textContent = cell.textContent;
+      count.setAttribute('aria-label', `Show ${status} executions for ${variant.name} (${variant.variant_id}), ${count.textContent}`);
+      count.setAttribute('aria-controls', 'serving-executions');
+      count.onclick = () => openExecutions(path, options, variant, status);
+      cell.replaceChildren(count);
     }
     return row;
   }));
@@ -274,7 +278,7 @@ function render(iteration, preview, latency, path, options) {
 
 async function openIteration() {
   iterationRequest?.abort();
-  hideFailures();
+  hideExecutions();
   overview.hidden = true;
   const experiment = experimentChoice.value;
   const version = iterationChoice.value;
@@ -337,7 +341,7 @@ form.addEventListener('submit', async event => {
   tokenField.value = '';
   button.disabled = true;
   iterationRequest?.abort();
-  hideFailures();
+  hideExecutions();
   session = null;
   experimentList.hidden = true;
   overview.hidden = true;

@@ -69,13 +69,13 @@ thead { background: #f3f6fa; }
 
 .serving-telemetry { margin-block-start: 1.5rem; }
 .serving-telemetry .detail { margin: 0.3rem 0 0.65rem; }
-.failed-count {
+.outcome-count {
   padding: 0.1rem 0.25rem;
   background: transparent;
   color: #194879;
   text-decoration: underline;
 }
-#serving-failure-list { margin: 0.5rem 0; padding-inline-start: 1.2rem; }
-#serving-failure-list:empty, #serving-failures-status:empty { display: none; }
-#serving-failure-list li + li { margin-block-start: 0.5rem; }
-#serving-failure-list code { margin-inline-end: 0.5rem; }
+#serving-execution-list { margin: 0.5rem 0; padding-inline-start: 1.2rem; }
+#serving-execution-list:empty, #serving-executions-status:empty { display: none; }
+#serving-execution-list li + li { margin-block-start: 0.5rem; }
+#serving-execution-list code { margin-inline-end: 0.5rem; }

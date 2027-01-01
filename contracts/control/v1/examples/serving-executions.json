@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0.0",
+  "executions": [
+    {"execution_id": "serving-1"},
+    {
+      "execution_id": "serving-2",
+      "trace": {
+        "trace_id": "11111111111111111111111111111111",
+        "span_id": "2222222222222222"
+      }
+    }
+  ]
+}

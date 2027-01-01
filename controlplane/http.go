@@ -129,7 +129,8 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case len(parts) == 9 && parts[7] == "experiments":
 			out, err = h.Service.Get(r.Context(), scope, Experiments, parts[8], 0)
 		case len(parts) == 11 && parts[7] == "iterations" &&
-			(parts[10] == "preview" || parts[10] == "serving-latency" || parts[10] == "serving-failures"):
+			(parts[10] == "preview" || parts[10] == "serving-latency" ||
+				parts[10] == "serving-failures" || parts[10] == "serving-executions"):
 			w.Header().Set("Cache-Control", "no-store")
 			var v int64
 			v, err = strconv.ParseInt(parts[9], 10, 32)
@@ -141,6 +142,13 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			case parts[10] == "serving-failures":
 				query := r.URL.Query()
 				out, err = h.Service.servingFailures(r.Context(), scope, parts[8], v, query.Get("variant_id"), query.Get("after"))
+			case parts[10] == "serving-executions":
+				query := r.URL.Query()
+				var page servingExecutionPage
+				page, err = h.Service.servingExecutions(r.Context(), scope, parts[8], v, query.Get("variant_id"), query.Get("outcome"), query.Get("after"))
+				if err == nil {
+					out, err = json.Marshal(page)
+				}
 			default:
 				out, err = h.Service.servingLatency(r.Context(), scope, parts[8], v, r.URL.Query().Get("schema_version"))
 			}

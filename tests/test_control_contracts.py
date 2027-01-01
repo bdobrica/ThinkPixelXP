@@ -122,6 +122,22 @@ class ControlContractTests(unittest.TestCase):
         page_validator.validate(page)
         self.assertFalse(page_validator.is_valid({**page, "failures": [failure] * 51}))
 
+        execution_schema = json.loads((folder / "serving-executions.schema.json").read_text())
+        Draft202012Validator.check_schema(execution_schema)
+        execution_validator = Draft202012Validator(execution_schema, registry=registry)
+        execution_page = json.loads((folder / "examples/serving-executions.json").read_text())
+        execution_validator.validate(execution_page)
+        execution_validator.validate({**execution_page, "executions": []})
+        execution_validator.validate({**execution_page, "next_after": "serving-2"})
+        for invalid in (
+            page,
+            {**execution_page, "schema_version": "1.3.0"},
+            {**execution_page, "executions": [failure] * 51},
+            {**execution_page, "executions": [{**failure, "trace": {"trace_id": trace["trace_id"]}}]},
+            {**execution_page, "executions": [{**failure, "reply": "private runtime output"}]},
+        ):
+            self.assertFalse(execution_validator.is_valid(invalid))
+
     def test_openapi_reference_integrity(self):
         path = ROOT / "contracts/control/v1/openapi.json"
         api = json.loads(path.read_text())
@@ -145,6 +161,7 @@ class ControlContractTests(unittest.TestCase):
         root = "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}"
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-latency"])
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-failures"])
+        self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-executions"])
         self.assertIn("post", api["paths"][root + "/serving-latency"])
-        self.assertEqual(len(api["paths"]), 21)
+        self.assertEqual(len(api["paths"]), 22)
         self.assertEqual(api["security"], [{"Bearer": []}])

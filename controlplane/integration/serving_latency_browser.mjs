@@ -51,7 +51,11 @@ assert.deepEqual(await telemetry.json(), {
   ],
 });
 
-const span = JSON.parse(await readFile(join(directory, 'B', 'span.json'), 'utf8'));
+const spanFor = async variant => JSON.parse(await readFile(join(directory, variant, 'span.json'), 'utf8'));
+const controlSpan = await spanFor('A');
+const candidateSpan = await spanFor('B');
+assert.notEqual(controlSpan.trace_id, candidateSpan.trace_id);
+assert.notEqual(controlSpan.span_id, candidateSpan.span_id);
 const traceUI = (await readFile(join(directory, 'trace-ui-url'), 'utf8')).trim();
 const candidateFailures = failures(1, 'B');
 assert.equal((await fetch(candidateFailures)).status, 401);
@@ -64,13 +68,31 @@ assert.equal(failurePage.status, 200);
 assert.equal(failurePage.headers.get('cache-control'), 'no-store');
 assert.deepEqual(await failurePage.json(), {
   schema_version: '1.3.0',
-  failures: [{ execution_id: span['execution.id'], trace: { trace_id: span.trace_id, span_id: span.span_id } }],
+  failures: [{ execution_id: candidateSpan['execution.id'],
+    trace: { trace_id: candidateSpan.trace_id, span_id: candidateSpan.span_id } }],
 });
 for (const url of [failures(1, 'A'), failures(2, 'B')]) {
   const response = await fetch(url, { headers });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { schema_version: '1.3.0', failures: [] });
 }
+
+const executions = version => `${api}/iterations/support-ab/${version}/serving-executions?variant_id=A`;
+const controlExecutions = executions(1) + '&outcome=completed';
+assert.equal((await fetch(controlExecutions)).status, 401);
+assert.equal((await fetch(controlExecutions, { headers: makeHeaders(writer) })).status, 401);
+assert.equal((await fetch(controlExecutions.replace('/test/', '/elsewhere/'), { headers })).status, 403);
+assert.equal((await fetch(executions(3) + '&outcome=completed', { headers })).status, 404);
+assert.equal((await fetch(executions(1), { headers })).status, 400);
+assert.equal((await fetch(executions(1) + '&outcome=cancelled', { headers })).status, 400);
+const executionPage = await fetch(controlExecutions, { headers });
+assert.equal(executionPage.status, 200);
+assert.equal(executionPage.headers.get('cache-control'), 'no-store');
+assert.deepEqual(await executionPage.json(), {
+  schema_version: '1.0.0',
+  executions: [{ execution_id: controlSpan['execution.id'],
+    trace: { trace_id: controlSpan.trace_id, span_id: controlSpan.span_id } }],
+});
 
 const { send, attach, close } = launchChromium(executable, directory);
 try {
@@ -100,20 +122,28 @@ try {
   ]);
   assert.match(await page("document.querySelector('#variants [data-variant=A]').innerText"), /support v1/);
   assert.match(await page("document.querySelector('#variants [data-variant=B]').innerText"), /support v2/);
-  assert.equal(await page("Boolean(document.querySelector('#serving-outcome-arms [data-variant=A] button'))"), false);
-  await page("document.querySelector('#serving-outcome-arms [data-variant=B] button').click()");
-  const href = await waitFor('the candidate runtime link', () => page("document.querySelector('#serving-failures a')?.href"));
-  assert.equal(await page("document.querySelector('#serving-failures code').textContent"), span['execution.id']);
-  assert.equal(href, `${traceUI}/trace/${span.trace_id}?uiFind=${span.span_id}`);
-  await page("document.querySelector('#serving-failures a').click()", true);
-  const traceTab = await waitFor('the runtime trace tab', async () => {
-    const { targetInfos } = await send('Target.getTargets');
-    return targetInfos.find(target => target.url === href);
-  });
-  const tracePage = await attach(traceTab.targetId);
-  const trace = await waitFor('the recorded runtime span', () => tracePage('document.body?.innerText'));
-  assert.deepEqual(JSON.parse(trace), span);
-  assert.equal(span['execution.purpose'], 'production');
+  for (const [variant, column, heading, span] of [
+    ['A', 1, 'Completed executions · Control (A)', controlSpan],
+    ['B', 2, 'Failed executions · Candidate (B)', candidateSpan],
+  ]) {
+    const row = `#serving-outcome-arms [data-variant=${variant}]`;
+    assert.equal(await page(`document.querySelector('${row}').cells[${3 - column}].querySelector('button') === null`), true);
+    await page(`document.querySelector('${row}').cells[${column}].querySelector('button').click()`);
+    const href = await waitFor(`the runtime link for ${variant}`, () => page("document.querySelector('#serving-executions a')?.href"));
+    assert.equal(await page("document.querySelector('#serving-executions-heading').textContent"), heading);
+    assert.deepEqual(await page("Array.from(document.querySelectorAll('#serving-executions code'), id => id.textContent)"), [span['execution.id']]);
+    assert.equal(href, `${traceUI}/trace/${span.trace_id}?uiFind=${span.span_id}`);
+    await page("document.querySelector('#serving-executions a').click()", true);
+    const traceTab = await waitFor(`the runtime trace tab for ${variant}`, async () => {
+      const { targetInfos } = await send('Target.getTargets');
+      return targetInfos.find(target => target.url === href);
+    });
+    const tracePage = await attach(traceTab.targetId);
+    const trace = await waitFor(`the recorded runtime span for ${variant}`, () => tracePage('document.body?.innerText'));
+    assert.deepEqual(JSON.parse(trace), span);
+    assert.equal(span['execution.purpose'], 'production');
+    await send('Target.closeTarget', { targetId: traceTab.targetId });
+  }
   await page(`
     (() => {
       const iteration = document.querySelector('#iteration-choice');
@@ -125,7 +155,7 @@ try {
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'support-ab · Iteration 2');
   assert.deepEqual(await rows('serving-outcome-arms'), [['Control (A)', '0', '0', '—'], ['Candidate (B)', '0', '0', '—']]);
   assert.deepEqual(await rows('serving-latency-arms'), [['Control (A)', '—', '0', '—', '0'], ['Candidate (B)', '—', '0', '—', '0']]);
-  assert.equal(await page("document.querySelector('#serving-failures').hidden"), true);
+  assert.equal(await page("document.querySelector('#serving-executions').hidden"), true);
 } finally {
   await close();
 }

@@ -58,9 +58,15 @@ type ServingOutcomeArm struct {
 	Failed    int64  `json:"failed"`
 }
 
-type ServingFailure struct {
+type ServingExecution struct {
 	ExecutionID string                      `json:"execution_id"`
 	Trace       *telemetry.TraceCorrelation `json:"trace,omitempty"`
+}
+
+type servingExecutionPage struct {
+	Version    string             `json:"schema_version"`
+	Executions []ServingExecution `json:"executions"`
+	NextAfter  string             `json:"next_after,omitempty"`
 }
 
 func (s *Service) recordServingLatency(ctx context.Context, scope xp.Scope, body []byte) error {
@@ -122,34 +128,39 @@ func (s *Service) recordServingLatency(ctx context.Context, scope xp.Scope, body
 }
 
 func (s *Service) servingFailures(ctx context.Context, scope xp.Scope, id string, version int64, variant, after string) ([]byte, error) {
-	if !ValidID(variant) || after != "" && !ValidID(after) {
-		return nil, ErrInvalid
+	page, err := s.servingExecutions(ctx, scope, id, version, variant, "failed", after)
+	if err != nil {
+		return nil, err
 	}
+	return json.Marshal(struct {
+		Version   string             `json:"schema_version"`
+		Failures  []ServingExecution `json:"failures"`
+		NextAfter string             `json:"next_after,omitempty"`
+	}{Version: ServingTraceVersion, Failures: page.Executions, NextAfter: page.NextAfter})
+}
+
+func (s *Service) servingExecutions(ctx context.Context, scope xp.Scope, id string, version int64, variant, outcome, after string) (servingExecutionPage, error) {
+	if !ValidID(variant) || outcome != "completed" && outcome != "failed" || after != "" && !ValidID(after) {
+		return servingExecutionPage{}, ErrInvalid
+	}
+	page := servingExecutionPage{Version: "1.0.0", Executions: []ServingExecution{}}
 	const pageSize = 50
-	page := struct {
-		Version   string           `json:"schema_version"`
-		Failures  []ServingFailure `json:"failures"`
-		NextAfter string           `json:"next_after,omitempty"`
-	}{Version: ServingTraceVersion, Failures: []ServingFailure{}}
 	err := s.Repository.WithScope(ctx, scope, false, func(tx Tx) error {
 		if _, err := tx.Get(Iterations, id, version); err != nil {
 			return err
 		}
-		failures, err := tx.ServingFailures(id, version, variant, after, pageSize+1)
+		executions, err := tx.ServingExecutions(id, version, variant, outcome, after, pageSize+1)
 		if err != nil {
 			return err
 		}
-		if len(failures) > pageSize {
-			page.NextAfter = failures[pageSize-1].ExecutionID
-			failures = failures[:pageSize]
+		if len(executions) > pageSize {
+			page.NextAfter = executions[pageSize-1].ExecutionID
+			executions = executions[:pageSize]
 		}
-		page.Failures = append(page.Failures, failures...)
+		page.Executions = append(page.Executions, executions...)
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(page)
+	return page, err
 }
 
 func (s *Service) servingLatency(ctx context.Context, scope xp.Scope, id string, version int64, schemaVersion string) ([]byte, error) {

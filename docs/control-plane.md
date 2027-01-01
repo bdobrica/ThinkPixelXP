@@ -16,7 +16,7 @@ The executable reads these environment variables:
 | `XP_ARTIFACT_BACKEND` | `directory` (default) or opt-in `s3`; see the [storage guide](storage.md). |
 | `XP_ARTIFACT_ROOT` | Required for directory mode: trusted organization/project/environment/digest-hex hierarchy. |
 | `XP_ANALYSIS_PLAN_FILE`, `XP_ANALYSIS_PROJECTION_FILE` | Optional pair of trusted input files for the [experiment overview](experiments.md). Restart to load a new preview. |
-| `XP_SERVING_TRACE_UI_URL` | Optional trusted Jaeger base URL for [serving failure trace links](serving-latency.md#enable-collection). |
+| `XP_SERVING_TRACE_UI_URL` | Optional trusted Jaeger base URL for [serving execution trace links](serving-latency.md#enable-collection). |
 | `XP_LISTEN` | Bind address; defaults to `127.0.0.1:8080`. |
 | `XP_TLS_CERT_FILE`, `XP_TLS_KEY_FILE` | TLS serving certificate and private-key paths. |
 | `XP_ALLOW_LOOPBACK_HTTP=1` | Explicit local-development exception; binding must be a loopback IP. |

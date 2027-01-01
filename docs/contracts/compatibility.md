@@ -61,6 +61,9 @@ failure page. The receiver accepts all four receipt versions and defaults
 to the 1.0.0 summary. Migrations 003 and 004 add nullable columns for cost
 and outcome. The 1.3.0 receipt uses the existing JSON body, and all stored
 receipt bodies retain their original versions. See the [upgrade order](serving-latency.md).
+The scoped serving execution lookup adds its own 1.0.0 page response for
+explicit completed and failed outcomes. The dedicated failure read retains
+its 1.3.0 response and both reads use existing receipts. No migration is required.
 
 Evidence ingestion API 1.0.0 and the scoped JetStream subject binding introduce no
 new semantic payload fields. The [event OpenAPI](../../contracts/events/v1/openapi.json)

@@ -76,15 +76,24 @@ counts and an unavailable rate. The response omits `outcomes` if it has no
 entries. The default 1.0.0 summary continues to serve completed-turn duration
 across receipt versions.
 
+`GET .../iterations/{experiment_id}/{version}/serving-executions?variant_id={variant}&outcome=completed`
+requires the scoped read credential. It returns a
+[Serving Execution Page 1.0.0](../../contracts/control/v1/serving-executions.schema.json)
+with up to 50 matching `executions` for that arm of the published iteration.
+The required `outcome` query parameter accepts `completed` or `failed`. Each
+item carries `execution_id` and its saved `trace` when available. Receipts
+must carry the selected outcome explicitly, as in the outcome counts.
+An older receipt with an explicit outcome appears with its execution ID
+and no trace. The lookup uses the original assignment and iteration pins
+from the immutable receipts.
+
+If there are more rows, pass `next_after` as `after` with the same filters to
+continue in execution ID order. An unknown iteration returns 404. A valid
+filter with no matching executions returns an empty list.
+
 `GET .../iterations/{experiment_id}/{version}/serving-failures?variant_id={variant}`
-requires the scoped read credential. It returns Failure Page 1.3.0 with up
-to 50 explicitly failed executions for that arm of the published iteration.
-Each item carries `execution_id` and its saved `trace` when available. The
-page includes older failed receipts with no trace. If there are more rows,
-pass `next_after` as `after` to continue in execution ID order. An unknown
-iteration returns 404. A valid filter with no matching failures returns
-an empty list. This read projects from the same immutable receipt bodies
-used to retain the original assignment and iteration pins.
+continues to return Failure Page 1.3.0 with a `failures` list, using the
+same execution ordering and cursor for explicitly failed receipts.
 
 Apply `xp-control migrate` and upgrade the receiver before configuring later
 receipt versions on an owner. Migration 003 adds a nullable cost column and
