@@ -355,7 +355,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 - [ ] Circuit-breaker state.
 - [ ] Shadow comparison.
 - [ ] Extend experiment trace drill-down to evidence beyond serving outcomes.
-- [ ] Audit history.
 
 ---
 

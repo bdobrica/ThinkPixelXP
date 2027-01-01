@@ -46,3 +46,17 @@ cross-process sharing of a bbolt file, Python/Node persistence/polling adapters,
 or publication of retained assignments into NATS/the event ledger. bbolt supports
 concurrent clients in one owning process; other process layouts need an appropriate
 application-owned adapter. The ledger remains the next P0 section.
+
+## Iteration audit history acceptance
+
+The [experiment quick start](../experiments.md#quick-start) used production
+`xp-control` and disposable PostgreSQL. The publisher credential published
+Iteration 1. A separate operator credential resumed and paused it through
+the registry API. Chromium used the read credential and showed all three
+changes in commit order with the authenticated actor and UTC time. Iteration
+2 showed its own publication. The same records appeared after restarting
+the control plane.
+
+The acceptance test matched the iteration responses to the existing scope
+audit records and checked anonymous, cross-scope, and missing-iteration
+requests.

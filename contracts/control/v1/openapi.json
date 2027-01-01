@@ -1107,6 +1107,33 @@
         ]
       }
     },
+    "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/iterations/{entity_id}/{version}/audit": {
+      "parameters": [
+        {"$ref": "#/components/parameters/organization_id"},
+        {"$ref": "#/components/parameters/project_id"},
+        {"$ref": "#/components/parameters/environment_id"},
+        {"$ref": "#/components/parameters/entity_id"},
+        {"$ref": "#/components/parameters/version"}
+      ],
+      "get": {
+        "summary": "Read publication and operational audit records for one published iteration",
+        "responses": {
+          "200": {
+            "description": "Iteration audit records in commit order",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Audit"}}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/Error400"},
+          "401": {"$ref": "#/components/responses/Error401"},
+          "403": {"$ref": "#/components/responses/Error403"},
+          "404": {"$ref": "#/components/responses/Error404"},
+          "500": {"$ref": "#/components/responses/Error500"}
+        }
+      }
+    },
     "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}/audit": {
       "parameters": [
         {

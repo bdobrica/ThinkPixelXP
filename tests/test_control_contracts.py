@@ -162,6 +162,7 @@ class ControlContractTests(unittest.TestCase):
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-latency"])
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-failures"])
         self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-executions"])
+        self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/audit"])
         self.assertIn("post", api["paths"][root + "/serving-latency"])
-        self.assertEqual(len(api["paths"]), 22)
+        self.assertEqual(len(api["paths"]), 23)
         self.assertEqual(api["security"], [{"Bearer": []}])

@@ -525,7 +525,9 @@ authorized scope, labels the current iteration, and opens any published version
 with its pipeline pins and matching operator-supplied statistics preview. The
 view shows assignment balance, exposure coverage, and the provisional primary
 metric effect and confidence interval. It also shows when XP computed the
-preview and which ledger revision it used. The [serving telemetry panel](docs/serving-latency.md)
+preview and which ledger revision it used. The iteration's audit history shows
+publication and traffic changes with the actor and time for each. The
+[serving telemetry panel](docs/serving-latency.md)
 shows completed and failed outcomes, failure rate, mean duration, and total
 measured cost from retained runtime receipts attributed to the original
 assignment for the selected iteration. Operators can open an arm's completed
@@ -539,7 +541,6 @@ Deliver:
 - extend operational receipt coverage to additional serving integrations;
 - shadow comparison;
 - extend trace drill-down to experiment evidence beyond serving outcomes;
-- audit history;
 - org/project/environment identity;
 - deployment configuration and qualification using the [tagged XP image](docs/container.md);
 - Docker Compose development environment;

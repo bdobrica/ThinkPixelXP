@@ -42,6 +42,12 @@ const assignmentStatus = {
   fail: 'Assignment imbalance detected',
   insufficient_data: 'Too few assignments to check balance',
 };
+const auditActions = {
+  'iterations.publish': 'Published',
+  'experiment.resume': 'Resumed',
+  'experiment.pause': 'Paused',
+  'experiment.ramp': 'Traffic changed',
+};
 const percentage = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 });
 const decimal = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 });
 const milliseconds = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -235,6 +241,36 @@ function renderServing(variants, summary, path, options) {
   }));
 }
 
+async function loadAudit(path, options) {
+  const status = document.querySelector('#iteration-audit-status');
+  const table = document.querySelector('#iteration-audit-table');
+  const rows = document.querySelector('#iteration-audit-rows');
+  table.hidden = true;
+  rows.replaceChildren();
+  status.hidden = false;
+  status.textContent = 'Loading audit history…';
+  try {
+    const response = await fetch(path + '/audit', options);
+    if (!response.ok) throw new Error('Audit history unavailable');
+    const records = await response.json();
+    if (options.signal.aborted) return;
+    for (const { action, actor_id, occurred_at } of records) {
+      const row = rows.insertRow();
+      row.insertCell().textContent = auditActions[action] ?? action;
+      row.insertCell().textContent = actor_id;
+      const timestamp = document.createElement('time');
+      timestamp.dateTime = occurred_at;
+      timestamp.textContent = `${new Date(occurred_at).toISOString().slice(0, -1).replace('T', ' ')} UTC`;
+      row.insertCell().append(timestamp);
+    }
+    table.hidden = records.length === 0;
+    status.hidden = !table.hidden;
+    status.textContent = table.hidden ? 'No audit events for this iteration.' : '';
+  } catch {
+    if (!options.signal.aborted) status.textContent = 'Could not load audit history. Reload to try again.';
+  }
+}
+
 function render(iteration, preview, latency, path, options) {
   document.querySelector('#iteration-heading').textContent =
     `${iteration.experiment_id} · Iteration ${iteration.experiment_version}`;
@@ -309,6 +345,7 @@ async function openIteration() {
       key === 'projection_revision' ? context?.source ?? value : value) : null;
     if (request.signal.aborted) return;
     render(iteration, preview, ['1.0.0', '1.1.0', '1.2.0'].includes(latency?.schema_version) ? latency : null, path, options);
+    loadAudit(path, options);
     message.textContent = analysis.ok || analysis.status === 404 ? '' :
       analysis.status === 409 ? 'The analysis preview does not match the published iteration.' :
         requestError(analysis.status, '', 'Could not load the analysis preview.');

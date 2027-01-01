@@ -28,6 +28,33 @@ const response = await fetch(api + path, { headers });
 assert.equal(response.status, 200);
 const iteration = await response.json();
 
+const expectedHistory = {
+  1: [
+    { action: 'iterations.publish', label: 'Published', actor: 'publisher' },
+    { action: 'experiment.resume', label: 'Resumed', actor: 'operator' },
+    { action: 'experiment.pause', label: 'Paused', actor: 'operator' },
+  ],
+  2: [{ action: 'iterations.publish', label: 'Published', actor: 'publisher' }],
+};
+const auditURL = version => `${api}/iterations/${plan.experiment_id}/${version}/audit`;
+assert.equal((await fetch(auditURL(1))).status, 401);
+assert.equal((await fetch(auditURL(1).replace('/seed-7/', '/other-project/'), { headers })).status, 403);
+assert.equal((await fetch(auditURL(3), { headers })).status, 404);
+const scopeAudit = await fetch(api + '/audit', { headers });
+assert.equal(scopeAudit.status, 200);
+const scopeRecords = await scopeAudit.json();
+const auditRecords = {};
+for (const [version, expected] of Object.entries(expectedHistory)) {
+  const history = await fetch(auditURL(version), { headers });
+  assert.equal(history.status, 200);
+  assert.equal(history.headers.get('cache-control'), 'no-store');
+  const records = await history.json();
+  assert.deepEqual(records.map(({ action, actor_id, entity_id, version }) => ({ action, actor_id, entity_id, version })),
+    expected.map(({ action, actor }) => ({ action, actor_id: actor, entity_id: plan.experiment_id, version: Number(version) })));
+  assert.deepEqual(records, scopeRecords.filter(({ audit_id }) => records.some(record => record.audit_id === audit_id)));
+  auditRecords[version] = records;
+}
+
 assert.equal((await fetch(api + path + '/preview')).status, 401);
 assert.equal((await fetch(api.replace('/seed-7/', '/other-project/') + path + '/preview', { headers })).status, 403);
 const analysis = await fetch(api + path + '/preview', { headers });
@@ -59,6 +86,22 @@ const { send, attach, close } = launchChromium(executable, directory);
 try {
   const { targetId } = await send('Target.createTarget', { url: `${origin}/experiments` });
   const page = await attach(targetId);
+  async function checkAudit(version) {
+    await waitFor(`Iteration ${version} audit history`, () => page("!document.querySelector('#iteration-audit-table').hidden"));
+    const displayed = await page(`
+      Array.from(document.querySelectorAll('#iteration-audit-rows tr'), row => ({
+        label: row.cells[0].textContent,
+        actor: row.cells[1].textContent,
+        occurredAt: row.querySelector('time').dateTime,
+        displayedTime: row.querySelector('time').textContent,
+      }))
+    `);
+    assert.deepEqual(displayed, expectedHistory[version].map(({ label, actor }, index) => {
+      const occurredAt = auditRecords[version][index].occurred_at;
+      const displayedTime = new Date(occurredAt).toISOString().slice(0, -1).replace('T', ' ') + ' UTC';
+      return { label, actor, occurredAt, displayedTime };
+    }));
+  }
   await waitFor('the overview form', () => page("document.readyState === 'complete' && Boolean(document.querySelector('#lookup'))"));
   await page(`
     (() => {
@@ -95,6 +138,7 @@ try {
   assert.equal(await page("document.querySelector('#preview-source')?.hidden"), true);
   assert.equal(await page("document.querySelector('#analysis-details').hidden"), true);
   assert.match(await page("document.querySelector('#variants [data-variant=B]').innerText"), /identical v2/);
+  await checkAudit(2);
   await page(`
     (() => {
       const iteration = document.querySelector('#iteration-choice');
@@ -104,6 +148,7 @@ try {
   `);
   await waitFor('the historical iteration overview', () => page("!document.querySelector('#overview').hidden"));
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'aa · Iteration 1');
+  await checkAudit(1);
   assert.equal(await page("document.querySelector('#readiness').textContent"), 'Provisional result');
   assert.match(await page("document.querySelector('#reasons').innerText"), /Evidence is still open/);
   assert.equal(await page("document.querySelector('#preview-source').hidden"), false);
@@ -163,6 +208,7 @@ try {
   await waitFor('the current iteration overview again', () => page("!document.querySelector('#overview').hidden"));
   assert.equal(await page("document.querySelector('#analysis-details').hidden"), true);
   assert.equal(await page("document.querySelector('#preview-source').hidden"), true);
+  await checkAudit(2);
 } finally {
   await close();
 }

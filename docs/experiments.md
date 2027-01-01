@@ -15,6 +15,8 @@ cost in USD micros. The rate uses retained runtime outcomes. Duration and cost
 each show how many completed executions contributed a measurement.
 Select an arm's completed or failed count to inspect its retained execution IDs
 and open the recorded runtime spans.
+**Audit history** shows publication and traffic changes for the selected
+iteration, including the authenticated actor and UTC time for each change.
 
 ## Quick start
 
@@ -42,11 +44,16 @@ mkdir -p "$XP_ARTIFACT_ROOT/aa-synthetic/seed-7/qualification"
 printf '{}' > "$XP_ARTIFACT_ROOT/aa-synthetic/seed-7/qualification/$artifact"
 
 openssl rand -hex 32 | tr -d '\n' > "$dir/publisher"
+openssl rand -hex 32 | tr -d '\n' > "$dir/operator"
 openssl rand -hex 32 | tr -d '\n' > "$dir/reader"
-jq -n --rawfile publisher "$dir/publisher" --rawfile reader "$dir/reader" --slurpfile plan "$XP_ANALYSIS_PLAN_FILE" '
-  [{token:$publisher, actor_id:"publisher", write:true}, {token:$reader, actor_id:"reader", write:false}]
+jq -n --rawfile publisher "$dir/publisher" --rawfile operator "$dir/operator" \
+  --rawfile reader "$dir/reader" --slurpfile plan "$XP_ANALYSIS_PLAN_FILE" '
+  [{token:$publisher, actor_id:"publisher", write:true},
+   {token:$operator, actor_id:"operator", write:true},
+   {token:$reader, actor_id:"reader", write:false}]
   | map(. + {scope:$plan[0].scope})' > "$XP_CREDENTIALS_FILE"
 printf 'Authorization: Bearer %s\n' "$(cat "$dir/publisher")" > "$dir/publisher.header"
+printf 'Authorization: Bearer %s\n' "$(cat "$dir/operator")" > "$dir/operator.header"
 
 go build -o "$dir/" ./cmd/xp-control ./cmd/xp-statistics
 "$dir/xp-control" migrate
@@ -61,6 +68,12 @@ for kind in pipelines metrics iterations; do
   jq -r --arg kind "$kind" '.projection.references[] | select(.kind==$kind) | .body_base64 | @base64d' "$dir/aa.json" |
     curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/$kind"
 done
+curl -fsS -X PUT -H "@$dir/operator.header" -H 'Content-Type: application/json' \
+  --data-binary '{"schema_version":"1.0.0","experiment_version":1,"state":"running","traffic_basis_points":1000}' \
+  "$api/experiments/aa/state"
+curl -fsS -X PUT -H "@$dir/operator.header" -H 'Content-Type: application/json' \
+  --data-binary '{"schema_version":"1.0.0","experiment_version":1,"state":"paused","traffic_basis_points":0}' \
+  "$api/experiments/aa/state"
 jq -r '.projection.references[] | select(.kind=="pipelines") | .body_base64 | @base64d | fromjson | .pipeline_version = 2' "$dir/aa.json" |
   curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/pipelines"
 jq -r '.projection.references[] | select(.kind=="iterations") | .body_base64 | @base64d | fromjson |
@@ -82,6 +95,9 @@ printf '\nOpen %s/experiments and use the read token in %s/reader\n' "$origin" "
    match the CLI's estimate, rounded for display and expressed in percentage
    points for the binary metric. **Preview computed** shows a UTC timestamp
    alongside **Ledger revision 1**. The result is provisional.
+5. In **Audit history**, Iteration 1 shows **Published** by `publisher`,
+   then **Resumed** and **Paused** by `operator`, each with a UTC timestamp.
+   Switch back to Iteration 2 to see its own **Published** entry.
 
 Keep the quick-start shell open while inspecting the page. Use the same page to
 switch experiments or iterations. The credential stays in page memory. Reopening

@@ -79,7 +79,7 @@ type Tx interface {
 	Snapshot(string) ([]byte, error) // empty ID selects latest
 	SaveSnapshot(xp.Snapshot, []byte) error
 	AppendAudit(Audit) error
-	Audits() ([]Audit, error)
+	Audits(experimentID string, version int64) ([]Audit, error) // empty experiment ID reads the scope
 	InsertServingLatency(ServingLatencyReceipt, []byte) error
 	ServingLatency(string, int64) ([]ServingLatencyArm, error)
 	ServingExecutions(id string, version int64, variant, outcome, after string, limit int) ([]ServingExecution, error)
@@ -436,7 +436,20 @@ func (s *Service) ListExperiments(ctx context.Context, scope xp.Scope) (out []Ex
 	return
 }
 
-func (s *Service) Audits(ctx context.Context, scope xp.Scope) (out []Audit, err error) {
-	err = s.Repository.WithScope(ctx, scope, false, func(tx Tx) error { var e error; out, e = tx.Audits(); return e })
+func (s *Service) Audits(ctx context.Context, scope xp.Scope) ([]Audit, error) {
+	return s.audits(ctx, scope, "", 0)
+}
+
+func (s *Service) audits(ctx context.Context, scope xp.Scope, experimentID string, version int64) (out []Audit, err error) {
+	err = s.Repository.WithScope(ctx, scope, false, func(tx Tx) error {
+		if experimentID != "" {
+			if _, err := tx.Get(Iterations, experimentID, version); err != nil {
+				return err
+			}
+		}
+		records, err := tx.Audits(experimentID, version)
+		out = records
+		return err
+	})
 	return
 }

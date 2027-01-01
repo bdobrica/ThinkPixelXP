@@ -47,6 +47,9 @@ tables; it does not rewrite historical wire payloads. Existing SDK snapshot read
 remain compatible. The optional [experiment history read](control-plane.md#experiment-overview)
 adds a GET operation to the experiments collection. Existing routes, schemas,
 and stored documents retain their formats.
+The [iteration audit read](control-plane.md#experiment-overview) adds a scoped
+route that returns the existing `Audit` records for one published iteration.
+It uses the original audit table and response shape.
 
 [Serving latency receipts](serving-latency.md) add independently versioned
 Receipt and Summary objects and scoped endpoints. PostgreSQL migration 002

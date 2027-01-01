@@ -290,8 +290,15 @@ func (t *transaction) AppendAudit(a cp.Audit) error {
 	_, err = t.tx.ExecContext(t.ctx, "INSERT INTO xp.audit (organization_id,project_id,environment_id,audit_id,body) VALUES ($1,$2,$3,$4,$5)", t.args(a.AuditID, b)...)
 	return err
 }
-func (t *transaction) Audits() ([]cp.Audit, error) {
-	rows, err := t.tx.QueryContext(t.ctx, "SELECT body FROM xp.audit WHERE "+whereScope+" ORDER BY sequence", t.args()...)
+func (t *transaction) Audits(experimentID string, version int64) ([]cp.Audit, error) {
+	query := "SELECT body FROM xp.audit WHERE " + whereScope
+	args := t.args()
+	if experimentID != "" {
+		query += ` AND body->>'entity_id'=$4 AND body->'version'=to_jsonb($5::bigint)
+ AND body->>'action' IN ('iterations.publish','experiment.resume','experiment.pause','experiment.ramp')`
+		args = append(args, experimentID, version)
+	}
+	rows, err := t.tx.QueryContext(t.ctx, query+" ORDER BY sequence", args...)
 	if err != nil {
 		return nil, err
 	}

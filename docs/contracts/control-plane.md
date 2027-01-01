@@ -36,6 +36,7 @@ identity only and does not grant Run authority or membership in other components
 | GET `/{collection}/{id}/{version}` | Read a published pipeline, metric, evaluator, dataset, or iteration. |
 | PUT `/experiments/{id}/state` | Pause/resume/ramp the explicitly named active iteration. |
 | GET `/iterations/{id}/{version}/preview` | Read a configured analysis preview for that exact published iteration. |
+| GET `/iterations/{id}/{version}/audit` | Read publication and operational audit records for the exact published iteration. |
 | GET `/snapshot` | Read the current DecisionSnapshot. |
 | GET `/snapshots/{snapshot_id}` | Read an immutable historical snapshot. |
 | GET `/audit` | Read ordered scope-local audit records. |
@@ -109,6 +110,13 @@ exact match between the retained and published iteration documents. A missing
 iteration or preview returns 404. A different retained definition returns 409.
 Preview responses contain aggregate counts for the plan's enrollment population.
 The browser receives no subject-level projection data.
+
+The iteration audit route reads the same immutable `Audit` records as the
+scope-wide route. It returns `iterations.publish`, `experiment.resume`,
+`experiment.pause`, and `experiment.ramp` for the selected experiment ID and
+iteration version in commit order. The response is unpaginated and uses
+`Cache-Control: no-store`. An unknown iteration returns 404. The view shows
+the recorded actor ID and UTC timestamp for each event.
 
 ## Transactions and storage
 
