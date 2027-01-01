@@ -137,7 +137,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			case parts[10] == "preview":
 				out, err = h.Preview.get(r.Context(), h.Service, scope, parts[8], v)
 			default:
-				out, err = h.Service.servingLatency(r.Context(), scope, parts[8], v)
+				out, err = h.Service.servingLatency(r.Context(), scope, parts[8], v, r.URL.Query().Get("schema_version"))
 			}
 		case len(parts) == 10 && parts[7] != "experiments":
 			var v int64

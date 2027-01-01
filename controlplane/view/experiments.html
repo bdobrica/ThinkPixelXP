@@ -67,14 +67,16 @@
         </table>
       </div>
       <div class="table-wrap serving-latency" role="region" aria-labelledby="serving-latency-heading" tabindex="0">
-        <h3 id="serving-latency-heading">Serving latency</h3>
+        <h3 id="serving-latency-heading">Serving latency and cost</h3>
         <p id="serving-latency-status" class="detail">Completed production executions with retained runtime measurements.</p>
         <table id="serving-latency-table" aria-labelledby="serving-latency-heading">
           <thead>
             <tr>
               <th scope="col">Variant</th>
               <th scope="col" class="count">Mean runtime duration</th>
-              <th scope="col" class="count">Measured executions</th>
+              <th scope="col" class="count">Latency executions</th>
+              <th scope="col" class="count">Total cost</th>
+              <th scope="col" class="count">Cost executions</th>
             </tr>
           </thead>
           <tbody id="serving-latency-arms"></tbody>

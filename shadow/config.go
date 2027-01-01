@@ -54,6 +54,7 @@ type config struct {
 	Breaker                 *breakerConfig `json:"breaker"`
 	ProtectedOwner          *endpoint      `json:"protected_owner"`
 	ServingLatencyTokenFile string         `json:"serving_latency_token_file"`
+	ServingLatencyVersion   string         `json:"serving_latency_schema_version"`
 	JournalPath             string         `json:"journal_path"`
 	Listen                  string         `json:"listen"`
 	TLSCertFile             string         `json:"tls_cert_file"`

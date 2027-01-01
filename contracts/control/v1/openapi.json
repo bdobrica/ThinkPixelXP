@@ -1184,14 +1184,25 @@
         }
       ],
       "get": {
-        "summary": "Read retained serving duration aggregates for a published iteration",
+        "summary": "Read retained serving duration and optional cost aggregates for a published iteration",
+        "parameters": [
+          {
+            "name": "schema_version",
+            "in": "query",
+            "description": "Use 1.1.0 to include cost measurements where available.",
+            "schema": {"type": "string", "enum": ["1.0.0", "1.1.0"], "default": "1.0.0"}
+          }
+        ],
         "responses": {
           "200": {
             "description": "Measured arms in this iteration",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "./serving-latency.schema.json#/$defs/Summary"
+                  "oneOf": [
+                    {"$ref": "./serving-latency.schema.json#/$defs/Summary"},
+                    {"$ref": "./serving-latency-1.1.schema.json#/$defs/Summary"}
+                  ]
                 }
               }
             }
@@ -1227,13 +1238,16 @@
         }
       ],
       "post": {
-        "summary": "Retain a production duration using the dedicated scoped writer credential",
+        "summary": "Retain production runtime measurements using the dedicated scoped writer credential",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "./serving-latency.schema.json#/$defs/Receipt"
+                "oneOf": [
+                  {"$ref": "./serving-latency.schema.json#/$defs/Receipt"},
+                  {"$ref": "./serving-latency-1.1.schema.json#/$defs/Receipt"}
+                ]
               }
             }
           }

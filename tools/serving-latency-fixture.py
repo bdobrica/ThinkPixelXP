@@ -1,4 +1,4 @@
-"""Disposable publication and protected runtime fixture for the serving latency guide."""
+"""Disposable publication and protected runtime fixture for the serving telemetry guide."""
 
 from functools import partial
 from hashlib import sha256
@@ -96,9 +96,9 @@ def publish(directory, api):
 
 
 class Runtime(BaseHTTPRequestHandler):
-    def __init__(self, token, serving, pipeline, manifest, arm, duration, observed, *args):
+    def __init__(self, token, serving, pipeline, manifest, arm, duration, measured_cost, observed, *args):
         self.token, self.serving, self.pipeline, self.manifest = token, serving, pipeline, manifest
-        self.arm, self.duration, self.observed = arm, duration, observed
+        self.arm, self.duration, self.measured_cost, self.observed = arm, duration, measured_cost, observed
         super().__init__(*args)
 
     def do_POST(self):
@@ -116,16 +116,17 @@ class Runtime(BaseHTTPRequestHandler):
         execution = turn["execution_id"]
         request(self.serving + "/v1/breakers/reservations", self.token,
                 {"schema_version": VERSION, "execution_id": execution, "step_id": "model",
-                 "usage": {"cost": 10, "tokens": 10, "agent_turns": 1, "tool_calls": 0}})
+                 "usage": {"cost": 30, "tokens": 10, "agent_turns": 1, "tool_calls": 0}})
         self.observed.append(execution)
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(encode({**expected, "execution_id": execution, "outcome": "completed", "reply": self.arm,
-                                 "cost": {"currency": "USD", "micros": 10}, "duration_ms": self.duration}))
+                                 "cost": {"currency": "USD", "micros": self.measured_cost},
+                                 "duration_ms": self.duration}))
 
 
-def serve(directory, origin, api, variant, subject, duration):
+def serve(directory, origin, api, variant, subject, duration, measured_cost):
     arm, pipeline = variant["variant_id"], variant["pipeline"]
     reader = (directory / "reader").read_text()
     manifest, _ = request(f"{api}/pipelines/{pipeline['pipeline_id']}/{pipeline['pipeline_version']}", reader)
@@ -141,7 +142,7 @@ def serve(directory, origin, api, variant, subject, duration):
         (lane / role).write_text(token)
     (lane / "subject.json").write_bytes(encode(subject))
     handler = partial(Runtime, tokens["runtime"], serving, pipeline,
-                      "sha256:" + sha256(manifest).hexdigest(), arm, duration, observed)
+                      "sha256:" + sha256(manifest).hexdigest(), arm, duration, measured_cost, observed)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as runtime:
         thread = threading.Thread(target=runtime.serve_forever)
         thread.start()
@@ -149,6 +150,7 @@ def serve(directory, origin, api, variant, subject, duration):
             config = {"scope": SCOPE, "listen": f"127.0.0.1:{port}", "allow_loopback_http": True,
                       "serve_token_file": str(lane / "serve"), "inspect_token_file": str(lane / "inspect"),
                       "serving_latency_token_file": str(directory / "latency-writer"),
+                      "serving_latency_schema_version": "1.1.0",
                       "registry": {"url": origin, "token_file": str(directory / "reader")},
                       "control": {"url": f"http://127.0.0.1:{runtime.server_port}", "pipeline": pipeline,
                                   "token_file": str(lane / "runtime"), "max_cost_micros": 40},
@@ -198,14 +200,14 @@ def serve(directory, origin, api, variant, subject, duration):
 
 def run(directory, origin, api):
     iteration, subjects = publish(directory, api)
-    durations = {"A": 400, "B": 650}
+    measurements = {"A": (400, 10), "B": (650, 25)}
     for variant in iteration["variants"]:
         arm = variant["variant_id"]
-        serve(directory, origin, api, variant, subjects[arm], durations[arm])
+        serve(directory, origin, api, variant, subjects[arm], *measurements[arm])
     admin = (directory / "publisher").read_text()
     request(api + "/iterations", admin, {**iteration, "experiment_version": 2})
     reader = (directory / "reader").read_text()
-    body, _ = request(api + f"/iterations/{EXPERIMENT}/1/serving-latency", reader)
+    body, _ = request(api + f"/iterations/{EXPERIMENT}/1/serving-latency?schema_version=1.1.0", reader)
     print(body.decode())
 
 

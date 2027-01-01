@@ -525,12 +525,13 @@ authorized scope, labels the current iteration, and opens any published version
 with its pipeline pins and matching operator-supplied statistics preview. The
 view shows assignment balance, exposure coverage, and the provisional primary
 metric effect and confidence interval. It also shows when XP computed the
-preview and which ledger revision it used. The [serving latency panel](docs/serving-latency.md)
-uses retained runtime receipts attributed to the original assignment for the selected iteration.
+preview and which ledger revision it used. The [serving telemetry panel](docs/serving-latency.md)
+shows mean duration and total measured cost from retained runtime receipts
+attributed to the original assignment for the selected iteration.
 
 Deliver:
 
-- extend operational receipt coverage to cost, failures, and additional serving integrations;
+- extend operational receipt coverage to failures and additional serving integrations;
 - offline A/B comparison;
 - shadow comparison;
 - trace drill-down;

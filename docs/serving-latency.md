@@ -1,10 +1,11 @@
-# Serving latency by experiment arm
+# Serving latency and cost by experiment arm
 
 Open a published iteration in [Experiment overview](experiments.md). **Serving
-latency** shows the mean runtime duration in milliseconds and the number of
-completed executions with a measurement for each arm. Zero measured executions
-leaves the mean unavailable. The panel counts retained receipts from configured
-production serving lanes. Reload the iteration to see newly retained receipts.
+latency and cost** shows mean runtime duration in milliseconds, total measured
+cost in USD micros, and an execution count for each measurement. Each count
+covers completed executions with a retained measurement of that kind. A dash
+with zero measurements means the value is unavailable. Reload the iteration to
+see newly retained receipts.
 
 ## Quick start
 
@@ -35,24 +36,34 @@ printf '\nOpen %s/experiments and use the read token in %s/reader\n' "$origin" "
 
 Keep the shell open. On `/experiments`, enter `org-demo`, `project-demo`, and
 `test`, paste the read token, and select **Load experiments**. Choose **Support
-A/B** and open **Iteration 1**. The control shows **400 ms**, the candidate shows
-**650 ms**, and each shows **1** measured execution. Iteration 2 has no measured
-executions. The fixture starts the normal `xp-shadow` serving command with an
-external runtime that reports those durations. The measured receipts remain
-available after the serving lanes exit.
+A/B** and open **Iteration 1**. The measurements remain available after both
+serving lanes exit.
+
+| Arm | Mean latency | Latency executions | Total cost | Cost executions |
+| --- | ---: | ---: | ---: | ---: |
+| Control (A) | 400 ms | 1 | 10 USD micros | 1 |
+| Candidate (B) | 650 ms | 1 | 25 USD micros | 1 |
+
+Iteration 2 has zero measurements. The external runtime fixture serves one
+request per arm through the normal `xp-shadow` endpoint. It reserves 30 USD
+micros per execution and reports actual costs of 10 and 25 under a cap of 40.
 
 Run the browser acceptance check with `make verify-experiment-browser` using
 Docker, Chromium, and Node.js.
 
 ## Enable collection
 
-Apply `xp-control migrate` to install the serving latency table. Add a scoped
-entry to `XP_CREDENTIALS_FILE` with `serving_latency_write: true`, an actor ID,
-and a dedicated bearer token. Omit `write` for this entry. Save that token in a
+Apply `xp-control migrate` and upgrade the control plane before enabling cost
+publication. Add a scoped entry to `XP_CREDENTIALS_FILE` with
+`serving_latency_write: true`, an actor ID, and a dedicated bearer token. Omit `write` for this entry. Save that token in a
 separate protected file and set `serving_latency_token_file` in the
 [protected owner configuration](breakers.md#protected-lane-configuration).
 Collection uses the configured registry origin and the owner's
-`request_timeout` and `max_in_flight` settings.
+`request_timeout` and `max_in_flight` settings. Set
+`serving_latency_schema_version` to `"1.1.0"` in the same owner configuration
+to publish measured cost alongside duration. The default `"1.0.0"` publishes
+duration only and works with older control planes. Existing duration records
+continue to contribute to the latency count.
 
 Use the published snapshot and eligibility artifact for the intended iteration.
 For more than one protected variant lane in that iteration, use a shared

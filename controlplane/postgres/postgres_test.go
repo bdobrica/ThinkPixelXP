@@ -248,7 +248,7 @@ func TestPostgresControlPlane(t *testing.T) {
 		request("PUT", "/experiments/support-ab/state", encode(map[string]any{"schema_version": "1.0.0", "experiment_version": v.Experiments[0].ExperimentVersion, "state": state, "traffic_basis_points": traffic}), 204, true)
 	}
 	state("running", 10000)
-	t.Run("serving latency receipt conflicts", func(t *testing.T) {
+	t.Run("versioned serving receipts and aggregates", func(t *testing.T) {
 		raw := request("GET", "/snapshot", nil, http.StatusOK, true)
 		snapshot, err := xp.ParseSnapshot(raw)
 		if err != nil {
@@ -291,12 +291,52 @@ func TestPostgresControlPlane(t *testing.T) {
 		conflict := receipt
 		conflict.DurationMillis++
 		post(conflict, http.StatusConflict)
-		var summary struct{ Arms []cp.ServingLatencyArm }
-		body := request("GET", "/iterations/support-ab/1/serving-latency", nil, http.StatusOK, true)
-		want := []cp.ServingLatencyArm{{VariantID: a.VariantID, MeasuredExecutions: 1, MeanDurationMillis: 400}}
-		if json.Unmarshal(body, &summary) != nil || !reflect.DeepEqual(summary.Arms, want) {
-			t.Fatal("conflict or retry changed the aggregate", string(body))
+		check := func(version string, arms []cp.ServingLatencyArm) {
+			t.Helper()
+			url := "/iterations/support-ab/1/serving-latency"
+			if version != cp.ServingLatencyVersion {
+				url += "?schema_version=" + version
+			}
+			body := request("GET", url, nil, http.StatusOK, true)
+			var summary struct {
+				Version string `json:"schema_version"`
+				Arms    []cp.ServingLatencyArm
+			}
+			if json.Unmarshal(body, &summary) != nil || summary.Version != version || !reflect.DeepEqual(summary.Arms, arms) {
+				t.Fatal("unexpected serving measurements", string(body))
+			}
 		}
+		want := []cp.ServingLatencyArm{{VariantID: a.VariantID, MeasuredExecutions: 1, MeanDurationMillis: 400}}
+		check(cp.ServingLatencyVersion, want)
+		check(cp.ServingLatencyCostVersion, want)
+
+		zero := uint64(0)
+		measured := receipt
+		measured.CostUSDMicros = &zero
+		post(measured, http.StatusBadRequest)
+		measured.Version = cp.ServingLatencyCostVersion
+		post(measured, http.StatusConflict)
+		measured.ExecutionID = "cost-execution-zero"
+		post(measured, http.StatusNoContent)
+		post(measured, http.StatusNoContent)
+		want[0].MeasuredExecutions = 2
+		want[0].Cost = &cp.ServingCost{MeasuredExecutions: 1, TotalUSDMicros: "0"}
+		check(cp.ServingLatencyCostVersion, want)
+
+		maxCost := uint64(9007199254740991)
+		conflict = measured
+		conflict.CostUSDMicros = &maxCost
+		post(conflict, http.StatusConflict)
+		measured.CostUSDMicros = &maxCost
+		for _, id := range []string{"cost-execution-large-one", "cost-execution-large-two"} {
+			measured.ExecutionID = id
+			post(measured, http.StatusNoContent)
+		}
+		want[0].MeasuredExecutions = 4
+		want[0].Cost = &cp.ServingCost{MeasuredExecutions: 3, TotalUSDMicros: "18014398509481982"}
+		check(cp.ServingLatencyCostVersion, want)
+		want[0].Cost = nil
+		check(cp.ServingLatencyVersion, want)
 	})
 	t.Run("durable polling and workflow assignment", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "runtime.db")

@@ -26,6 +26,19 @@ assert.deepEqual(await response.json(), {
   ],
 });
 
+const costs = await fetch(latency(1) + '?schema_version=1.1.0', { headers });
+assert.equal(costs.status, 200);
+assert.deepEqual(await costs.json(), {
+  schema_version: '1.1.0',
+  arms: [
+    { variant_id: 'A', measured_executions: 1, mean_duration_ms: 400,
+      cost: { total_usd_micros: '10', measured_executions: 1 } },
+    { variant_id: 'B', measured_executions: 1, mean_duration_ms: 650,
+      cost: { total_usd_micros: '25', measured_executions: 1 } },
+  ],
+});
+assert.equal((await fetch(latency(1) + '?schema_version=2.0.0', { headers })).status, 400);
+
 const { send, attach, close } = launchChromium(executable, directory);
 try {
   const { targetId } = await send('Target.createTarget', {
@@ -44,7 +57,10 @@ try {
     Array.from(document.querySelectorAll('#serving-latency-arms tr'), row =>
       Array.from(row.cells, cell => cell.textContent))
   `);
-  assert.deepEqual(await rows(), [['Control (A)', '400 ms', '1'], ['Candidate (B)', '650 ms', '1']]);
+  assert.deepEqual(await rows(), [
+    ['Control (A)', '400 ms', '1', '10 USD micros', '1'],
+    ['Candidate (B)', '650 ms', '1', '25 USD micros', '1'],
+  ]);
   assert.match(await page("document.querySelector('#variants [data-variant=A]').innerText"), /support v1/);
   assert.match(await page("document.querySelector('#variants [data-variant=B]').innerText"), /support v2/);
   await page(`
@@ -56,7 +72,7 @@ try {
   `);
   await waitFor('the second iteration', () => page("!document.querySelector('#overview').hidden"));
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'support-ab · Iteration 2');
-  assert.deepEqual(await rows(), [['Control (A)', '—', '0'], ['Candidate (B)', '—', '0']]);
+  assert.deepEqual(await rows(), [['Control (A)', '—', '0', '—', '0'], ['Candidate (B)', '—', '0', '—', '0']]);
 } finally {
   await close();
 }

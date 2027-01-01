@@ -352,7 +352,7 @@ Workspace digests, compute release, and durable evaluation evidence.
 ## P1 — UI
 
 - [ ] Guardrail metrics.
-- [ ] Extend the serving telemetry panel with cost and failures.
+- [ ] Extend the serving telemetry panel with failures.
 - [ ] Circuit-breaker state.
 - [ ] Offline A/B comparison.
 - [ ] Shadow comparison.

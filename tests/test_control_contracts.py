@@ -37,9 +37,11 @@ class ControlContractTests(unittest.TestCase):
         semantic = json.loads((ROOT / "contracts/v1/semantic.schema.json").read_text())
         folder = ROOT / "contracts/control/v1"
         schema = json.loads((folder / "serving-latency.schema.json").read_text())
-        Draft202012Validator.check_schema(schema)
+        cost_schema = json.loads((folder / "serving-latency-1.1.schema.json").read_text())
+        for release in (schema, cost_schema):
+            Draft202012Validator.check_schema(release)
         registry = Registry()
-        for resource in (semantic, schema):
+        for resource in (semantic, schema, cost_schema):
             registry = registry.with_resource(resource["$id"], Resource.from_contents(resource))
         validator = Draft202012Validator({"$ref": schema["$id"] + "#/$defs/Receipt"}, registry=registry)
         receipt = json.loads((folder / "examples/serving-latency.json").read_text())
@@ -54,6 +56,26 @@ class ControlContractTests(unittest.TestCase):
             {key: value for key, value in receipt.items() if key != "assignment_id"},
         ):
             self.assertFalse(validator.is_valid(invalid))
+
+        cost_validator = Draft202012Validator({"$ref": cost_schema["$id"] + "#/$defs/Receipt"}, registry=registry)
+        measured = json.loads((folder / "examples/serving-latency-1.1.json").read_text())
+        cost_validator.validate(measured)
+        cost_validator.validate({**measured, "cost_usd_micros": 0})
+        self.assertFalse(validator.is_valid(measured))
+        self.assertFalse(validator.is_valid({**measured, "schema_version": "1.0.0"}))
+        self.assertFalse(cost_validator.is_valid(receipt))
+        for cost in (None, -1, 0.1, "10", 9007199254740992):
+            self.assertFalse(cost_validator.is_valid({**measured, "cost_usd_micros": cost}))
+
+        summary_validator = Draft202012Validator({"$ref": cost_schema["$id"] + "#/$defs/Summary"}, registry=registry)
+        duration = {"variant_id": "A", "measured_executions": 3, "mean_duration_ms": 400}
+        summary = {"schema_version": "1.1.0", "arms": [duration]}
+        summary_validator.validate(summary)
+        cost = {"measured_executions": 2, "total_usd_micros": "18014398509481982"}
+        summary_validator.validate({**summary, "arms": [{**duration, "cost": cost}]})
+        self.assertFalse(summary_validator.is_valid(
+            {**summary, "arms": [{**duration, "cost": {**cost, "total_usd_micros": 18014398509481982}}]}
+        ))
 
     def test_openapi_reference_integrity(self):
         path = ROOT / "contracts/control/v1/openapi.json"

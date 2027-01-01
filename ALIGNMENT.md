@@ -83,9 +83,9 @@ Protected serving workers route to one XP owner using a subject-bound serving
 credential. XP's read-only audit exposes the persisted trip and pause. A separate
 operator credential resumes the current trip after scoped JetStream delivery.
 Runtime callbacks and cooperative cancellation stay on the owner.
-For [serving latency](docs/contracts/serving-latency.md), the owner can publish
-validated runtime durations with the original retained assignment and immutable
-iteration pins. XP retains scoped diagnostic receipts and reads the per-arm
+For [serving telemetry](docs/contracts/serving-latency.md), the owner can publish
+validated runtime duration and measured cost with the original retained
+assignment and immutable iteration pins. XP retains scoped diagnostic receipts and reads the per-arm
 aggregate through its control plane. The runtime still owns measurement and
 authorization, and these receipts are outside the statistical evidence ledger.
 

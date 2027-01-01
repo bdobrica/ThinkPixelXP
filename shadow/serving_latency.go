@@ -17,6 +17,7 @@ type latencyPublisher struct {
 	client  *http.Client
 	url     string
 	token   string
+	version string
 	timeout time.Duration
 	slots   chan struct{}
 }
@@ -28,7 +29,15 @@ func newLatencyPublisher(cfg config, client *http.Client, token string, timeout 
 	}
 	u.Path = "/v1/organizations/" + cfg.Scope.OrganizationID + "/projects/" + cfg.Scope.ProjectID +
 		"/environments/" + cfg.Scope.EnvironmentID + "/serving-latency"
-	return &latencyPublisher{client, u.String(), token, timeout, make(chan struct{}, cfg.MaxInFlight)}, nil
+	version := cfg.ServingLatencyVersion
+	switch version {
+	case "":
+		version = cp.ServingLatencyVersion
+	case cp.ServingLatencyVersion, cp.ServingLatencyCostVersion:
+	default:
+		return nil, errors.New("unsupported serving latency schema version")
+	}
+	return &latencyPublisher{client, u.String(), token, version, timeout, make(chan struct{}, cfg.MaxInFlight)}, nil
 }
 
 func (s *server) scheduleLatency(assignment xp.Assignment, result terminal) {
@@ -44,10 +53,13 @@ func (s *server) scheduleLatency(assignment xp.Assignment, result terminal) {
 		return
 	}
 	receipt := cp.ServingLatencyReceipt{
-		Version: "1.0.0", Scope: result.Scope, ExecutionID: result.Execution, Purpose: result.Purpose,
+		Version: s.latency.version, Scope: result.Scope, ExecutionID: result.Execution, Purpose: result.Purpose,
 		AssignmentID: assignment.AssignmentID, SnapshotID: assignment.ConfigSnapshotID,
 		ExperimentID: assignment.ExperimentID, ExperimentVersion: assignment.ExperimentVersion,
 		VariantID: assignment.VariantID, Pipeline: assignment.Pipeline, DurationMillis: *result.Millis,
+	}
+	if receipt.Version == cp.ServingLatencyCostVersion {
+		receipt.CostUSDMicros = &result.Cost.Micros
 	}
 	s.workers.Go(func() {
 		defer func() { <-s.latency.slots }()

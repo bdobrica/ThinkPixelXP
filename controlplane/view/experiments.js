@@ -103,7 +103,7 @@ function renderAnalysis(preview) {
 function renderLatency(variants, summary) {
   document.querySelector('#serving-latency-status').textContent = summary
     ? 'Completed production executions with retained runtime measurements.'
-    : 'Serving latency is unavailable.';
+    : 'Serving latency and cost are unavailable.';
   document.querySelector('#serving-latency-table').hidden = !summary;
   document.querySelector('#serving-latency-arms').replaceChildren(...(summary ? variants : []).map(variant => {
     const measurement = summary.arms.find(arm => arm.variant_id === variant.variant_id);
@@ -119,6 +119,13 @@ function renderLatency(variants, summary) {
     const count = row.insertCell();
     count.className = 'count';
     count.textContent = measurement ? BigInt(measurement.measured_executions).toLocaleString() : '0';
+    const cost = measurement?.cost;
+    const total = row.insertCell();
+    total.className = 'count';
+    total.textContent = cost ? `${BigInt(cost.total_usd_micros).toLocaleString()} USD micros` : '—';
+    const costCount = row.insertCell();
+    costCount.className = 'count';
+    costCount.textContent = cost ? BigInt(cost.measured_executions).toLocaleString() : '0';
     return row;
   }));
 }
@@ -186,7 +193,7 @@ async function openIteration() {
     const iteration = await response.json();
     const [analysis, latency] = await Promise.all([
       fetch(path + '/preview', options),
-      fetch(path + '/serving-latency', options).then(async response => response.ok
+      fetch(path + '/serving-latency?schema_version=1.1.0', options).then(async response => response.ok
         ? JSON.parse(await response.text(), (key, value, context) =>
           key === 'measured_executions' ? context?.source ?? value : value)
         : null).catch(() => null),
@@ -195,7 +202,7 @@ async function openIteration() {
     const preview = analysis.ok ? JSON.parse(await analysis.text(), (key, value, context) =>
       key === 'projection_revision' ? context?.source ?? value : value) : null;
     if (request.signal.aborted) return;
-    render(iteration, preview, latency);
+    render(iteration, preview, ['1.0.0', '1.1.0'].includes(latency?.schema_version) ? latency : null);
     message.textContent = analysis.ok || analysis.status === 404 ? '' :
       analysis.status === 409 ? 'The analysis preview does not match the published iteration.' :
         requestError(analysis.status, '', 'Could not load the analysis preview.');
