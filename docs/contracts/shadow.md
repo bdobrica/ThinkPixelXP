@@ -161,6 +161,13 @@ Once a comparison is saved, its result is immutable. Payloads, credentials
 and tool arguments are excluded. Results are local operational evidence.
 Operators manage retention of the private journal.
 
+`GET /comparisons` on a deployment with a candidate serves the browser
+comparison form. The page reads saved evidence through the same-origin
+operator API with the bearer credential supplied for the lookup. The page
+does not store the credential or include it in trace navigation. Links use
+the deployment's trusted trace UI base URL and each arm's saved correlation.
+Trace backend access remains subject to its own authorization.
+
 Candidate scheduling is best effort. Work is bounded by the configured timeout
 and concurrency, with no automatic redispatch. Process interruption can lose
 work before a terminal result is recorded. Failed or inconsistent runtime

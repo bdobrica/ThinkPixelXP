@@ -166,6 +166,7 @@ func TestDiagnosticsShadowQuickStart(t *testing.T) {
 		"scope": scope, "serve_token_file": serveToken, "inspect_token_file": inspectToken,
 		"listen": listen, "allow_loopback_http": true, "journal_path": filepath.Join(dir, "comparisons.db"),
 		"registry": registryConfig, "otlp_traces_url": tracesURL, "candidate_timeout": "20s",
+		"trace_ui_url": browserTraceURL(t, traces),
 		"control": map[string]any{"url": controlRuntime, "token_file": credential("production-caller"), "max_cost_micros": 40,
 			"pipeline": map[string]any{"pipeline_id": "support", "pipeline_version": 1}},
 		"candidate": map[string]any{"url": candidateRuntime.URL, "token_file": credential("shadow-caller"), "max_cost_micros": 40,
@@ -227,5 +228,8 @@ func TestDiagnosticsShadowQuickStart(t *testing.T) {
 				spanAttribute(span, "model.route") == "ticket-backup" && spanAttribute(span, "fallback.reason") == "provider_unavailable"
 		}
 		return turnFound && fallbackFound
+	})
+	t.Run("BrowserComparison", func(t *testing.T) {
+		checkBrowserComparison(t, root, dir, url, inspectToken)
 	})
 }

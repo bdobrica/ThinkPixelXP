@@ -1,7 +1,8 @@
 PYTHON ?= python3
 GO ?= go
+CHROMIUM ?= chromium
 
-.PHONY: verify verify-postgres verify-offline verify-nats verify-ledger verify-otel verify-clickhouse verify-statistics verify-storage verify-storage-external vectors
+.PHONY: verify verify-postgres verify-offline verify-nats verify-ledger verify-otel verify-clickhouse verify-statistics verify-storage verify-storage-external verify-shadow-browser vectors
 verify:
 	$(PYTHON) scripts/generate_assignment_vectors.py --check
 	$(PYTHON) -m unittest discover -s tests -v
@@ -24,6 +25,9 @@ verify-postgres:
 
 verify-offline:
 	bash scripts/test_storage.sh bash scripts/test_postgres.sh ./offline/integration
+
+verify-shadow-browser:
+	XP_SHADOW_BROWSER="$(CHROMIUM)" $(GO) test -race -count=1 -run '^TestDiagnosticsShadowQuickStart$$' -v ./shadow/integration
 
 verify-nats:
 	bash scripts/test_nats.sh

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shadow comparison · ThinkPixelXP</title>
+  <link rel="stylesheet" href="/comparisons.css">
+  <script defer src="/comparisons.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="container">ThinkPixelXP</div></header>
+  <main class="container" data-trace-base="{{.}}">
+    <h1>Shadow comparison</h1>
+    <form method="post" autocomplete="off">
+      <label for="comparison-id">Comparison ID
+        <input id="comparison-id" spellcheck="false" autocapitalize="off" required>
+      </label>
+      <label for="operator-token">Operator token
+        <input id="operator-token" type="password" required>
+      </label>
+      <button type="submit">Open comparison</button>
+    </form>
+    <p id="status" role="status"></p>
+    <noscript>Enable JavaScript to open a comparison.</noscript>
+    <section id="comparison" aria-label="Saved comparison" hidden>
+      <div class="arms">
+        <section class="card" id="control" aria-labelledby="control-heading">
+          <h2 id="control-heading">Control</h2>
+          <div class="arm-details"></div>
+        </section>
+        <section class="card" id="candidate" aria-labelledby="candidate-heading">
+          <h2 id="candidate-heading">Candidate</h2>
+          <div class="arm-details"></div>
+        </section>
+      </div>
+      <section class="card event-card" aria-labelledby="event-heading">
+        <h2 id="event-heading">Candidate events</h2>
+        <ol id="candidate-events" role="list"></ol>
+        <p id="event-note" class="muted" hidden></p>
+      </section>
+    </section>
+  </main>
+  <template id="arm-template">
+    <p class="pipeline"></p>
+    <dl>
+      <div><dt>Outcome</dt><dd class="outcome"></dd></div>
+      <div><dt>Cost</dt><dd class="cost"></dd></div>
+      <div><dt>Latency</dt><dd class="latency"></dd></div>
+    </dl>
+    <div class="trace"></div>
+  </template>
+</body>
+</html>

@@ -394,3 +394,18 @@ and accepted the runtime's next call on `ticket-backup`.
 The focused acceptance, wire compatibility tests, and `make verify` passed.
 Governed live qualification depends on fallback and diagnostic receipts from
 the runtime and gateway.
+
+## Browser comparison acceptance
+
+`make verify-shadow-browser` followed the [browser quick start](../shadow.md#quick-start-for-the-browser-comparison)
+in Chromium using the comparison already saved by `TestDiagnosticsShadowQuickStart`.
+The production `xp-shadow` binary served the page and the scoped operator
+lookup. Both arms displayed `Completed`, their recorded costs and latencies,
+and distinct trace links. Candidate events appeared in receipt order as
+model fallback, denied tool call, and guardrail allow decision.
+
+The candidate link opened a new tab in the disposable trace lookup service.
+It resolved the saved trace and span IDs to the exported `pipeline.turn`
+span with the matching candidate execution ID and `execution.purpose=shadow`.
+The backend received neither the operator token nor the page referrer.
+`make verify` also passed with the Chromium acceptance enabled.

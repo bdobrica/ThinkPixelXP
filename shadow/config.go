@@ -60,6 +60,7 @@ type config struct {
 	CandidateTimeout  string         `json:"candidate_timeout"`
 	MaxInFlight       int            `json:"max_in_flight"`
 	OTLPTracesURL     string         `json:"otlp_traces_url"`
+	TraceUIURL        string         `json:"trace_ui_url"`
 }
 
 func loadFile(path string, limit int64) ([]byte, error) {
@@ -115,6 +116,13 @@ func Run(parent context.Context, path string) error {
 	if cfg.Control.Diagnostics {
 		return errors.New("diagnostics requires a candidate runtime")
 	}
+	if cfg.TraceUIURL != "" {
+		u, err := serviceURL(cfg.TraceUIURL, cfg.AllowLoopbackHTTP, true)
+		if err != nil {
+			return errors.New("trace_ui_url requires a trusted HTTPS base URL or explicitly enabled literal loopback")
+		}
+		cfg.TraceUIURL = strings.TrimRight(u.String(), "/")
+	}
 	timeout, err := time.ParseDuration(cfg.RequestTimeout)
 	candidateTimeout, candidateErr := time.ParseDuration(cfg.CandidateTimeout)
 	if err != nil || candidateErr != nil || timeout <= 0 || candidateTimeout <= 0 || cfg.MaxInFlight < 1 {
@@ -156,6 +164,11 @@ func Run(parent context.Context, path string) error {
 		requestTimeout: timeout, candidateTimeout: candidateTimeout, client: client,
 	}
 	if cfg.Candidate != nil {
+		view, err := newComparisonView(cfg.TraceUIURL)
+		if err != nil {
+			return err
+		}
+		s.comparisonView = view
 		inspectToken, err := loadToken(cfg.InspectTokenFile)
 		if err != nil {
 			return err

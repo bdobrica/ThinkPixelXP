@@ -103,6 +103,36 @@ From a source checkout, run
 `go test -run '^TestDiagnosticsShadowQuickStart$' -v ./shadow/integration`
 to exercise these commands with disposable runtimes and a trace receiver.
 
+## Quick start for the browser comparison
+
+In `XP_SHADOW_CONFIG`, set `trace_ui_url` to your operator-accessible Jaeger
+base URL, for example `https://traces.example.com/jaeger`, and start
+`xp-shadow`. Sign in to the trace backend separately if it requires access.
+Run the [fallback quick start](#quick-start-for-one-candidate-fallback) to
+get a saved comparison and its `comparison_id`, or reuse an ID you already have.
+
+1. Open `$SHADOW_URL/comparisons` in your browser. Paste the ID into
+   **Comparison ID**, paste the contents of `INSPECT_TOKEN_FILE` into
+   **Operator token**, and select **Open comparison**.
+2. Compare **Control** and **Candidate** side by side. For the fallback run
+   both completed, and the candidate cost 25 USD micros. Both latencies are
+   runtime measurements in milliseconds. Under **Candidate events**, read
+   the switch to `ticket-backup`, the denied `write-ticket` call, and the
+   allow decision from `ticket-reply-policy`, in that order.
+3. Select **Open candidate trace**. In the new tab, check the candidate
+   execution span and `execution.purpose=shadow`. The **Open control trace**
+   link uses the separately recorded control trace.
+
+Without `trace_ui_url`, the view shows the saved trace and span IDs for
+manual lookup. When a measurement or correlation is missing, the view marks
+it as unavailable. If the comparison is still pending, wait a moment and
+submit the same ID again.
+
+From a source checkout with Node.js, Chromium, `curl`, and `jq` installed,
+run `make verify-shadow-browser`. Set `CHROMIUM` to the browser executable
+if it is installed under a different name. The browser test opens the
+comparison saved by the disposable fallback run above.
+
 ## Quick start for one session turn
 
 Use a dedicated serving credential and one synthetic session. In the control
@@ -302,6 +332,7 @@ Supply a protected JSON file through `XP_SHADOW_CONFIG`.
 | `listen`, `tls_cert_file`, `tls_key_file` | HTTPS listener, default `127.0.0.1:8083`. Set `allow_loopback_http` for explicitly allowed plaintext literal loopback listeners and upstream origins. |
 | `request_timeout`, `candidate_timeout`, `max_in_flight` | Control and registry timeout (default `30s`), candidate timeout (`30s`), and maximum concurrent candidate tasks (`1`). |
 | `otlp_traces_url` | Optional trusted OTLP/HTTP traces endpoint. Runtimes also need export to your trace backend. |
+| `trace_ui_url` | Optional browser-accessible Jaeger base URL for `/comparisons`, including its path prefix if configured. Requires HTTPS or explicitly allowed literal loopback HTTP. |
 
 Connect services that implement the
 [versioned turn contract](contracts/shadow.md). Configure candidate runtime

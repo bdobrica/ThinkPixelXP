@@ -456,14 +456,16 @@ verified the SSD-backed write, serving-state isolation, trace, and compute relea
 
 The [diagnostics quick start](docs/shadow.md#quick-start-for-one-candidate-fallback)
 shows a candidate's model fallback, tool outcome, and guardrail decision with
-its outcome, measured usage, and trace in one comparison. The acceptance
-workflow exercises the production serving adapter against disposable runtimes.
+its outcome, measured usage, and trace in one comparison. The
+[browser comparison](docs/shadow.md#quick-start-for-the-browser-comparison)
+shows both arms side by side and links each to its saved trace. The acceptance
+workflow opens the same saved fallback comparison from the production serving
+adapter running against disposable runtimes.
 
 Remaining:
 
 - qualify diagnostics with governed runtimes once budgeted fallback and bound
   event receipts are available.
-- surface operational comparisons in the UI.
 
 Exit criteria:
 

@@ -47,6 +47,7 @@ type server struct {
 	tracer                           trace.Tracer
 	client                           *http.Client
 	journal                          *bolt.DB
+	comparisonView                   http.Handler
 	bucket                           []byte
 	slots                            chan struct{}
 	pending                          sync.Map
@@ -85,6 +86,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.inspect(w, strings.TrimPrefix(r.URL.Path, "/v1/comparisons/"))
+	case r.Method == http.MethodGet && s.comparisonView != nil:
+		s.comparisonView.ServeHTTP(w, r)
 	default:
 		http.NotFound(w, r)
 	}
