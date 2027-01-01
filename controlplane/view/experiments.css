@@ -66,3 +66,6 @@ caption { text-align: left; padding-block-end: 0.55rem; color: #435873; font-siz
 th, td { padding: 0.6rem 0.65rem; border-block-end: 1px solid #dbe3ec; text-align: left; overflow-wrap: anywhere; }
 thead { background: #f3f6fa; }
 .count { text-align: right; font-variant-numeric: tabular-nums; }
+
+.serving-latency { margin-block-start: 1.5rem; }
+.serving-latency .detail { margin: 0.3rem 0 0.65rem; }

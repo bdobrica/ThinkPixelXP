@@ -33,6 +33,28 @@ class ControlContractTests(unittest.TestCase):
         self.assertTrue(list(validator.iter_errors({**state, "traffic_basis_points": 10001})))
         self.assertTrue(list(validator.iter_errors({**state, "experiment_version": 0})))
 
+    def test_serving_latency_receipt(self):
+        semantic = json.loads((ROOT / "contracts/v1/semantic.schema.json").read_text())
+        folder = ROOT / "contracts/control/v1"
+        schema = json.loads((folder / "serving-latency.schema.json").read_text())
+        Draft202012Validator.check_schema(schema)
+        registry = Registry()
+        for resource in (semantic, schema):
+            registry = registry.with_resource(resource["$id"], Resource.from_contents(resource))
+        validator = Draft202012Validator({"$ref": schema["$id"] + "#/$defs/Receipt"}, registry=registry)
+        receipt = json.loads((folder / "examples/serving-latency.json").read_text())
+        validator.validate(receipt)
+        validator.validate({**receipt, "duration_ms": 0})
+        for invalid in (
+            {**receipt, "execution_purpose": "shadow"},
+            {**receipt, "duration_ms": -1},
+            {**receipt, "duration_ms": 9007199254740992},
+            {**receipt, "schema_version": "2.0.0"},
+            {**receipt, "reply": "private runtime output"},
+            {key: value for key, value in receipt.items() if key != "assignment_id"},
+        ):
+            self.assertFalse(validator.is_valid(invalid))
+
     def test_openapi_reference_integrity(self):
         path = ROOT / "contracts/control/v1/openapi.json"
         api = json.loads(path.read_text())
@@ -53,5 +75,8 @@ class ControlContractTests(unittest.TestCase):
                     check(child)
 
         check(api)
-        self.assertEqual(len(api["paths"]), 18)
+        root = "/v1/organizations/{organization_id}/projects/{project_id}/environments/{environment_id}"
+        self.assertIn("get", api["paths"][root + "/iterations/{entity_id}/{version}/serving-latency"])
+        self.assertIn("post", api["paths"][root + "/serving-latency"])
+        self.assertEqual(len(api["paths"]), 20)
         self.assertEqual(api["security"], [{"Bearer": []}])

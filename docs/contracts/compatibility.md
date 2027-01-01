@@ -48,6 +48,13 @@ remain compatible. The optional [experiment history read](control-plane.md#exper
 adds a GET operation to the experiments collection. Existing routes, schemas,
 and stored documents retain their formats.
 
+[Serving latency receipts](serving-latency.md) add independently versioned
+Receipt and Summary objects and scoped endpoints. PostgreSQL migration 002
+adds an operational receipt table. Existing runtime receipts, assignment
+snapshots, semantic evidence, and ClickHouse generations retain their formats.
+The protected serving eligibility artifact has a separate schema and version.
+Existing turn and reservation schemas retain their formats.
+
 Evidence ingestion API 1.0.0 and the scoped JetStream subject binding introduce no
 new semantic payload fields. The [event OpenAPI](../../contracts/events/v1/openapi.json)
 references the original EventEnvelope release unchanged. Previously documented

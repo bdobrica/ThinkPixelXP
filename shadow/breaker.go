@@ -20,12 +20,16 @@ import (
 	"thinkpixelxp/sdk/go/localstore"
 )
 
-const breakerServingSchema = "urn:thinkpixel:xp:breakers-serving:1.0.0#/$defs/"
+const (
+	breakerServingSchema     = "urn:thinkpixel:xp:breakers-serving:1.0.0#/$defs/"
+	breakerEligibilitySchema = "urn:thinkpixel:xp:protected-serving-eligibility:1.0.0"
+)
 
 type breakerConfig struct {
 	PolicyFile      string                  `json:"policy_file"`
 	SnapshotFile    string                  `json:"snapshot_file"`
 	EligibilityFile string                  `json:"eligibility_file"`
+	SubjectFile     string                  `json:"subject_file"`
 	AssignmentPath  string                  `json:"assignment_path"`
 	StorePath       string                  `json:"store_path"`
 	MaxRecords      int                     `json:"max_records"`
@@ -102,6 +106,32 @@ func ProvisionBreaker(path string) error {
 	return store.Close()
 }
 
+// A shared eligibility artifact lets different variant owners bind their own
+// subjects to the same immutable experiment eligibility.
+func readBreakerSubject(cfg *breakerConfig) (xp.Subject, string, error) {
+	eligibility, err := loadFile(cfg.EligibilityFile, 64<<10)
+	if err != nil {
+		return xp.Subject{}, "", err
+	}
+	body := eligibility
+	if cfg.SubjectFile != "" {
+		body, err = loadFile(cfg.SubjectFile, 64<<10)
+	}
+	var subject xp.Subject
+	if err != nil || !decode(contracts.Semantic+"Subject", body, &subject) || subject.Unit == "workflow_instance" {
+		return xp.Subject{}, "", errors.New("invalid stateless breaker subject")
+	}
+	if cfg.SubjectFile != "" {
+		var group struct {
+			Subjects []xp.Subject `json:"subjects"`
+		}
+		if !decode(breakerEligibilitySchema, eligibility, &group) || !slices.Contains(group.Subjects, subject) {
+			return xp.Subject{}, "", errors.New("breaker subject missing from published eligibility")
+		}
+	}
+	return subject, objectstore.Digest(eligibility), nil
+}
+
 func openBreaker(cfg config, target runtime) (*breakerLane, func(), error) {
 	policy, digest, maxRecords, err := readBreakerPolicy(cfg)
 	if err != nil {
@@ -122,12 +152,10 @@ func openBreaker(cfg config, target runtime) (*breakerLane, func(), error) {
 	if err != nil || snapshot.Scope != cfg.Scope {
 		return nil, nil, errors.New("invalid published breaker snapshot")
 	}
-	subjectBody, err := loadFile(b.EligibilityFile, 64<<10)
-	var subject xp.Subject
-	if err != nil || !decode(contracts.Semantic+"Subject", subjectBody, &subject) || subject.Unit == "workflow_instance" {
-		return nil, nil, errors.New("invalid stateless breaker subject")
+	subject, eligibilityDigest, err := readBreakerSubject(b)
+	if err != nil {
+		return nil, nil, err
 	}
-	eligibilityDigest := objectstore.Digest(subjectBody)
 	eligible := func(ref xp.ArtifactReference, candidate xp.Subject) (bool, error) {
 		return ref.Digest == eligibilityDigest && ref.MediaType == "application/json" && candidate == subject, nil
 	}

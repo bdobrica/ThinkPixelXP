@@ -37,6 +37,7 @@ const assignmentStatus = {
 };
 const percentage = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 });
 const decimal = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 });
+const milliseconds = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const scientific = new Intl.NumberFormat(undefined, { notation: 'scientific', maximumSignificantDigits: 6 });
 
 const query = new URLSearchParams(location.search);
@@ -99,7 +100,30 @@ function renderAnalysis(preview) {
   document.querySelector('#metric-population').hidden = estimate.population !== 'observed_only_diagnostic';
 }
 
-function render(iteration, preview) {
+function renderLatency(variants, summary) {
+  document.querySelector('#serving-latency-status').textContent = summary
+    ? 'Completed production executions with retained runtime measurements.'
+    : 'Serving latency is unavailable.';
+  document.querySelector('#serving-latency-table').hidden = !summary;
+  document.querySelector('#serving-latency-arms').replaceChildren(...(summary ? variants : []).map(variant => {
+    const measurement = summary.arms.find(arm => arm.variant_id === variant.variant_id);
+    const row = document.createElement('tr');
+    row.dataset.variant = variant.variant_id;
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = `${variant.name} (${variant.variant_id})`;
+    row.append(label);
+    const duration = row.insertCell();
+    duration.className = 'count';
+    duration.textContent = measurement ? `${milliseconds.format(measurement.mean_duration_ms)} ms` : '—';
+    const count = row.insertCell();
+    count.className = 'count';
+    count.textContent = measurement ? BigInt(measurement.measured_executions).toLocaleString() : '0';
+    return row;
+  }));
+}
+
+function render(iteration, preview, latency) {
   document.querySelector('#iteration-heading').textContent =
     `${iteration.experiment_id} · Iteration ${iteration.experiment_version}`;
   document.querySelector('#readiness').textContent = preview
@@ -136,6 +160,7 @@ function render(iteration, preview) {
     }
     return row;
   }));
+  renderLatency(iteration.variants, latency);
   overview.hidden = false;
 }
 
@@ -159,12 +184,18 @@ async function openIteration() {
       return;
     }
     const iteration = await response.json();
-    const analysis = await fetch(path + '/preview', options);
+    const [analysis, latency] = await Promise.all([
+      fetch(path + '/preview', options),
+      fetch(path + '/serving-latency', options).then(async response => response.ok
+        ? JSON.parse(await response.text(), (key, value, context) =>
+          key === 'measured_executions' ? context?.source ?? value : value)
+        : null).catch(() => null),
+    ]);
     // Keep the 64-bit ledger revision as text when the parser provides its source.
     const preview = analysis.ok ? JSON.parse(await analysis.text(), (key, value, context) =>
       key === 'projection_revision' ? context?.source ?? value : value) : null;
     if (request.signal.aborted) return;
-    render(iteration, preview);
+    render(iteration, preview, latency);
     message.textContent = analysis.ok || analysis.status === 404 ? '' :
       analysis.status === 409 ? 'The analysis preview does not match the published iteration.' :
         requestError(analysis.status, '', 'Could not load the analysis preview.');

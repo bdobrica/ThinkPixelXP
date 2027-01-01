@@ -17,7 +17,10 @@ import (
 )
 
 //go:embed migrations/001_control.sql
-var migration string
+var initialMigration string
+
+//go:embed migrations/002_serving_latency.sql
+var servingLatencyMigration string
 
 type Repository struct{ DB *sql.DB }
 
@@ -53,7 +56,7 @@ func Open(ctx context.Context, dsn string) (*Repository, error) {
 	return &Repository{db}, nil
 }
 
-// Migrate applies the initial migration once, with a database-wide migration lock.
+// Migrate applies pending migrations with a database-wide migration lock.
 func (r *Repository) Migrate(ctx context.Context) error {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -66,15 +69,19 @@ func (r *Repository) Migrate(ctx context.Context) error {
 	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS public.xp_migrations (version integer PRIMARY KEY)"); err != nil {
 		return err
 	}
-	var exists bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM public.xp_migrations WHERE version=1)").Scan(&exists); err != nil {
-		return err
-	}
-	if !exists {
+	for i, migration := range []string{initialMigration, servingLatencyMigration} {
+		version := i + 1
+		var exists bool
+		if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM public.xp_migrations WHERE version=$1)", version).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
 		if _, err = tx.ExecContext(ctx, migration); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO public.xp_migrations VALUES (1)"); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO public.xp_migrations VALUES ($1)", version); err != nil {
 			return err
 		}
 	}

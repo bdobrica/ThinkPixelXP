@@ -3,7 +3,9 @@
 [ADR 0007](../adr/0007-clickhouse-analytics.md) defines this opt-in analytical
 surface. [DDL 001](../../analytics/clickhouse/migrations/001_analytics.sql) is the
 canonical SQL schema. Semantic evidence, ledger projection, assignment and
-telemetry releases are unchanged. MUST/MUST NOT requirements here are normative.
+telemetry releases are unchanged. The separate [serving latency adapter](serving-latency.md)
+reads measured runtime receipts for protected serving lanes. MUST/MUST NOT
+requirements here are normative.
 
 ## Inputs, identity and completion
 

@@ -59,7 +59,7 @@ const { send, attach, close } = launchChromium(executable, directory);
 try {
   const { targetId } = await send('Target.createTarget', { url: `${origin}/experiments` });
   const page = await attach(targetId);
-  await waitFor('the overview form', () => page("Boolean(document.querySelector('#lookup'))"));
+  await waitFor('the overview form', () => page("document.readyState === 'complete' && Boolean(document.querySelector('#lookup'))"));
   await page(`
     (() => {
       const form = document.querySelector('#lookup');

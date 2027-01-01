@@ -47,11 +47,13 @@ go run ./cmd/xp-control
 ```
 
 The migration uses its own transaction/advisory lock and records applied versions
-in `public.xp_migrations`. Run it against a new XP-owned database with the migration
+in `public.xp_migrations`. Run it against the XP-owned database with the migration
 role; switch `XP_DATABASE_URL` to the runtime role before serving. The runtime
 needs schema USAGE, SELECT on XP tables, INSERT on registry/snapshot/audit tables,
 INSERT on identity tables, UPDATE on `xp.environments` for scoped row locks,
-INSERT/UPDATE on `xp.operational_state`, and USAGE on the audit identity sequence.
+INSERT/UPDATE on `xp.operational_state`, INSERT on `xp.serving_latency` when
+ingesting [serving latency receipts](serving-latency.md), and USAGE on the audit
+identity sequence.
 It does not need schema ownership, migration-table access, DELETE, or TRUNCATE.
 Back up this database before introducing future migrations. There is no destructive
 down migration in this initial release.

@@ -248,6 +248,56 @@ func TestPostgresControlPlane(t *testing.T) {
 		request("PUT", "/experiments/support-ab/state", encode(map[string]any{"schema_version": "1.0.0", "experiment_version": v.Experiments[0].ExperimentVersion, "state": state, "traffic_basis_points": traffic}), 204, true)
 	}
 	state("running", 10000)
+	t.Run("serving latency receipt conflicts", func(t *testing.T) {
+		raw := request("GET", "/snapshot", nil, http.StatusOK, true)
+		snapshot, err := xp.ParseSnapshot(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client, err := xp.NewClient(scope, func(xp.ArtifactReference, xp.Subject) (bool, error) { return true, nil }, xp.Options{})
+		if err != nil || !client.Refresh(snapshot) {
+			t.Fatal("snapshot unavailable", err)
+		}
+		assignment, err := client.Decide("support-ab", xp.Subject{Unit: "user", SubjectID: "latency-subject"}, "production", "")
+		if err != nil || assignment.Assignment == nil {
+			t.Fatal("assignment unavailable", err)
+		}
+		a := assignment.Assignment
+		receipt := cp.ServingLatencyReceipt{
+			Version: "1.0.0", Scope: scope, ExecutionID: "latency-execution", Purpose: "production",
+			AssignmentID: a.AssignmentID, SnapshotID: a.ConfigSnapshotID, ExperimentID: a.ExperimentID,
+			ExperimentVersion: a.ExperimentVersion, VariantID: a.VariantID, Pipeline: a.Pipeline, DurationMillis: 400,
+		}
+		writer := rand.Text()
+		handler := cp.Handler{Service: service, Auth: tokens,
+			LatencyWriters: cp.Tokens{sha256.Sum256([]byte(writer)): {ActorID: "latency-writer", Scope: scope, Write: true}},
+		}
+		post := func(body cp.ServingLatencyReceipt, want int) {
+			t.Helper()
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, base+"/serving-latency", bytes.NewReader(encode(body)))
+			req.Header.Set("Authorization", "Bearer "+writer)
+			req.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, req)
+			if response.Code != want {
+				t.Fatalf("receipt write returned %d, want %d", response.Code, want)
+			}
+		}
+		wrongPin := receipt
+		wrongPin.Pipeline.PipelineVersion++
+		post(wrongPin, http.StatusConflict)
+		post(receipt, http.StatusNoContent)
+		post(receipt, http.StatusNoContent)
+		conflict := receipt
+		conflict.DurationMillis++
+		post(conflict, http.StatusConflict)
+		var summary struct{ Arms []cp.ServingLatencyArm }
+		body := request("GET", "/iterations/support-ab/1/serving-latency", nil, http.StatusOK, true)
+		want := []cp.ServingLatencyArm{{VariantID: a.VariantID, MeasuredExecutions: 1, MeanDurationMillis: 400}}
+		if json.Unmarshal(body, &summary) != nil || !reflect.DeepEqual(summary.Arms, want) {
+			t.Fatal("conflict or retry changed the aggregate", string(body))
+		}
+	})
 	t.Run("durable polling and workflow assignment", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "runtime.db")
 		store, e := localstore.Open(path)

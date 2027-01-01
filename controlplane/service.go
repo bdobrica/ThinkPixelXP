@@ -80,6 +80,8 @@ type Tx interface {
 	SaveSnapshot(xp.Snapshot, []byte) error
 	AppendAudit(Audit) error
 	Audits() ([]Audit, error)
+	InsertServingLatency(ServingLatencyReceipt, []byte) error
+	ServingLatency(string, int64) ([]ServingLatencyArm, error)
 }
 type Repository interface {
 	CreateScope(context.Context, xp.Scope, Audit) error

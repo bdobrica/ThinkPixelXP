@@ -44,9 +44,10 @@ func (t Tokens) Authorize(r *http.Request, scope xp.Scope, write bool) (string, 
 }
 
 type Handler struct {
-	Service *Service
-	Auth    Authorizer
-	Preview *AnalysisPreview
+	Service        *Service
+	Auth           Authorizer
+	Preview        *AnalysisPreview
+	LatencyWriters Tokens
 }
 
 func ETag(body []byte) string {
@@ -88,11 +89,16 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, ErrInvalid)
 		return
 	}
-	if h.Auth == nil {
+	writeLatency := len(parts) == 8 && parts[7] == "serving-latency" && r.Method == http.MethodPost
+	auth := h.Auth
+	if writeLatency {
+		auth = h.LatencyWriters
+	}
+	if auth == nil {
 		writeError(w, ErrUnauthorized)
 		return
 	}
-	actor, err := h.Auth.Authorize(r, scope, r.Method != http.MethodGet)
+	actor, err := auth.Authorize(r, scope, r.Method != http.MethodGet)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -121,14 +127,17 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case len(parts) == 9 && parts[7] == "experiments":
 			out, err = h.Service.Get(r.Context(), scope, Experiments, parts[8], 0)
-		case len(parts) == 11 && parts[7] == "iterations" && parts[10] == "preview":
+		case len(parts) == 11 && parts[7] == "iterations" && (parts[10] == "preview" || parts[10] == "serving-latency"):
 			w.Header().Set("Cache-Control", "no-store")
 			var v int64
 			v, err = strconv.ParseInt(parts[9], 10, 32)
-			if err == nil && v > 0 && ValidID(parts[8]) {
-				out, err = h.Preview.get(r.Context(), h.Service, scope, parts[8], v)
-			} else {
+			switch {
+			case err != nil || v <= 0 || !ValidID(parts[8]):
 				err = ErrInvalid
+			case parts[10] == "preview":
+				out, err = h.Preview.get(r.Context(), h.Service, scope, parts[8], v)
+			default:
+				out, err = h.Service.servingLatency(r.Context(), scope, parts[8], v)
 			}
 		case len(parts) == 10 && parts[7] != "experiments":
 			var v int64
@@ -147,12 +156,18 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnsupportedMediaType)
 			return
 		}
-		body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024*1024))
+		limit := int64(1024 * 1024)
+		if writeLatency {
+			limit = 4 << 10
+		}
+		body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 		if e != nil {
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return
 		}
-		if len(parts) == 8 {
+		if writeLatency {
+			err = h.Service.recordServingLatency(r.Context(), scope, body)
+		} else if len(parts) == 8 {
 			err = h.Service.Publish(r.Context(), scope, Kind(parts[7]), body, actor)
 		} else {
 			err = h.Service.SetOperational(r.Context(), scope, parts[8], body, actor)

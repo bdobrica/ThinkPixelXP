@@ -108,6 +108,14 @@ assigned subjects are withheld. The verified registry manifest MUST pin the
 exact policy bytes as an `application/json` guardrail artifact. This lane uses
 USD micro-units, consistent with stateless runtime turns.
 
+Several lanes for one iteration may use the same published JSON
+[Eligibility](../../contracts/breakers/v1/eligibility.schema.json)
+artifact. In that case, `eligibility_file` supplies the exact pinned allowlist
+bytes, and `subject_file` supplies the one stateless Subject bound to the
+lane's serving credential. The owner checks membership before serving and still
+requires the retained assignment to match its variant and pipeline. With a
+single Subject as the eligibility artifact, omit `subject_file`.
+
 The runtime receives `POST /v1/pipeline-turns` with
 `urn:thinkpixel:xp:breakers-serving:1.0.0#/$defs/Turn`. Its `turn` member is
 the existing stateless production Turn. The runtime verifies its existing

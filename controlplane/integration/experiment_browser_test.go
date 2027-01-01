@@ -16,6 +16,33 @@ import (
 )
 
 func TestExperimentHistoryQuickStart(t *testing.T) {
+	runExperimentBrowser(t, "experiments.md", "experiment_browser.mjs", func(guide string) string {
+		setup := commandBlock(t, guide, "## Quick start")
+		refresh := commandBlock(t, guide, "### Refresh the preview")
+		return setup + `
+if ! node "$1" "$2" "$dir" "$origin" "$api" initial; then
+  cat "$dir/control.log" >&2
+  exit 1
+fi
+` + refresh + `
+if ! node "$1" "$2" "$dir" "$origin" "$api" refreshed; then
+  cat "$dir/control-next.log" >&2
+  exit 1
+fi
+`
+	})
+}
+
+func TestServingLatencyQuickStart(t *testing.T) {
+	runExperimentBrowser(t, "serving-latency.md", "serving_latency_browser.mjs", func(guide string) string {
+		return commandBlock(t, guide, "## Quick start") + `
+node "$1" "$2" "$dir" "$origin" "$api"
+`
+	})
+}
+
+func runExperimentBrowser(t *testing.T, guideFile, browserFile string, commands func(string) string) {
+	t.Helper()
 	browser := os.Getenv("XP_EXPERIMENT_BROWSER")
 	if browser == "" {
 		t.Skip("run make verify-experiment-browser to provision PostgreSQL and Chromium")
@@ -26,12 +53,10 @@ func TestExperimentHistoryQuickStart(t *testing.T) {
 	}
 	_, source, _, _ := runtime.Caller(0)
 	root := filepath.Clean(filepath.Join(filepath.Dir(source), "../.."))
-	guide, err := os.ReadFile(filepath.Join(root, "docs/experiments.md"))
+	guide, err := os.ReadFile(filepath.Join(root, "docs", guideFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	setup := commandBlock(t, string(guide), "## Quick start")
-	refresh := commandBlock(t, string(guide), "### Refresh the preview")
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -44,20 +69,10 @@ func TestExperimentHistoryQuickStart(t *testing.T) {
 	defer cancel()
 	// Keep the quick-start shell and its EXIT cleanup alive while the browser
 	// uses the exact server and fixture that the operator commands created.
-	cmd := exec.CommandContext(ctx, "bash", "-s", "--", filepath.Join(root, "controlplane/integration/experiment_browser.mjs"), browser)
+	cmd := exec.CommandContext(ctx, "bash", "-s", "--", filepath.Join(root, "controlplane/integration", browserFile), browser)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "XP_DATABASE_URL="+db, "XP_LISTEN="+address)
-	cmd.Stdin = bytes.NewBufferString("trap 'exit 143' TERM\n" + setup + `
-if ! node "$1" "$2" "$dir" "$origin" "$api" initial; then
-  cat "$dir/control.log" >&2
-  exit 1
-fi
-` + refresh + `
-if ! node "$1" "$2" "$dir" "$origin" "$api" refreshed; then
-  cat "$dir/control-next.log" >&2
-  exit 1
-fi
-`)
+	cmd.Env = append(os.Environ(), "XP_DATABASE_URL="+db, "XP_LISTEN="+address, "PYTHONDONTWRITEBYTECODE=1")
+	cmd.Stdin = bytes.NewBufferString("trap 'exit 143' TERM\n" + commands(string(guide)))
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()

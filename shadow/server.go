@@ -46,6 +46,7 @@ type server struct {
 	session                          *sessionConfig
 	breaker                          *breakerLane
 	protectedOwner                   *servingOwner
+	latency                          *latencyPublisher
 	resumeKey                        *[32]byte
 	serveKey, inspectKey             [32]byte
 	requestTimeout, candidateTimeout time.Duration
@@ -183,6 +184,9 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"reply": control.Reply})
+	if s.latency != nil && protected != nil && control.Millis != nil {
+		s.scheduleLatency(protected.assignment, control)
+	}
 }
 
 func (s *server) schedule(input string, control arm, servingSpan trace.SpanContext) string {

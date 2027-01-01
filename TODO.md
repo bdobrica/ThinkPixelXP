@@ -212,7 +212,7 @@ throughput, distributed writers/replicas and operational deployment are not qual
 - [ ] Incremental reconciliation/export and production-throughput qualification.
 - [ ] Explicit generation retention/compaction and backup/restore qualification.
 - [ ] Paginated high-volume analytical query paths.
-- [ ] Full trace backend and runtime operational metric ingestion (cost/tokens/latency).
+- [ ] Full trace backend and broader runtime operational metric ingestion (cost, tokens, failures, and latency beyond protected serving lanes).
 
 ---
 
@@ -352,7 +352,7 @@ Workspace digests, compute release, and durable evaluation evidence.
 ## P1 — UI
 
 - [ ] Guardrail metrics.
-- [ ] Operational cost/latency/error panel.
+- [ ] Extend the serving telemetry panel with cost and failures.
 - [ ] Circuit-breaker state.
 - [ ] Offline A/B comparison.
 - [ ] Shadow comparison.

@@ -44,25 +44,26 @@ type sessionConfig struct {
 }
 
 type config struct {
-	Scope             xp.Scope       `json:"scope"`
-	ServeTokenFile    string         `json:"serve_token_file"`
-	InspectTokenFile  string         `json:"inspect_token_file"`
-	Registry          endpoint       `json:"registry"`
-	Control           runtimeConfig  `json:"control"`
-	Candidate         *runtimeConfig `json:"candidate"`
-	Session           *sessionConfig `json:"session"`
-	Breaker           *breakerConfig `json:"breaker"`
-	ProtectedOwner    *endpoint      `json:"protected_owner"`
-	JournalPath       string         `json:"journal_path"`
-	Listen            string         `json:"listen"`
-	TLSCertFile       string         `json:"tls_cert_file"`
-	TLSKeyFile        string         `json:"tls_key_file"`
-	AllowLoopbackHTTP bool           `json:"allow_loopback_http"`
-	RequestTimeout    string         `json:"request_timeout"`
-	CandidateTimeout  string         `json:"candidate_timeout"`
-	MaxInFlight       int            `json:"max_in_flight"`
-	OTLPTracesURL     string         `json:"otlp_traces_url"`
-	TraceUIURL        string         `json:"trace_ui_url"`
+	Scope                   xp.Scope       `json:"scope"`
+	ServeTokenFile          string         `json:"serve_token_file"`
+	InspectTokenFile        string         `json:"inspect_token_file"`
+	Registry                endpoint       `json:"registry"`
+	Control                 runtimeConfig  `json:"control"`
+	Candidate               *runtimeConfig `json:"candidate"`
+	Session                 *sessionConfig `json:"session"`
+	Breaker                 *breakerConfig `json:"breaker"`
+	ProtectedOwner          *endpoint      `json:"protected_owner"`
+	ServingLatencyTokenFile string         `json:"serving_latency_token_file"`
+	JournalPath             string         `json:"journal_path"`
+	Listen                  string         `json:"listen"`
+	TLSCertFile             string         `json:"tls_cert_file"`
+	TLSKeyFile              string         `json:"tls_key_file"`
+	AllowLoopbackHTTP       bool           `json:"allow_loopback_http"`
+	RequestTimeout          string         `json:"request_timeout"`
+	CandidateTimeout        string         `json:"candidate_timeout"`
+	MaxInFlight             int            `json:"max_in_flight"`
+	OTLPTracesURL           string         `json:"otlp_traces_url"`
+	TraceUIURL              string         `json:"trace_ui_url"`
 }
 
 func loadFile(path string, limit int64) ([]byte, error) {
@@ -107,6 +108,9 @@ func loadConfig(path string) (config, error) {
 	dec.DisallowUnknownFields()
 	if dec.Decode(&cfg) != nil || dec.Decode(new(any)) != io.EOF || !cp.ValidScope(cfg.Scope) {
 		return config{}, errors.New("invalid shadow service configuration")
+	}
+	if cfg.ServingLatencyTokenFile != "" && cfg.Breaker == nil {
+		return config{}, errors.New("serving latency requires an assignment-bound breaker owner")
 	}
 	if cfg.Breaker != nil && (cfg.Candidate != nil || cfg.Session != nil) {
 		return config{}, errors.New("breaker requires a dedicated stateless serving lane")
@@ -216,8 +220,23 @@ func Run(parent context.Context, path string) error {
 		}
 		defer closeLane()
 		s.breaker, s.inspectKey = lane, key(inspectToken)
+		latencyToken := ""
+		if cfg.ServingLatencyTokenFile != "" {
+			token, err := loadToken(cfg.ServingLatencyTokenFile)
+			if err != nil {
+				return err
+			}
+			if token == serveToken || token == inspectToken || token == control.token || token == registryToken {
+				return errors.New("serving latency requires a separate write credential")
+			}
+			latencyToken = token
+			s.latency, err = newLatencyPublisher(cfg, s.client, token, timeout)
+			if err != nil {
+				return err
+			}
+		}
 		if cfg.Breaker.JetStream != nil {
-			stopDelivery, err := s.startBreakerDelivery(ctx, cfg, serveToken, inspectToken, control.token, registryToken)
+			stopDelivery, err := s.startBreakerDelivery(ctx, cfg, serveToken, inspectToken, control.token, registryToken, latencyToken)
 			if err != nil {
 				return err
 			}

@@ -41,28 +41,37 @@ func run() error {
 		return errors.New("credentials file unavailable")
 	}
 	var credentials []struct {
-		Token string `json:"token"`
+		Token               string `json:"token"`
+		ServingLatencyWrite bool   `json:"serving_latency_write"`
 		cp.Principal
 	}
 	if json.Unmarshal(data, &credentials) != nil || len(credentials) == 0 {
 		return errors.New("invalid credentials file")
 	}
-	tokens := cp.Tokens{}
+	tokens, latencyWriters := cp.Tokens{}, cp.Tokens{}
 	for _, c := range credentials {
 		if len(c.Token) < 32 || !cp.ValidID(c.ActorID) || !cp.ValidScope(c.Scope) {
 			return errors.New("invalid credential configuration")
 		}
 		key := sha256.Sum256([]byte(c.Token))
-		if _, ok := tokens[key]; ok {
+		if tokens[key].ActorID != "" || latencyWriters[key].ActorID != "" {
 			return errors.New("duplicate credential")
 		}
-		tokens[key] = c.Principal
+		if c.ServingLatencyWrite {
+			if c.Write {
+				return errors.New("serving latency credential must be dedicated")
+			}
+			c.Principal.Write = true
+			latencyWriters[key] = c.Principal
+		} else {
+			tokens[key] = c.Principal
+		}
 	}
 	resolver, err := artifacts.FromEnvironment()
 	if err != nil {
 		return errors.New("artifact backend configuration invalid")
 	}
-	handler := cp.Handler{Service: &cp.Service{Repository: repo, Artifacts: resolver}, Auth: tokens}
+	handler := cp.Handler{Service: &cp.Service{Repository: repo, Artifacts: resolver}, Auth: tokens, LatencyWriters: latencyWriters}
 	planFile, projectionFile := os.Getenv("XP_ANALYSIS_PLAN_FILE"), os.Getenv("XP_ANALYSIS_PROJECTION_FILE")
 	if planFile != "" || projectionFile != "" {
 		if planFile == "" || projectionFile == "" {

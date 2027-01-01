@@ -1,0 +1,214 @@
+"""Disposable publication and protected runtime fixture for the serving latency guide."""
+
+from functools import partial
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sdk/python"))
+from thinkpixel_xp import hash_details, variant_for_bucket
+
+SCOPE = {"organization_id": "org-demo", "project_id": "project-demo", "environment_id": "test"}
+EXPERIMENT = "support-ab"
+VERSION = "1.0.0"
+
+
+def encode(value):
+    return json.dumps(value).encode()
+
+
+def request(url, token, body=None, method=None):
+    req = Request(url, data=encode(body) if body is not None else None, method=method,
+                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    with urlopen(req, timeout=5) as response:
+        return response.read(), response.headers
+
+
+def prepare(directory):
+    credentials = []
+    for actor, permissions in [
+        ("publisher", {"write": True}), ("reader", {}), ("latency-writer", {"serving_latency_write": True}),
+    ]:
+        token = secrets.token_hex(32)
+        (directory / actor).write_text(token)
+        credentials.append({"token": token, "actor_id": actor, "scope": SCOPE, **permissions})
+    Path(os.environ["XP_CREDENTIALS_FILE"]).write_bytes(encode(credentials))
+    (directory / "publisher.header").write_text(f"Authorization: Bearer {(directory / 'publisher').read_text()}\n")
+
+
+def example(name):
+    return json.loads((ROOT / "contracts/v1/examples" / f"{name}.json").read_bytes())
+
+
+def artifact(directory, filename, content):
+    (directory / filename).write_bytes(content)
+    digest = sha256(content).hexdigest()
+    target = Path(os.environ["XP_ARTIFACT_ROOT"]).joinpath(*SCOPE.values())
+    target.mkdir(parents=True, exist_ok=True)
+    (target / digest).write_bytes(content)
+    return {"digest": f"sha256:{digest}", "media_type": "application/json"}
+
+
+def publish(directory, api):
+    admin = (directory / "publisher").read_text()
+    iteration = example("iteration")
+    subjects = {}
+    for number in range(100):
+        subject = {"unit": "user", "subject_id": f"latency-fixture-{number}"}
+        bucket = hash_details(SCOPE, iteration, subject)["variant_bucket"]
+        arm = variant_for_bucket(iteration["variants"], bucket)["variant_id"]
+        subjects.setdefault(arm, subject)
+        if len(subjects) == 2:
+            break
+    assert len(subjects) == 2
+    eligibility = {"schema_version": VERSION, "subjects": list(subjects.values())}
+    iteration["eligibility"] = artifact(directory, "eligibility.json", encode(eligibility))
+    request(api + "/experiments", admin, example("experiment"))
+    request(api + "/metrics", admin, example("metric"))
+    for arm, manifest_file in [("A", "pipeline"), ("B", "pipeline-candidate")]:
+        policy = {"schema_version": VERSION, "scope": SCOPE, "policy_id": f"latency-{arm}",
+                  "experiment_id": EXPERIMENT, "experiment_version": 1, "variant_id": arm, "currency": "USD",
+                  "max_cost_per_execution": 40, "max_tokens_per_execution": 40, "max_agent_turns": 1,
+                  "max_tool_calls": 0, "max_variant_spend_per_hour": 80}
+        manifest = example(manifest_file)
+        manifest["components"][0]["artifact"] = artifact(directory, "runtime.json", b"{}")
+        manifest["components"].append({"component_id": "breaker", "role": "guardrail",
+                                       "artifact": artifact(directory, f"policy-{arm}.json", encode(policy))})
+        request(api + "/pipelines", admin, manifest)
+    request(api + "/iterations", admin, iteration)
+    request(api + f"/experiments/{EXPERIMENT}/state", admin,
+            {"schema_version": VERSION, "state": "running", "traffic_basis_points": 10000,
+             "experiment_version": 1}, method="PUT")
+    snapshot, _ = request(api + "/snapshot", admin)
+    (directory / "snapshot.json").write_bytes(snapshot)
+    return iteration, subjects
+
+
+class Runtime(BaseHTTPRequestHandler):
+    def __init__(self, token, serving, pipeline, manifest, arm, duration, observed, *args):
+        self.token, self.serving, self.pipeline, self.manifest = token, serving, pipeline, manifest
+        self.arm, self.duration, self.observed = arm, duration, observed
+        super().__init__(*args)
+
+    def do_POST(self):
+        if self.path != "/v1/pipeline-turns" or self.headers.get("Authorization") != f"Bearer {self.token}":
+            self.send_error(403)
+            return
+        envelope = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        turn = envelope["turn"]
+        expected = {"schema_version": VERSION, "scope": SCOPE, "pipeline": self.pipeline,
+                    "manifest_digest": self.manifest, "execution_purpose": "production"}
+        if (envelope["schema_version"] != VERSION or any(turn[key] != value for key, value in expected.items())
+                or turn["side_effect_policy"] != "runtime_authorized" or turn["max_cost_micros"] != 40):
+            self.send_error(403)
+            return
+        execution = turn["execution_id"]
+        request(self.serving + "/v1/breakers/reservations", self.token,
+                {"schema_version": VERSION, "execution_id": execution, "step_id": "model",
+                 "usage": {"cost": 10, "tokens": 10, "agent_turns": 1, "tool_calls": 0}})
+        self.observed.append(execution)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(encode({**expected, "execution_id": execution, "outcome": "completed", "reply": self.arm,
+                                 "cost": {"currency": "USD", "micros": 10}, "duration_ms": self.duration}))
+
+
+def serve(directory, origin, api, variant, subject, duration):
+    arm, pipeline = variant["variant_id"], variant["pipeline"]
+    reader = (directory / "reader").read_text()
+    manifest, _ = request(f"{api}/pipelines/{pipeline['pipeline_id']}/{pipeline['pipeline_version']}", reader)
+    lane = directory / arm
+    lane.mkdir()
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    serving = f"http://127.0.0.1:{port}"
+    observed = []
+    tokens = {role: secrets.token_hex(32) for role in ["serve", "inspect", "runtime"]}
+    for role, token in tokens.items():
+        (lane / role).write_text(token)
+    (lane / "subject.json").write_bytes(encode(subject))
+    handler = partial(Runtime, tokens["runtime"], serving, pipeline,
+                      "sha256:" + sha256(manifest).hexdigest(), arm, duration, observed)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as runtime:
+        thread = threading.Thread(target=runtime.serve_forever)
+        thread.start()
+        try:
+            config = {"scope": SCOPE, "listen": f"127.0.0.1:{port}", "allow_loopback_http": True,
+                      "serve_token_file": str(lane / "serve"), "inspect_token_file": str(lane / "inspect"),
+                      "serving_latency_token_file": str(directory / "latency-writer"),
+                      "registry": {"url": origin, "token_file": str(directory / "reader")},
+                      "control": {"url": f"http://127.0.0.1:{runtime.server_port}", "pipeline": pipeline,
+                                  "token_file": str(lane / "runtime"), "max_cost_micros": 40},
+                      "breaker": {"policy_file": str(directory / f"policy-{arm}.json"),
+                                  "snapshot_file": str(directory / "snapshot.json"),
+                                  "eligibility_file": str(directory / "eligibility.json"),
+                                  "subject_file": str(lane / "subject.json"),
+                                  "assignment_path": str(lane / "assignment.db"), "store_path": str(lane / "breaker.db"),
+                                  "runtime_actor_id": "runtime", "operator_actor_id": "operator"}}
+            config_file = lane / "config.json"
+            config_file.write_bytes(encode(config))
+            env = dict(os.environ, XP_SHADOW_CONFIG=str(config_file))
+            binary = str(directory / "xp-shadow")
+            subprocess.run([binary, "provision-breaker"], env=env, check=True, timeout=10)
+            server = subprocess.Popen([binary], env=env)
+            try:
+                for _ in range(100):
+                    if server.poll() is not None:
+                        raise RuntimeError(f"serving lane {arm} exited")
+                    try:
+                        request(serving + "/v1/breakers/audit", tokens["inspect"])
+                        break
+                    except URLError:
+                        time.sleep(0.05)
+                body, headers = request(serving + "/v1/turns", tokens["serve"], {"input": "Summarize the sample ticket."})
+                assert json.loads(body)["reply"] == arm and observed == [headers["X-XP-Execution-ID"]]
+                latency_url = api + f"/iterations/{EXPERIMENT}/1/serving-latency"
+                for _ in range(100):
+                    body, _ = request(latency_url, reader)
+                    if any(row["variant_id"] == arm for row in json.loads(body)["arms"]):
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise RuntimeError(f"serving lane {arm} did not retain a latency receipt")
+            finally:
+                if server.poll() is None:
+                    server.terminate()
+                    try:
+                        server.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        server.kill()
+                        server.wait()
+        finally:
+            runtime.shutdown()
+            thread.join()
+
+
+def run(directory, origin, api):
+    iteration, subjects = publish(directory, api)
+    durations = {"A": 400, "B": 650}
+    for variant in iteration["variants"]:
+        arm = variant["variant_id"]
+        serve(directory, origin, api, variant, subjects[arm], durations[arm])
+    admin = (directory / "publisher").read_text()
+    request(api + "/iterations", admin, {**iteration, "experiment_version": 2})
+    reader = (directory / "reader").read_text()
+    body, _ = request(api + f"/iterations/{EXPERIMENT}/1/serving-latency", reader)
+    print(body.decode())
+
+
+if __name__ == "__main__":
+    action, path, *args = sys.argv[1:]
+    {"prepare": prepare, "run": run}[action](Path(path), *args)

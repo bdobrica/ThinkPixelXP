@@ -8,7 +8,9 @@ iteration. When an analysis preview is configured, the page shows the planned
 allocation, the assignment balance check, and how many assigned subjects were
 exposed in each arm. The primary metric panel shows the candidate-minus-control
 effect and its confidence interval when available. The evidence status includes
-when XP computed the preview and which ledger revision it used.
+when XP computed the preview and which ledger revision it used. The
+[serving latency](serving-latency.md) panel shows mean measured runtime duration
+and its execution count for each arm.
 
 ## Quick start
 
