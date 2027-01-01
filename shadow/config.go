@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
+	"thinkpixelxp/contracts"
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/offline/transport"
 	xp "thinkpixelxp/sdk/go/assignment"
@@ -30,8 +31,9 @@ type endpoint struct {
 
 type runtimeConfig struct {
 	endpoint
-	Pipeline xp.PipelineReference `json:"pipeline"`
-	MaxCost  uint64               `json:"max_cost_micros"`
+	Pipeline           xp.PipelineReference `json:"pipeline"`
+	MaxCost            uint64               `json:"max_cost_micros"`
+	WorkspaceWriteFile string               `json:"workspace_write_file"`
 }
 
 type sessionConfig struct {
@@ -104,6 +106,10 @@ func Run(parent context.Context, path string) error {
 	dec.DisallowUnknownFields()
 	if dec.Decode(&cfg) != nil || dec.Decode(new(any)) != io.EOF || !cp.ValidScope(cfg.Scope) {
 		return errors.New("invalid shadow service configuration")
+	}
+	if cfg.Control.WorkspaceWriteFile != "" || cfg.Candidate != nil && cfg.Candidate.WorkspaceWriteFile != "" &&
+		!contracts.ValidWorkspaceFile(cfg.Candidate.WorkspaceWriteFile) {
+		return errors.New("workspace_write_file requires an approved candidate filename")
 	}
 	timeout, err := time.ParseDuration(cfg.RequestTimeout)
 	candidateTimeout, candidateErr := time.ParseDuration(cfg.CandidateTimeout)

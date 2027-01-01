@@ -106,6 +106,64 @@ the exported region as text input. Inspect its trace with the same operator
 lookup as above. If you omit `shadow`, or the control cannot export the
 approved fact, expect a normal control reply with no comparison ID.
 
+## Quick start for one workspace write
+
+Use two published pipelines on a dedicated synthetic ticket route. Seed the
+candidate's fresh Workspace with only `status.txt`, containing `open` and a
+newline. Configure the candidate pipeline to update that file in place to
+`closed` followed by a newline when asked to close the sample ticket. The
+serving application retains its own ticket store and authority. If your
+control persists that ticket, use its normal serving integration.
+
+Use the [governed serving setup](#use-governed-thinkpixel-serving) for the
+candidate, with zero governed tools and a dedicated AR lane.
+
+1. In the lane's Workspace config, set `ObserveWorkspace` to `true`, configure
+   the immutable initializer with `Artifact.File` set to `status.txt`, and
+   leave checkpoint publication disabled. Exclude the serving store from
+   the candidate's mounts, credentials, and network policy.
+2. Set `Execution.BudgetRoute.tool_name` to the runtime's approved client-side
+   local editing function and omit `tool_namespace`. Use a model profile
+   that declares that function in the top-level Responses `tools` array,
+   such as a Codex profile with the `shell_command` function.
+   [Pinned Codex model catalog](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/models-manager/models.json)
+3. Set `workspace_write_file` to `status.txt` in the candidate's
+   `pipeline_turn` config and the `candidate` entry in `XP_SHADOW_CONFIG`.
+   Start the normal adapters and reuse the three shell variables from the
+   first quick start.
+
+<!-- workspace-shadow-acceptance -->
+```sh
+curl -fsS -D turn.headers -o turn.json -X POST "$SHADOW_URL/v1/turns" \
+  -H "Authorization: Bearer $(cat "$SERVE_TOKEN_FILE")" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":"Close the sample ticket."}'
+jq -r .reply turn.json
+```
+
+The control replies as soon as its turn completes. Look up the candidate by
+the comparison ID.
+
+```sh
+comparison_id=$(awk 'tolower($1) == "x-xp-comparison-id:" {gsub(/\r/, "", $2); print $2}' turn.headers)
+test -n "$comparison_id"
+curl -fsS --retry 30 --retry-delay 1 --max-time 5 \
+  -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
+  "$SHADOW_URL/v1/comparisons/$comparison_id" -o comparison.json
+jq -e '.candidate | select(.outcome == "completed" and
+  .workspace.file == "status.txt" and .workspace.initial_digest != .workspace.final_digest) |
+  {outcome, workspace, trace}' comparison.json
+```
+<!-- /workspace-shadow-acceptance -->
+
+The workspace observation gives the candidate's Session and Workspace IDs,
+the file, and the digests before and after the turn. Use a scoped read-only
+storage inspection in the candidate lane to open that Workspace and compare
+the file with `final_digest` using `sha256sum`. In your trace backend open
+`trace.trace_id` and `trace.span_id` for the candidate run. An unchanged digest
+means the file ended with its original bytes. An `unconfirmed` outcome means
+XP did not receive a valid terminal receipt and workspace observation.
+
 ## Use governed ThinkPixel serving
 
 Start with one synthetic request on a dedicated stateless route. Publish two
@@ -155,6 +213,7 @@ Supply a protected JSON file through `XP_SHADOW_CONFIG`.
 | `serve_token_file`, `inspect_token_file` | Distinct credentials for approved serving traffic and operator reads. Restrict the serving credential to callers authorized to copy the input to the candidate. |
 | `registry` | Scoped XP registry origin `url` and read credential `token_file`. Both versions are resolved on startup. |
 | `control`, `candidate` | Each has an origin `url`, a `token_file`, a `pipeline` with `pipeline_id` and `pipeline_version`, and a positive `max_cost_micros` ceiling. Omit `candidate` to serve control only. Candidate origin, credentials and pipeline version must be distinct from the control. |
+| `candidate.workspace_write_file` | Optional name of the one file in the candidate's isolated Workspace. Requires a runtime configured for the same file and the 1.1.0 turn contract. |
 | `session` | Optional single-session binding for a control that implements the session turn contract. Supply `id`, one `context_fact` name, and its `allowed_values`. Scope the serving and control caller credentials to that session. |
 | `journal_path` | Private bbolt file for retained results, required with a candidate. |
 | `listen`, `tls_cert_file`, `tls_key_file` | HTTPS listener, default `127.0.0.1:8083`. Set `allow_loopback_http` for explicitly allowed plaintext literal loopback listeners and upstream origins. |

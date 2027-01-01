@@ -327,7 +327,8 @@ Workspace digests, compute release, and durable evaluation evidence.
       successful reruns are in the [shutdown evidence](docs/evidence/shadow-v1.md#ar-stop-investigation).
       The [live session qualifier](docs/evidence/shadow-v1.md#homelab-session-turn)
       captures guest events before teardown.
-- [ ] Define scoped write redirection for scenarios that need sandbox mutations.
+- [ ] Qualify the [scoped workspace write](docs/shadow.md#quick-start-for-one-workspace-write)
+      against a disposable governed candidate lane on the homelab.
 - [ ] Record fallback, tool, and guardrail behavior.
 - [ ] Present shadow diagnostics in the comparison UI with their operational interpretation.
 

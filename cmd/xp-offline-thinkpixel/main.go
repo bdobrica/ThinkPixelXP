@@ -31,9 +31,10 @@ type endpoint struct {
 }
 
 type pipelineTurn struct {
-	Purpose       string `json:"purpose"`
-	MaxCostMicros uint64 `json:"max_cost_micros"`
-	Timeout       string `json:"timeout"`
+	Purpose            string `json:"purpose"`
+	MaxCostMicros      uint64 `json:"max_cost_micros"`
+	Timeout            string `json:"timeout"`
+	WorkspaceWriteFile string `json:"workspace_write_file"`
 }
 
 type config struct {
@@ -183,7 +184,8 @@ func run(ctx context.Context) error {
 		}()
 		handler, err = thinkpixel.NewTurn(options, thinkpixel.TurnOptions{
 			Purpose: turn.Purpose, MaxCost: turn.MaxCostMicros, Timeout: turnTimeout,
-			Tracer: provider.Tracer("thinkpixelxp/thinkpixel-turn"),
+			Tracer:             provider.Tracer("thinkpixelxp/thinkpixel-turn"),
+			WorkspaceWriteFile: turn.WorkspaceWriteFile,
 		})
 	}
 	if err != nil {

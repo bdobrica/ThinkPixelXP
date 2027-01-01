@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.1.0",
+  "scope": {"organization_id": "org-demo", "project_id": "project-demo", "environment_id": "test"},
+  "pipeline": {"pipeline_id": "support", "pipeline_version": 2},
+  "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "execution_id": "candidate-turn",
+  "execution_purpose": "shadow",
+  "outcome": "completed",
+  "reply": "The candidate updated the ticket.",
+  "cost": {"currency": "USD", "micros": 25},
+  "duration_ms": 650,
+  "workspace": {
+    "session_id": "01941460-0000-7000-8000-000000000022",
+    "workspace_id": "01941460-0000-7000-8000-000000000026",
+    "file": "status.txt",
+    "initial_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "final_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  }
+}

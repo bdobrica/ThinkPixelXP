@@ -215,3 +215,29 @@ sanitized guest lifecycle events before teardown under
 The successful run and both STOP checks are retained under
 `session-qualification-9a9d5481`, with the exact command checks reproducible
 using `check-session-stop.py 9a9d5481`.
+
+## Scoped workspace write acceptance
+
+`TestWorkspaceShadowQuickStart` runs the [workspace quick start](../shadow.md#quick-start-for-one-workspace-write)
+verbatim through `xp-shadow` and two `xp-offline-thinkpixel` processes.
+The disposable environment supplied pinned pipeline manifests, AG and AR
+API fixtures, a scoped serving store, an isolated candidate workspace and
+an OTLP receiver.
+
+- The control's reply arrived while the candidate terminal response was held.
+  The candidate updated `status.txt` from `open` to `closed` in its separate
+  workspace. Its direct write to the serving store received HTTP 403, and
+  the store recorded only the control's update.
+- The operator lookup returned a completed candidate, the approved filename,
+  isolated Session and Workspace IDs, and both file digests. The saved final
+  digest matched the actual workspace file. The candidate trace resolved to
+  its exported runtime span with `execution.purpose=shadow`.
+- The existing stateless and session quick starts also passed. Wire
+  conformance checks exercised both releases, including wrong-version
+  requests and receipts, unsafe filenames, and missing observations.
+
+ThinkPixelXP and ThinkPixelAR `98cf0a3` passed `make verify`. The final
+workspace acceptance and wire conformance checks also passed under the race
+detector. The acceptance used disposable runtime fixtures. Live qualification
+of the candidate AR lane's local function and Workspace observation remains
+open.

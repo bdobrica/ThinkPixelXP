@@ -265,15 +265,16 @@ type record = map[string]any
 
 type executionRequest struct {
 	ID, Input, Objective, Recording string
+	WorkspaceFile                   string
 	Deadline                        time.Time
 	MaxCost                         uint64
 }
 
 type executionResult struct {
 	outcome
-	id          string
-	micros      uint64
-	traceparent string
+	id, session, workspaceID string
+	micros                   uint64
+	traceparent              string
 }
 
 func (a *Adapter) execute(ctx context.Context, t executionRequest, b Binding, d dispatch) (executionResult, error) {
@@ -284,12 +285,14 @@ func (a *Adapter) execute(ctx context.Context, t executionRequest, b Binding, d 
 		Authority string `json:"authority_mode"`
 		Runtime   string `json:"agent_runtime_spec_id"`
 		Profile   string `json:"runtime_profile_id"`
+		Workspace string `json:"workspace_id"`
 	}
 	if err := b.Runtime.read(ctx, http.MethodPost, "/v1/sessions", key, "", record{
 		"agent_runtime_spec_id": b.RuntimeSpec, "runtime_profile_id": b.Profile,
 		"source": record{"kind": "artifact", "reference": b.SourceReference, "digest": b.InitialDigest},
 	}, http.StatusCreated, &session); err != nil || !runtimeID.MatchString(session.ID) ||
-		session.Authority != "thinkpixelag" || session.Runtime != b.RuntimeSpec || session.Profile != b.Profile {
+		session.Authority != "thinkpixelag" || session.Runtime != b.RuntimeSpec || session.Profile != b.Profile ||
+		t.WorkspaceFile != "" && !runtimeID.MatchString(session.Workspace) {
 		return executionResult{}, errors.New("governed sandbox session unavailable")
 	}
 	d.Session = session.ID
@@ -368,6 +371,10 @@ func (a *Adapter) execute(ctx context.Context, t executionRequest, b Binding, d 
 		return executionResult{}, err
 	}
 	terminal = true
+	if t.WorkspaceFile != "" && observed.state == "SUCCEEDED" &&
+		(observed.workspaceFile != t.WorkspaceFile || !digest.MatchString(observed.workspaceDigest)) {
+		return executionResult{}, errors.New("runtime did not confirm the approved Workspace file")
+	}
 	micros := observed.nanoUSD/1000 + (observed.nanoUSD%1000+999)/1000
 	if micros > t.MaxCost {
 		return executionResult{}, errors.New("measured model cost exceeded the approved cap")
@@ -376,7 +383,8 @@ func (a *Adapter) execute(ctx context.Context, t executionRequest, b Binding, d 
 	if values := headers.Values("Traceparent"); len(values) == 1 && len(values[0]) <= 512 {
 		parent = values[0]
 	}
-	return executionResult{outcome: observed, id: d.Execution, micros: micros, traceparent: parent}, nil
+	return executionResult{outcome: observed, id: d.Execution, session: d.Session, workspaceID: session.Workspace,
+		micros: micros, traceparent: parent}, nil
 }
 
 func offlineReceipt(t trial, b Binding, result executionResult) record {
@@ -430,6 +438,7 @@ type outcome struct {
 	finishedAt      time.Time
 	toolCalls       uint64
 	workspaceDigest string
+	workspaceFile   string
 	replayDiverged  bool
 }
 
@@ -476,6 +485,7 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 				Cost            *uint64 `json:"model_cost_nano_usd"`
 				ToolCalls       *uint64 `json:"tool_calls"`
 				Workspace       string  `json:"final_workspace_artifact_digest"`
+				WorkspaceFile   string  `json:"final_workspace_artifact_file"`
 			}
 			if e.Attempt != started || started == "" || e.Source != "agent-runtime" ||
 				json.Unmarshal(e.Payload, &receipt) != nil || receipt.Cost == nil ||
@@ -495,8 +505,9 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 					(receipt.State == "SUCCEEDED" && !digest.MatchString(receipt.Workspace)) {
 					return false, errors.New("runtime did not confirm bounded tool usage and Workspace observation")
 				}
-				result.toolCalls, result.workspaceDigest = *receipt.ToolCalls, receipt.Workspace
+				result.toolCalls = *receipt.ToolCalls
 			}
+			result.workspaceDigest, result.workspaceFile = receipt.Workspace, receipt.WorkspaceFile
 			result.state, result.nanoUSD = receipt.State, *receipt.Cost
 			result.finishedAt = e.OccurredAt
 			return true, nil

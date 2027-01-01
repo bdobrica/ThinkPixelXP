@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"thinkpixelxp/contracts"
 	cp "thinkpixelxp/controlplane"
 	xp "thinkpixelxp/sdk/go/assignment"
 	"thinkpixelxp/sdk/go/telemetry"
@@ -161,10 +162,15 @@ func (s *server) stop() {
 
 func (s *server) newTurn(ctx context.Context, target runtime, purpose, policy, input string) turn {
 	deadline, _ := ctx.Deadline()
-	return turn{
+	req := turn{
 		Version: version, Scope: s.scope, pin: pin{target.pipeline, target.digest, rand.Text()},
 		Purpose: purpose, Policy: policy, Input: input, MaxCost: target.cap, Deadline: deadline.UTC(),
 	}
+	if target.workspaceFile != "" {
+		req.Version = contracts.ShadowWorkspaceVersion
+		req.WorkspaceWriteFile = target.workspaceFile
+	}
+	return req
 }
 
 func (s *server) start(ctx context.Context, req turn, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
@@ -187,7 +193,7 @@ func (s *server) shadow(id, input string, control arm, servingSpan trace.SpanCon
 	req := s.newTurn(ctx, s.candidate, "shadow", "deny", input)
 	ctx, span := s.start(ctx, req, trace.WithLinks(trace.Link{SpanContext: servingSpan}))
 	defer span.End()
-	result := comparison{Version: version, Scope: s.scope, ID: id, Control: control,
+	result := comparison{Version: req.Version, Scope: s.scope, ID: id, Control: control,
 		Candidate: arm{pin: req.pin, receipt: receipt{Outcome: "unconfirmed"}}}
 	if terminal, correlation, ok := s.execute(ctx, req, s.candidate, nil); ok {
 		result.Candidate.receipt = terminal.receipt

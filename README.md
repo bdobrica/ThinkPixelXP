@@ -58,7 +58,8 @@ To compare two published pipelines on one scenario, follow the
 [offline operator quick start](docs/offline.md#quick-start). To try a judge on
 a completed trial and inspect its decision path, see the [judge quick start](docs/judge.md).
 For a scoped stateless serving integration, use the
-[shadow quick start](docs/shadow.md) to inspect a candidate beside its control.
+[shadow quick start](docs/shadow.md) to inspect a candidate beside its control,
+or [try an isolated candidate workspace write](docs/shadow.md#quick-start-for-one-workspace-write).
 
 ## Key concepts
 

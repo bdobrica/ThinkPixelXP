@@ -28,10 +28,11 @@ const (
 
 // TurnOptions binds one deployment-owned profile to the stateless turn contract.
 type TurnOptions struct {
-	Purpose string
-	MaxCost uint64
-	Timeout time.Duration
-	Tracer  trace.Tracer
+	Purpose            string
+	MaxCost            uint64
+	Timeout            time.Duration
+	Tracer             trace.Tracer
+	WorkspaceWriteFile string
 }
 
 type turnAdapter struct {
@@ -58,19 +59,23 @@ func NewTurn(adapter Options, options TurnOptions) (http.Handler, error) {
 		adapter.Token == adapter.Governance.token || adapter.Token == binding.Runtime.token || adapter.Governance.token == binding.Runtime.token {
 		return nil, errors.New("governed turns require zero tools and distinct caller, AG, and AR credentials")
 	}
+	if options.WorkspaceWriteFile != "" && (options.Purpose != "shadow" || !contracts.ValidWorkspaceFile(options.WorkspaceWriteFile)) {
+		return nil, errors.New("workspace_write_file requires an approved shadow filename")
+	}
 	return &turnAdapter{Adapter: a, options: options, binding: binding}, nil
 }
 
 type turnRequest struct {
-	Version  string               `json:"schema_version"`
-	Scope    xp.Scope             `json:"scope"`
-	Pipeline xp.PipelineReference `json:"pipeline"`
-	Manifest string               `json:"manifest_digest"`
-	ID       string               `json:"execution_id"`
-	Purpose  string               `json:"execution_purpose"`
-	Input    string               `json:"input"`
-	MaxCost  uint64               `json:"max_cost_micros"`
-	Deadline time.Time            `json:"deadline"`
+	Version            string               `json:"schema_version"`
+	Scope              xp.Scope             `json:"scope"`
+	Pipeline           xp.PipelineReference `json:"pipeline"`
+	Manifest           string               `json:"manifest_digest"`
+	ID                 string               `json:"execution_id"`
+	Purpose            string               `json:"execution_purpose"`
+	Input              string               `json:"input"`
+	MaxCost            uint64               `json:"max_cost_micros"`
+	Deadline           time.Time            `json:"deadline"`
+	WorkspaceWriteFile string               `json:"workspace_write_file"`
 }
 
 func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +102,11 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	doc, err := contracts.Validate(turnSchema, raw)
+	requestSchema := turnSchema
+	if a.options.WorkspaceWriteFile != "" {
+		requestSchema = contracts.ShadowWorkspace + "Turn"
+	}
+	doc, err := contracts.Validate(requestSchema, raw)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -107,7 +116,7 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if turn.Scope != a.scope || turn.Purpose != a.options.Purpose {
+	if turn.Scope != a.scope || turn.Purpose != a.options.Purpose || turn.WorkspaceWriteFile != a.options.WorkspaceWriteFile {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -148,7 +157,7 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := a.execute(ctx, executionRequest{
 		ID: turn.ID, Input: turn.Input, Objective: "Execute one approved stateless turn", Deadline: deadline,
-		MaxCost: min(turn.MaxCost, a.options.MaxCost),
+		MaxCost: min(turn.MaxCost, a.options.MaxCost), WorkspaceFile: a.options.WorkspaceWriteFile,
 	}, binding, d)
 	if err != nil || ctx.Err() != nil || result.startedAt.IsZero() || result.finishedAt.Before(result.startedAt) {
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -168,6 +177,12 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if result.state == "SUCCEEDED" {
 		receipt["outcome"] = "completed"
 		receipt["reply"] = string(result.reply)
+		if turn.WorkspaceWriteFile != "" {
+			receipt["workspace"] = contracts.WorkspaceObservation{
+				SessionID: result.session, WorkspaceID: result.workspaceID, File: turn.WorkspaceWriteFile,
+				InitialDigest: binding.InitialDigest, FinalDigest: result.workspaceDigest,
+			}
+		}
 	}
 	propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(w.Header()))
 	w.Header().Set("Content-Type", "application/json")

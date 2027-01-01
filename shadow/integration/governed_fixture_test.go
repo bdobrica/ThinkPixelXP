@@ -25,13 +25,14 @@ import (
 )
 
 type governedArm struct {
-	purpose, reply         string
-	input                  string
-	manifest               []byte
-	version, cap, costNano int
-	duration               time.Duration
-	beforeTerminal         func(context.Context)
-	replyForInput          func(string) string
+	purpose, reply              string
+	input                       string
+	manifest                    []byte
+	version, cap, costNano      int
+	duration                    time.Duration
+	beforeTerminal              func(context.Context)
+	replyForInput               func(string) string
+	workspaceDir, workspaceFile string
 }
 
 func fixtureID(version, suffix int) string {
@@ -50,6 +51,9 @@ func startGovernedArm(t *testing.T, dir string, scope map[string]any, registry m
 ) string {
 	t.Helper()
 	initial := objectstore.Digest([]byte(`{"ticket":"open"}`))
+	if arm.workspaceFile != "" {
+		initial = objectstore.Digest(read(t, filepath.Join(arm.workspaceDir, arm.workspaceFile)))
+	}
 	agent, session := fixtureID(arm.version, 1), fixtureID(arm.version, 2)
 	run, execution, attempt := fixtureID(arm.version, 3), armExecutionID(arm.purpose), fixtureID(arm.version, 5)
 	agentVersion := objectstore.Digest([]byte("approved-agent-" + arm.purpose))
@@ -115,7 +119,8 @@ func startGovernedArm(t *testing.T, dir string, scope map[string]any, registry m
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			respond(w, http.StatusCreated, map[string]any{"id": session, "authority_mode": "thinkpixelag", "agent_runtime_spec_id": "stateless-ticket", "runtime_profile_id": profile})
+			respond(w, http.StatusCreated, map[string]any{"id": session, "authority_mode": "thinkpixelag", "agent_runtime_spec_id": "stateless-ticket", "runtime_profile_id": profile,
+				"workspace_id": fixtureID(arm.version, 6)})
 		case "GET /v1/sessions/" + session + "/events/stream":
 			w.Header().Set("Content-Type", "text/event-stream")
 			writeEvent(w, 2, "session.state_changed", "agent-runtime", "", "", time.Now().UTC(), map[string]any{"state": "READY"})
@@ -160,9 +165,19 @@ func startGovernedArm(t *testing.T, dir string, scope map[string]any, registry m
 			end := start.Add(arm.duration)
 			writeEvent(w, 4, "assistant.message.delta", "harness-adapter", execution, attempt, start, map[string]any{"message_id": "1", "text": reply})
 			writeEvent(w, 5, "assistant.message.completed", "harness-adapter", execution, attempt, end, map[string]any{"message_id": "1"})
-			writeEvent(w, 6, "execution.completed", "agent-runtime", execution, attempt, end, map[string]any{
+			terminal := map[string]any{
 				"state": "SUCCEEDED", "model_cost_nano_usd": arm.costNano,
-			})
+			}
+			if arm.workspaceFile != "" {
+				content, err := os.ReadFile(filepath.Join(arm.workspaceDir, arm.workspaceFile))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				terminal["final_workspace_artifact_digest"] = objectstore.Digest(content)
+				terminal["final_workspace_artifact_file"] = arm.workspaceFile
+			}
+			writeEvent(w, 6, "execution.completed", "agent-runtime", execution, attempt, end, terminal)
 		case "GET /v1/executions/" + execution:
 			if r.URL.RawQuery != "include=compute_release" {
 				t.Error("AR was not asked to confirm compute release")
@@ -192,6 +207,9 @@ func startGovernedArm(t *testing.T, dir string, scope map[string]any, registry m
 		"listen": listen, "allow_loopback_http": true, "registry": registry,
 		"journal_path": filepath.Join(dir, arm.purpose+".db"), "poll_interval": "10ms", "cleanup_timeout": "2s",
 		"pipeline_turn": map[string]any{"purpose": arm.purpose, "max_cost_micros": arm.cap, "timeout": "20s"},
+	}
+	if arm.workspaceFile != "" {
+		config["pipeline_turn"].(map[string]any)["workspace_write_file"] = arm.workspaceFile
 	}
 	raw, err := json.Marshal(config)
 	if err != nil {

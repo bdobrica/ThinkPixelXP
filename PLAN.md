@@ -449,9 +449,15 @@ the serving session's pre-turn state. The candidate uses a fresh isolated sessio
 The [homelab session qualification](docs/evidence/shadow-v1.md#homelab-session-turn)
 exercised the session boundary with live governed runtimes and Jaeger.
 
+The [workspace write integration](docs/shadow.md#quick-start-for-one-workspace-write)
+links the candidate's approved isolated file and its before-and-after
+digests from the comparison. Disposable acceptance covers the serving and
+inspection workflow.
+
 Remaining:
 
-- add sandbox write redirection and record fallback, tool, and guardrail behavior;
+- qualify the workspace write in a governed homelab lane;
+- record fallback, tool, and guardrail behavior;
 - surface operational comparisons in the UI.
 
 Exit criteria:

@@ -42,11 +42,12 @@ type turn struct {
 	Version string   `json:"schema_version"`
 	Scope   xp.Scope `json:"scope"`
 	pin
-	Purpose  string    `json:"execution_purpose"`
-	Policy   string    `json:"side_effect_policy"`
-	Input    string    `json:"input"`
-	MaxCost  uint64    `json:"max_cost_micros"`
-	Deadline time.Time `json:"deadline"`
+	Purpose            string    `json:"execution_purpose"`
+	Policy             string    `json:"side_effect_policy"`
+	Input              string    `json:"input"`
+	MaxCost            uint64    `json:"max_cost_micros"`
+	Deadline           time.Time `json:"deadline"`
+	WorkspaceWriteFile string    `json:"workspace_write_file,omitempty"`
 }
 
 type cost struct {
@@ -55,9 +56,10 @@ type cost struct {
 }
 
 type receipt struct {
-	Outcome string  `json:"outcome"`
-	Cost    *cost   `json:"cost,omitempty"`
-	Millis  *uint64 `json:"duration_ms,omitempty"`
+	Outcome   string                          `json:"outcome"`
+	Cost      *cost                           `json:"cost,omitempty"`
+	Millis    *uint64                         `json:"duration_ms,omitempty"`
+	Workspace *contracts.WorkspaceObservation `json:"workspace,omitempty"`
 }
 
 type terminal struct {
@@ -71,12 +73,13 @@ type terminal struct {
 }
 
 type runtime struct {
-	url      string
-	host     string
-	token    string
-	pipeline xp.PipelineReference
-	digest   string
-	cap      uint64
+	url           string
+	host          string
+	token         string
+	pipeline      xp.PipelineReference
+	digest        string
+	cap           uint64
+	workspaceFile string
 }
 
 func serviceURL(raw string, loopback bool, allowPath bool) (*url.URL, error) {
@@ -128,7 +131,7 @@ func bind(ctx context.Context, cfg runtimeConfig, scope xp.Scope, registry *tran
 		return runtime{}, errors.New("invalid runtime port")
 	}
 	return runtime{url: u.String(), host: net.JoinHostPort(u.Hostname(), strconv.FormatUint(number, 10)), token: token,
-		pipeline: p, digest: objectstore.Digest(raw), cap: cfg.MaxCost}, nil
+		pipeline: p, digest: objectstore.Digest(raw), cap: cfg.MaxCost, workspaceFile: cfg.WorkspaceWriteFile}, nil
 }
 
 // decode checks strict JSON before converting the schema's normalized integers.
@@ -182,7 +185,12 @@ func (s *server) execute(ctx context.Context, req turn, target runtime, session 
 	}
 	var result terminal
 	if session == nil {
-		if !decode(schema+"Receipt", raw, &result) {
+		receiptSchema := schema + "Receipt"
+		if req.WorkspaceWriteFile != "" {
+			receiptSchema = contracts.ShadowWorkspace + "Receipt"
+		}
+		if !decode(receiptSchema, raw, &result) ||
+			result.Workspace != nil && result.Workspace.File != req.WorkspaceWriteFile {
 			return terminal{}, nil, false
 		}
 	} else {

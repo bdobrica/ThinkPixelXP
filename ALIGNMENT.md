@@ -159,6 +159,13 @@ to serving state. AR owns the execution lifecycle and its measured usage.
 The adapter links its purpose-marked turn span to the normal AR
 execution-create span through W3C propagation.
 
+With the optional [workspace write binding](docs/contracts/shadow.md#workspace-writes),
+AR initializes and observes one approved file in the candidate's isolated
+Workspace and confirms compute release. XP retains the candidate's scoped
+Workspace locator and before-and-after digests with its outcome and trace.
+AR and the storage operator own access to the file. The serving runtime owns
+all serving-state updates.
+
 Agent execution and Run authorization remain with the runtime; memory/retrieval
 remain with the memory service; provider routing and credentials remain with the
 gateway; artifact distribution remains with replaceable artifact resolvers.

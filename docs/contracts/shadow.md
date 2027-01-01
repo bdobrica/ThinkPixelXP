@@ -1,4 +1,4 @@
-# Shadow turns 1.0.0
+# Shadow turns
 
 A scoped serving adapter runs the configured control for an approved input.
 On a completed control turn, it can schedule one candidate turn in the
@@ -49,6 +49,35 @@ bound AR event stream and requires confirmed compute release. The receipt refers
 to the runtime adapter's purpose-marked turn span with the normal AR
 execution-create span beneath it. The candidate deployment owns its restricted
 network and storage policies and uses no serving credentials.
+
+## Workspace writes
+
+The opt-in [1.1.0 workspace release](../../contracts/shadow/v1/workspace.schema.json)
+uses the same endpoints. The control Turn and Receipt stay on 1.0.0.
+The candidate Turn declares `workspace_write_file`, the one regular file
+approved for observation. The runtime MUST match that basename to its own
+deployment binding before executing. The request keeps
+`execution_purpose=shadow` and `side_effect_policy=deny`. It grants no tool
+authority or authority against serving state.
+
+The runtime MUST start from an approved immutable file in a fresh isolated
+Workspace. It MUST enforce the existing deny-effects profile for serving
+state, including storage, network and fallback paths. The candidate can
+update the approved file in its own Workspace through ordinary sandbox-local
+capabilities. At the terminal boundary the runtime MUST check the stopped
+Workspace contains only that regular file. It MUST refuse to confirm success
+if it cannot observe that file or confirm compute release. A runtime that
+does not support the release rejects the Turn.
+
+A completed Receipt includes `workspace` with `session_id`, `workspace_id`,
+`file`, and SHA-256 `initial_digest` and `final_digest` of the file bytes.
+Matching digests describe the same initial and final bytes. The identifiers
+are scoped runtime locators for operator inspection. The runtime's normal
+storage access policy still applies. Failed Receipts omit the observation.
+XP validates the release, request identity and approved filename before
+recording it as `candidate.workspace` in a 1.1.0 Comparison. Failed or
+unconfirmed comparisons omit the observation. File bytes and reply text stay
+out of comparison evidence and trace attributes.
 
 ## Session turns
 
@@ -104,4 +133,3 @@ Candidate scheduling is best effort. Work is bounded by the configured timeout
 and concurrency, with no automatic redispatch. Process interruption can lose
 work before a terminal result is recorded. Failed or inconsistent runtime
 requests are recorded as `unconfirmed` without fabricating measurements.
-to provide this profile MUST reject the request.

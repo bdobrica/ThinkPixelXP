@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.1.0",
+  "scope": {"organization_id": "org-demo", "project_id": "project-demo", "environment_id": "test"},
+  "pipeline": {"pipeline_id": "support", "pipeline_version": 2},
+  "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "execution_id": "candidate-turn",
+  "execution_purpose": "shadow",
+  "side_effect_policy": "deny",
+  "input": "Close the sample ticket.",
+  "max_cost_micros": 40,
+  "deadline": "2027-01-01T00:01:00Z",
+  "workspace_write_file": "status.txt"
+}
