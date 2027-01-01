@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -27,6 +28,13 @@ const (
 	maxTurnCost = 9007199254740991
 )
 
+var diagnosticRoute = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+type FallbackRoutes struct {
+	Primary string `json:"primary"`
+	Backup  string `json:"backup"`
+}
+
 // TurnOptions binds one deployment-owned profile to the stateless turn contract.
 type TurnOptions struct {
 	Purpose            string
@@ -35,6 +43,7 @@ type TurnOptions struct {
 	Tracer             trace.Tracer
 	WorkspaceWriteFile string
 	Breaker            *TurnBreaker
+	Fallback           *FallbackRoutes
 }
 
 type turnAdapter struct {
@@ -64,6 +73,11 @@ func NewTurn(adapter Options, options TurnOptions) (http.Handler, error) {
 	}
 	if options.WorkspaceWriteFile != "" && (options.Purpose != "shadow" || !contracts.ValidWorkspaceFile(options.WorkspaceWriteFile)) {
 		return nil, errors.New("workspace_write_file requires an approved shadow filename")
+	}
+	if f := options.Fallback; f != nil &&
+		(options.Purpose != "shadow" || !diagnosticRoute.MatchString(f.Primary) ||
+			!diagnosticRoute.MatchString(f.Backup) || f.Primary == f.Backup) {
+		return nil, errors.New("governed diagnostics require two distinct pinned shadow routes")
 	}
 	handler := &turnAdapter{Adapter: a, options: options, binding: binding}
 	if b := options.Breaker; b != nil {
@@ -124,6 +138,9 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.options.WorkspaceWriteFile != "" {
 		requestSchema = contracts.ShadowWorkspace + "Turn"
+	}
+	if a.options.Fallback != nil {
+		requestSchema = contracts.ShadowDiagnostics + "Turn"
 	}
 	doc, err := contracts.Validate(requestSchema, raw)
 	if err != nil {
@@ -206,6 +223,29 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"schema_version": turn.Version, "scope": turn.Scope, "pipeline": turn.Pipeline,
 		"manifest_digest": turn.Manifest, "execution_id": turn.ID, "execution_purpose": turn.Purpose,
 		"outcome": "failed", "duration_ms": millis, "cost": cost{Currency: "USD", Micros: result.micros},
+	}
+	if pins := a.options.Fallback; pins != nil {
+		fallback := result.modelFallback
+		if fallback == nil || fallback.Version != "1.0.0" || fallback.From != pins.Primary ||
+			fallback.To != pins.Backup || fallback.Reason != "provider_unavailable" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		diagnostics := contracts.ShadowTurnDiagnostics{
+			Events: make([]contracts.ShadowEvent, min(fallback.Count, 32)), Truncated: fallback.Count > 32,
+		}
+		for i := range diagnostics.Events {
+			diagnostics.Events[i] = contracts.ShadowEvent{
+				Kind: "model_fallback", FromRoute: fallback.From, ToRoute: fallback.To, Reason: fallback.Reason,
+			}
+		}
+		receipt["diagnostics"] = diagnostics
+		if fallback.Count > 0 {
+			span.AddEvent("model.fallback", trace.WithAttributes(
+				attribute.String("model.route.from", fallback.From), attribute.String("model.route.to", fallback.To),
+				attribute.String("model.fallback.reason", fallback.Reason),
+			))
+		}
 	}
 	if result.state == "SUCCEEDED" {
 		receipt["outcome"] = "completed"

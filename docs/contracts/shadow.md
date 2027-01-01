@@ -115,6 +115,12 @@ terminal Receipts can include events. An invalid or missing Receipt produces
 `unconfirmed` without diagnostics. A missing trace correlation is independent
 of receipt validation. Previously recorded comparisons keep their version.
 
+The governed adapter can opt into this receipt for a pinned, zero-tool
+fallback profile. It verifies the primary and backup in the terminal AR
+`model_fallback` receipt and requires confirmed measured cost and compute
+release for the same execution. The authenticated gateway measurements define
+the reported alternate dispatches.
+
 ## Session turns
 
 The [session extension](../../contracts/shadow/v1/session.schema.json) applies

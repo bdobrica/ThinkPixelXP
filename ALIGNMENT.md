@@ -177,6 +177,11 @@ terminal receipt. The runtime and its governed dependencies own routing,
 tool authorization, and guardrail enforcement. XP binds the evidence to the
 saved execution and its trace.
 
+The governed shadow adapter accepts the candidate's authenticated AR terminal
+fallback receipt for its published route pair. AR retires the execution key
+and verifies the gateway's measured evidence within the AG budget. LLMGW
+selects the approved alternate before dispatch.
+
 The [governed cost breaker](docs/contracts/breakers.md#governed-model-dispatch)
 binds an XP-assigned turn to an AG Run and AR Execution. LLMGW reserves the
 pinned Responses route's bounded usage with XP before dispatch. AG authorizes

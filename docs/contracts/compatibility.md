@@ -161,3 +161,9 @@ to use 1.0.0, including in the session envelope. Dispatch uses the configured
 release and requires a matching receipt. Earlier comparison records retain
 their original format in the same journal. Operators reading a workspace
 comparison must support 1.1.0. No data migration is required.
+
+The [governed fallback adapter](shadow.md#candidate-diagnostics) maps a
+versioned AR terminal model observation into the existing 1.2.0 shadow
+Receipt and Comparison. Earlier adapter profiles retain their wire formats.
+The gateway reservation migration must run before enabling its 1.2.0
+fallback budget keys.

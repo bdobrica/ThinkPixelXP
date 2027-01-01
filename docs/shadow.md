@@ -82,7 +82,7 @@ can still be running. Use the same comparison ID to inspect all three events.
 ```sh
 comparison_id=$(awk 'tolower($1) == "x-xp-comparison-id:" {gsub(/\r/, "", $2); print $2}' turn.headers)
 test -n "$comparison_id"
-curl -fsS --retry 30 --retry-delay 1 --max-time 5 \
+curl -fsS --retry "${SHADOW_POLL_TRIES:-30}" --retry-delay "${SHADOW_POLL_DELAY:-1}" --max-time 5 \
   -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
   "$SHADOW_URL/v1/comparisons/$comparison_id" -o comparison.json
 jq -e '.candidate | select(.outcome == "completed" and
@@ -96,12 +96,31 @@ jq -e '.candidate | select(.outcome == "completed" and
 Open the candidate's `trace.trace_id` and `trace.span_id` in your trace
 backend. The saved events show the backup route and why the runtime switched,
 the denied `write-ticket` call, and the `ticket-reply-policy` decision. The
-cost and duration cover the entire candidate turn. The current governed
-ThinkPixel binding uses a single pinned gateway route. This quick start
-requires a runtime that already supports fallback and can report its events.
+cost and duration cover the entire candidate turn.
 From a source checkout, run
 `go test -run '^TestDiagnosticsShadowQuickStart$' -v ./shadow/integration`
 to exercise these commands with disposable runtimes and a trace receiver.
+
+### Governed fallback setup
+
+Use the [governed ThinkPixel serving deployment](#use-governed-thinkpixel-serving)
+with a zero-tool candidate and an approved AG agent version that names
+`ticket-primary` and `ticket-backup`. In a fresh governance instance, provision
+the workload principal for the candidate's existing mTLS binding. Configure its AR
+`Execution.BudgetRoute` with its exact primary provider and model IDs. Add
+`fallback` with the backup's `provider_id`, `model_id`, and `provider_model`.
+Approve both native text routes in LLMGW with qualified USD pricing.
+
+Disable the synthetic primary provider in the disposable gateway catalog
+before the turn. The gateway selects the pinned backup before any billable
+primary request. Set the adapter's `pipeline_turn.fallback` to
+`{"primary":"ticket-primary","backup":"ticket-backup"}`, publish the matching
+runtime binding, and enable `candidate.diagnostics` in the serving profile.
+Run the same two shell blocks. Expect one backup dispatch under the AG Run's
+budget and a `provider_unavailable` fallback in the saved comparison. The
+governed fallback receipt in this profile covers model routing. The fixture
+above also exercises tool and guardrail events.
+Set `SHADOW_POLL_TRIES=48` and `SHADOW_POLL_DELAY=5` for cold sandbox starts.
 
 ## Quick start for the browser comparison
 

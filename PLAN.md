@@ -462,10 +462,10 @@ shows both arms side by side and links each to its saved trace. The acceptance
 workflow opens the same saved fallback comparison from the production serving
 adapter running against disposable runtimes.
 
-Remaining:
-
-- qualify diagnostics with governed runtimes once budgeted fallback and bound
-  event receipts are available.
+The [homelab fallback qualification](docs/evidence/shadow-v1.md#homelab-governed-fallback)
+verified the approved alternate route under the original AG budget, measured
+usage, separate traces, and compute release. Live tool and guardrail receipts
+remain to be qualified.
 
 Exit criteria:
 

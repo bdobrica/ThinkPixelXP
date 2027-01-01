@@ -473,6 +473,15 @@ type outcome struct {
 	workspaceDigest string
 	workspaceFile   string
 	replayDiverged  bool
+	modelFallback   *modelFallbackReceipt
+}
+
+type modelFallbackReceipt struct {
+	Version string `json:"schema_version"`
+	From    string `json:"from_route"`
+	To      string `json:"to_route"`
+	Reason  string `json:"reason"`
+	Count   uint64 `json:"count"`
 }
 
 func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch, initialDigest string, toolLimit uint64, recordingDigest string) (outcome, error) {
@@ -512,13 +521,14 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 			}
 		case "execution.completed", "execution.failed":
 			var receipt struct {
-				State           string  `json:"state"`
-				Reason          string  `json:"reason_code"`
-				RecordingDigest string  `json:"replay_recording_digest"`
-				Cost            *uint64 `json:"model_cost_nano_usd"`
-				ToolCalls       *uint64 `json:"tool_calls"`
-				Workspace       string  `json:"final_workspace_artifact_digest"`
-				WorkspaceFile   string  `json:"final_workspace_artifact_file"`
+				State           string                `json:"state"`
+				Reason          string                `json:"reason_code"`
+				RecordingDigest string                `json:"replay_recording_digest"`
+				Cost            *uint64               `json:"model_cost_nano_usd"`
+				ToolCalls       *uint64               `json:"tool_calls"`
+				Workspace       string                `json:"final_workspace_artifact_digest"`
+				WorkspaceFile   string                `json:"final_workspace_artifact_file"`
+				ModelFallback   *modelFallbackReceipt `json:"model_fallback"`
 			}
 			if e.Attempt != started || started == "" || e.Source != "agent-runtime" ||
 				json.Unmarshal(e.Payload, &receipt) != nil || receipt.Cost == nil ||
@@ -541,6 +551,7 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 				result.toolCalls = *receipt.ToolCalls
 			}
 			result.workspaceDigest, result.workspaceFile = receipt.Workspace, receipt.WorkspaceFile
+			result.modelFallback = receipt.ModelFallback
 			result.state, result.nanoUSD = receipt.State, *receipt.Cost
 			result.finishedAt = e.OccurredAt
 			return true, nil

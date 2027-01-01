@@ -392,8 +392,45 @@ and accepted the runtime's next call on `ticket-backup`.
   child named the backup and the same reason. The control had its own trace.
 
 The focused acceptance, wire compatibility tests, and `make verify` passed.
-Governed live qualification depends on fallback and diagnostic receipts from
-the runtime and gateway.
+
+## Homelab governed fallback
+
+On 2027-01-01, the [diagnostics quick start](../shadow.md#quick-start-for-one-candidate-fallback)
+ran verbatim through the production serving entry point in
+`homelab/xp/xp-fallback-312030c9`. The control used the existing qualification
+lane. The candidate used a fresh AR database, SSD CSI storage, and a disposable
+AG instance with an approved zero-tool version declaring both native routes.
+The [gateway](https://github.com/bdobrica/ThinkPixelLLMGW) build `295030e` and
+the [AR](https://github.com/bdobrica/ThinkPixelAR) build `29c38b1` supplied
+the versioned budget and measured receipt.
+
+- Comparison `VP2SFB7ZDIKAJ37NDOOAGZDROJ` returned the control reply while
+  the candidate lookup still returned HTTP 503 pending.
+- The primary was disabled in the trusted catalog before dispatch. The
+  synthetic provider logged one `ticket-backup` inference. The candidate
+  completed in 6,440 ms and saved `ticket-primary` to `ticket-backup` with
+  reason `provider_unavailable`.
+- LLMGW retired the candidate key. Its single alternate request reserved
+  14,848 nano-USD under the 40,000 nano-USD lifetime budget and measured
+  580 nano-USD with zero unmeasured requests. XP rounded the reported cost
+  up to 1 USD micro.
+- Candidate AG Run `01a2cf99-1b80-7fc0-beb3-8b937049fc70` was
+  `COMPLETED` under approved version
+  `sha256:2fd50ca92201479fc3689cc8be6b42350fee0931e65fd60fd10e280c1ff4e651`.
+  AR confirmed compute release for both executions. The candidate sandbox
+  namespace contained zero Pods after release.
+- Jaeger resolved the control's trace `773737201a2d380c1ca8ce4e8715e8ec`
+  and the candidate's trace `caa579965c524b6fecb44b8da17161a7`. The candidate
+  span `d098672571510c94` carried `execution.purpose=shadow` and the fallback
+  event. Its AR child span identified execution
+  `01a2cf99-1c58-7854-b317-61ece1779e82`.
+
+XP `make verify` and the Chromium comparison acceptance passed. LLMGW
+`make verify-go` and the affected AR package tests passed. This governed
+acceptance covers a pre-dispatch fallback. Live tool and guardrail receipts
+remain tracked in [TODO.md](../../TODO.md#p1--shadow-execution).
+Cleanup removed the disposable services and restored the prior SSD-backed
+candidate deployment. The existing AG lane was ready on its original activation.
 
 ## Browser comparison acceptance
 
