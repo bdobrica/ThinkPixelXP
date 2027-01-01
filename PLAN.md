@@ -451,12 +451,11 @@ exercised the session boundary with live governed runtimes and Jaeger.
 
 The [workspace write integration](docs/shadow.md#quick-start-for-one-workspace-write)
 links the candidate's approved isolated file and its before-and-after
-digests from the comparison. Disposable acceptance covers the serving and
-inspection workflow.
+digests from the comparison. The [homelab workspace qualification](docs/evidence/shadow-v1.md#homelab-scoped-workspace-write)
+verified the SSD-backed write, serving-state isolation, trace, and compute release.
 
 Remaining:
 
-- qualify the workspace write in a governed homelab lane;
 - record fallback, tool, and guardrail behavior;
 - surface operational comparisons in the UI.
 

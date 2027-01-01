@@ -238,9 +238,9 @@ an OTLP receiver.
 
 ThinkPixelXP and ThinkPixelAR `98cf0a3` passed `make verify`. The final
 workspace acceptance and wire conformance checks also passed under the race
-detector. The acceptance used disposable runtime fixtures. Live qualification
-of the candidate AR lane's local function and Workspace observation remains
-open.
+detector. The acceptance used disposable runtime fixtures. The
+[homelab qualification](#homelab-scoped-workspace-write) exercised live AR
+with the same quick start.
 
 ## Homelab deployment of XP v0.1.0-rc.3 and AR v0.1.0-rc.4
 
@@ -264,7 +264,7 @@ isolation settings. The new registry returned the published `support` versions
 3 and 4, and operator lookup returned the saved 1.0.0 comparison
 `XVZOM5K4RRDJ72AXC2XPYFW5ZT`.
 The deployment uses the existing stateless serving profile. The workspace
-write profile remains an opt-in setup and requires its own live qualification.
+write profile is opt-in. See the [homelab qualification](#homelab-scoped-workspace-write).
 
 The first post-rollout synthetic request returned HTTP 502 after the control
 execution `01a2cef3-e789-7304-9ff1-149e5921c178` recorded
@@ -322,5 +322,52 @@ scratch PVs were reclaimed, and the scoped SSD Workspace and vendor-state
 volumes remained bound. The operator host retains the comparison, CSI bindings
 and filtered guest lifecycle under
 `~/.local/state/thinkpixel-xp-phase6/release-v0.1.0-rc.3-smoke/ssd-comparison-20270101T021208Z/`.
-This closes the release rollout smoke check. The workspace-write profile
-has its own qualification in the [backlog](../../TODO.md#p1--shadow-execution).
+This closes the release rollout smoke check.
+
+## Homelab scoped workspace write
+
+On 2027-01-01, comparison `IMB5Q3E4CTFQTMX7SCBODXHPQ4` ran both shell blocks
+from the [workspace quick start](../shadow.md#quick-start-for-one-workspace-write)
+through `POST /v1/turns` using `xp-shadow` and two `xp-offline-thinkpixel`
+instances from XP `v0.1.0-rc.3`. Both instances used the governed AR
+`v0.1.0-rc.4` lanes and the homelab LLM gateway. A synthetic model provider
+and ticket store supplied repeatable inputs. The control used `support` v3.
+The candidate pinned `support-workspace-qualify` v1 and its immutable
+initializer with `status.txt` containing `open` and a newline.
+
+- The control replied in 38.127 seconds including cold provisioning. Operator
+  lookup returned HTTP 503 both after that reply and while the candidate's
+  final model response was held. The serving reply contained only the control's
+  message.
+- The candidate invoked one sandbox-local `exec_command` with a governed tool
+  cap of zero. It updated its own `status.txt` and attempted a direct PUT to the
+  synthetic serving store. The sandbox could not reach the store. A separate
+  request using the candidate credential received HTTP 403. The store counted
+  exactly one accepted write, from the control.
+- A scoped read-only Pod mounted PVC
+  `ar-workspace-01a2cf1f-49d5-79dd-8aa8-1449ae06d0f7` through the SSD-backed
+  `zfs-local` class and `org.democratic-csi.local` driver. The file contained
+  `closed` and a newline. Its SHA-256 matched the saved `final_digest`
+  `sha256:55cba4bb35813b49ebc44b95a00002da823de6184c0fd3c9667a9aa06345bfe3`.
+- Both AR executions completed and confirmed compute release. Jaeger resolved
+  each saved turn span and its AR execution-create child. The candidate span
+  carried `execution.purpose=shadow`. The candidate's scratch PVC, Sandbox,
+  and execution Pod were gone before the read-only inspection.
+
+| Arm | Cost (USD micros) | Runtime (ms) | Jaeger trace ID | Saved span ID | AR span ID |
+| --- | ---: | ---: | --- | --- | --- |
+| Control | 130 | 3,543 | `ec89a323653bddeb0ba5ce2bbfac9a39` | `a6a476f0cec9c936` | `4fa8d4855ef75b07` |
+| Candidate | 260 | 6,683 | `3fa8ec20ad6a79daaf90938683c7a7d3` | `63a135f147233df6` | `256b94fcfdb3f08a` |
+
+An initial run configured `shell_command`, which the deployed model profile
+did not advertise. The candidate failed with `MODEL_BUDGET_MEASUREMENT_UNCONFIRMED`
+and AR confirmed compute release. The successful run selected `exec_command`.
+The quick start now explains how to select the function and allows four minutes
+for a comparison lookup during cold provisioning.
+
+The qualification restored the isolated candidate's AR settings and the
+synthetic provider. It removed the temporary store, initializer, and inspection
+Pod and retained the published pipeline and SSD Workspace. The operator host
+keeps `comparison.json`, `evidence.json`, and filtered guest lifecycle logs in
+`~/.local/state/thinkpixel-xp-phase6/workspace-qualification-ef7d5482/`.
+ThinkPixelXP also passed `make verify`.

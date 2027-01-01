@@ -124,9 +124,12 @@ candidate, with zero governed tools and a dedicated AR lane.
    the candidate's mounts, credentials, and network policy.
 2. Set `Execution.BudgetRoute.tool_name` to the runtime's approved client-side
    local editing function and omit `tool_namespace`. Use a model profile
-   that declares that function in the top-level Responses `tools` array,
-   such as a Codex profile with the `shell_command` function.
+   that declares that function in the top-level Responses `tools` array.
+   For Codex 0.180.0, use `shell_command` for a profile that declares it or
+   `exec_command` for a Unified Exec profile, including unknown model slugs
+   that use the bundled fallback profile.
    [Pinned Codex model catalog](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/models-manager/models.json)
+   [Pinned Codex fallback profile](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/models-manager/src/model_info.rs#L90-L99)
 3. Set `workspace_write_file` to `status.txt` in the candidate's
    `pipeline_turn` config and the `candidate` entry in `XP_SHADOW_CONFIG`.
    Start the normal adapters and reuse the three shell variables from the
@@ -142,12 +145,13 @@ jq -r .reply turn.json
 ```
 
 The control replies as soon as its turn completes. Look up the candidate by
-the comparison ID.
+the comparison ID. The lookup allows about four minutes for cold provisioning,
+execution, and compute release.
 
 ```sh
 comparison_id=$(awk 'tolower($1) == "x-xp-comparison-id:" {gsub(/\r/, "", $2); print $2}' turn.headers)
 test -n "$comparison_id"
-curl -fsS --retry 30 --retry-delay 1 --max-time 5 \
+curl -fsS --retry 48 --retry-delay 5 --max-time 5 \
   -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
   "$SHADOW_URL/v1/comparisons/$comparison_id" -o comparison.json
 jq -e '.candidate | select(.outcome == "completed" and
