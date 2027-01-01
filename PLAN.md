@@ -530,13 +530,13 @@ shows completed and failed outcomes, failure rate, mean duration, and total
 measured cost from retained runtime receipts attributed to the original
 assignment for the selected iteration. The [offline comparison view](docs/offline.md#open-a-saved-comparison)
 opens local saved runs and displays each trial pair's pipeline pins, status,
-evaluator version, and score.
+evaluator version, score, and links to the recorded runtime spans.
 
 Deliver:
 
 - extend operational receipt coverage to additional serving integrations;
 - shadow comparison;
-- trace drill-down;
+- trace drill-down from experiment evidence by variant and outcome;
 - audit history;
 - org/project/environment identity;
 - deployment configuration and qualification using the [tagged XP image](docs/container.md);

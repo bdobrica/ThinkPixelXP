@@ -322,8 +322,9 @@ reconcile trial execution. Offline evidence creates no production population.
 The [local comparison view](../offline.md#open-a-saved-comparison) reads the
 runner's saved trial intents and evaluation envelopes. It validates each envelope
 and matches it to the saved trial identity, target, and index before displaying
-the evaluation. The report represents local evidence. Ingress custody follows
-the runner's existing acknowledgment and reconciliation workflow.
+the evaluation. Links to the operator's trace UI use the validated correlation
+from that evaluation. The report represents local evidence. Ingress custody
+follows the runner's existing acknowledgment and reconciliation workflow.
 
 ## Retained trajectory summaries
 

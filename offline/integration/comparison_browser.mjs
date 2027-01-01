@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { launchChromium, waitFor } from '../../tests/browser/chromium.mjs';
 
-const [executable, directory] = process.argv.slice(2);
+const [executable, directory, traceUI] = process.argv.slice(2);
 const arms = ['control', 'candidate'];
-const payloads = await Promise.all(arms.map(async arm =>
-  JSON.parse(await readFile(join(directory, arm + '.json'), 'utf8')).payload));
+const envelopes = await Promise.all(arms.map(async arm =>
+  JSON.parse(await readFile(join(directory, arm + '.json'), 'utf8'))));
+const payloads = envelopes.map(envelope => envelope.payload);
 assert.deepEqual(payloads.map(payload => payload.target.pipeline), [
   { pipeline_id: 'support', pipeline_version: 1 },
   { pipeline_id: 'support', pipeline_version: 2 },
@@ -21,7 +22,7 @@ try {
   const page = await attach(targetId);
   await waitFor('the saved comparison', () => page("document.readyState === 'complete' && Boolean(document.querySelector('main table'))"));
   assert.equal(await page("document.querySelector('h1').textContent"), 'Offline A/B comparison');
-  assert.match(await page("document.querySelector('main').innerText"), /cost-compare-001/);
+  assert.ok((await page("document.querySelector('main').innerText")).includes(basename(directory)));
   const tables = await page(`
     Array.from(document.querySelectorAll('main table'), table => ({
       index: table.caption.textContent,
@@ -37,7 +38,31 @@ try {
     ['Trial status', ...payloads.map(payload => payload.status === 'completed' ? 'Completed' : payload.status)],
     ['Evaluator', ...payloads.map(payload => version(payload.evaluator, 'evaluator'))],
     ['Score', ...payloads.map(payload => String(payload.score))],
+    ['Runtime trace', ...arms.map(arm => traceUI ? `Open ${arm} trace` : 'Trace unavailable')],
   ]);
+
+  for (const [index, arm] of arms.entries()) {
+    const anchor = `document.querySelector('table tbody tr:last-child td:nth-of-type(${index + 1}) a')`;
+    const href = await page(`${anchor}?.href`);
+    if (!traceUI) {
+      assert.equal(envelopes[index].trace, undefined);
+      assert.equal(href, undefined);
+      continue;
+    }
+    const { trace_id, span_id } = envelopes[index].trace;
+    assert.ok(trace_id && span_id);
+    assert.equal(href, `${traceUI}/trace/${trace_id}?uiFind=${span_id}`);
+    await page(`${anchor}.click()`, true);
+    const traceTab = await waitFor(`the ${arm} trace tab`, async () => {
+      const { targetInfos } = await send('Target.getTargets');
+      return targetInfos.find(target => target.url === href);
+    });
+    const tracePage = await attach(traceTab.targetId);
+    const span = await waitFor(`the ${arm} span`, () => tracePage('document.body?.innerText'));
+    assert.deepEqual(JSON.parse(span), {
+      name: 'runtime.create_execution', trace_id, span_id, execution_id: payloads[index].target.execution_id,
+    });
+  }
 } finally {
   await close();
 }

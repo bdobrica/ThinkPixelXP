@@ -249,6 +249,8 @@ xp-offline compare cost-compare-001 > cost-compare-001/comparison.html
 Open `cost-compare-001/comparison.html` in your browser. For trial index 0,
 the control shows `support v1`, **Completed**, `state-check v5`, and **true**.
 The candidate shows `support v2`, **Completed**, `state-check v5`, and **false**.
+Both arms show **Trace unavailable** when the runtime recorded no trace.
+For traced runs, [configure links to the recorded spans](#open-both-traces-from-the-comparison-report).
 
 The report works from local files and uses your file permissions. It pairs
 repeated trials by index and labels a trial intent without a saved evaluation
@@ -400,6 +402,25 @@ In Jaeger, open `/trace/<trace_id>?uiFind=<span_id>` on your trace backend.
 For ThinkPixelAR, compare the span's `thinkpixelar.execution.id` tag with
 `execution_id` from the lookup.
 
+### Open both traces from the comparison report
+
+After the [tool comparison](#compare-a-tool-enabled-scenario) exits, set
+`TRACE_UI_URL` to your browser-accessible Jaeger base URL. Include its path
+prefix if it has one. Save the report alongside the evaluation envelopes.
+
+<!-- offline-comparison-trace-browser -->
+```sh
+umask 077
+XP_OFFLINE_TRACE_UI_URL="$TRACE_UI_URL" xp-offline compare tool-compare-001 > tool-compare-001/comparison.html
+```
+
+Open `tool-compare-001/comparison.html`. In the **Runtime trace** row, follow
+**Open control trace** and **Open candidate trace**. Each opens a separate
+Jaeger tab with the trace ID from that arm's evaluation and selects the
+recorded span when a span ID is present. Use your normal browser access to Jaeger.
+Without a configured backend, the report displays the saved IDs for manual lookup.
+An arm with no recorded trace shows **Trace unavailable**.
+
 ## Replay recorded tool responses
 
 Use an adapter that supports `1.2.0` replay and isolates tool calls from live
@@ -461,6 +482,7 @@ as for an unconfirmed trial. Starting a new comparison creates new trials.
 | `XP_OFFLINE_REQUEST_TIMEOUT` | `30s` per publication read, artifact read or write, or event submission. |
 | `XP_OFFLINE_TRIAL_TIMEOUT` | `2m` per runtime trial, including preparation and teardown. |
 | `XP_OFFLINE_RETAIN_TRAJECTORY` | `0` by default. `1` enables trajectory retention for runs with `XP_ARTIFACT_BACKEND=s3`. |
+| `XP_OFFLINE_TRACE_UI_URL` | Optional operator-accessible Jaeger base URL for `xp-offline compare`, including any path prefix. Use HTTPS or explicitly enabled literal loopback HTTP. |
 | `XP_ALLOW_LOOPBACK_HTTP` | HTTPS by default. `1` enables HTTP for literal loopback origins. |
 
 Set positive Go durations such as `45s`. The per-scenario turn, tool-call, and cost

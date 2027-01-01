@@ -27,7 +27,7 @@ verify-offline:
 	bash scripts/test_storage.sh bash scripts/test_postgres.sh ./offline/integration
 
 verify-offline-browser:
-	XP_OFFLINE_BROWSER="$(CHROMIUM)" bash scripts/test_postgres.sh ./offline/integration -run '^TestOfflineComparison$$/^trial_cost_quick_start$$'
+	XP_OFFLINE_BROWSER="$(CHROMIUM)" bash scripts/test_postgres.sh ./offline/integration -run '^TestOfflineComparison$$/^(trial_cost_quick_start|tool-enabled_quick_start)$$'
 
 verify-shadow-browser:
 	XP_SHADOW_BROWSER="$(CHROMIUM)" $(GO) test -race -count=1 -run '^TestDiagnosticsShadowQuickStart$$' -v ./shadow/integration

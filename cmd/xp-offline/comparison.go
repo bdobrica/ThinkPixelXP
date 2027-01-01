@@ -8,6 +8,8 @@ import (
 	"html/template"
 	"io"
 	"maps"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +20,7 @@ import (
 	cp "thinkpixelxp/controlplane"
 	"thinkpixelxp/offline"
 	xp "thinkpixelxp/sdk/go/assignment"
+	"thinkpixelxp/sdk/go/telemetry"
 )
 
 //go:embed comparison.html
@@ -31,9 +34,10 @@ type comparisonEvaluator struct {
 }
 
 type comparisonEvaluation struct {
-	Scope   xp.Scope `json:"scope"`
-	Type    string   `json:"event_type"`
-	Purpose string   `json:"execution_purpose"`
+	Scope   xp.Scope                    `json:"scope"`
+	Type    string                      `json:"event_type"`
+	Purpose string                      `json:"execution_purpose"`
+	Trace   *telemetry.TraceCorrelation `json:"trace"`
 	Payload struct {
 		Evaluator comparisonEvaluator `json:"evaluator"`
 		Status    string              `json:"status"`
@@ -49,10 +53,13 @@ type comparisonEvaluation struct {
 }
 
 type comparisonTrial struct {
+	Arm       string
 	Pipeline  xp.PipelineReference
 	Status    string
 	Evaluator comparisonEvaluator
 	Score     string
+	Trace     *telemetry.TraceCorrelation
+	TraceURL  string
 }
 
 type comparisonPair struct {
@@ -61,6 +68,10 @@ type comparisonPair struct {
 }
 
 func compareResults(dir string, output io.Writer) error {
+	traceUI, err := comparisonTraceUI()
+	if err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return errors.New("results directory unavailable")
@@ -108,7 +119,7 @@ func compareResults(dir string, output io.Writer) error {
 		}
 		pipelines[trial.Arm] = trial.Pipeline
 
-		row := comparisonTrial{Pipeline: trial.Pipeline, Status: "Unconfirmed"}
+		row := comparisonTrial{Arm: trial.Arm, Pipeline: trial.Pipeline, Status: "Unconfirmed"}
 		if evaluated[stem] {
 			evaluation, err := readComparisonEvaluation(dir, stem, trial)
 			if err != nil {
@@ -125,6 +136,8 @@ func compareResults(dir string, output io.Writer) error {
 				"completed": "Completed", "failed": "Failed", "replay_diverged": "Replay diverged",
 			}[payload.Status]
 			row.Evaluator = payload.Evaluator
+			row.Trace = evaluation.Trace
+			row.TraceURL = comparisonTraceLink(traceUI, row.Trace)
 			if payload.Score != nil {
 				row.Score = strconv.FormatBool(*payload.Score)
 			}
@@ -149,6 +162,31 @@ func compareResults(dir string, output io.Writer) error {
 		view.Pairs = append(view.Pairs, pairs[index])
 	}
 	return comparisonPage.Execute(output, view)
+}
+
+func comparisonTraceUI() (*url.URL, error) {
+	raw := os.Getenv("XP_OFFLINE_TRACE_UI_URL")
+	if raw == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || u.RawPath != "" || u.Scheme != "https" && !(u.Scheme == "http" &&
+		os.Getenv("XP_ALLOW_LOOPBACK_HTTP") == "1" && net.ParseIP(u.Hostname()).IsLoopback()) {
+		return nil, errors.New("XP_OFFLINE_TRACE_UI_URL requires a Jaeger HTTPS base URL or explicitly allowed literal loopback HTTP")
+	}
+	return u, nil
+}
+
+func comparisonTraceLink(base *url.URL, correlation *telemetry.TraceCorrelation) string {
+	if base == nil || correlation == nil {
+		return ""
+	}
+	link := base.JoinPath("trace", correlation.TraceID)
+	if correlation.SpanID != "" {
+		link.RawQuery = url.Values{"uiFind": {correlation.SpanID}}.Encode()
+	}
+	return link.String()
 }
 
 func readComparisonIntent(dir, stem string) (offline.Result, error) {

@@ -55,6 +55,7 @@
         <tr><th scope="row">Trial status</th><td>{{.Control.Status}}</td><td>{{.Candidate.Status}}</td></tr>
         <tr><th scope="row">Evaluator</th>{{template "evaluator" .Control}}{{template "evaluator" .Candidate}}</tr>
         <tr><th scope="row">Score</th>{{template "score" .Control}}{{template "score" .Candidate}}</tr>
+        <tr><th scope="row">Runtime trace</th>{{template "trace" .Control}}{{template "trace" .Candidate}}</tr>
       </tbody>
     </table>
     {{end}}
@@ -64,3 +65,12 @@
 {{define "pipeline"}}<td>{{if .Pipeline.PipelineID}}<code>{{.Pipeline.PipelineID}} v{{.Pipeline.PipelineVersion}}</code>{{else}}—{{end}}</td>{{end}}
 {{define "evaluator"}}<td>{{if .Evaluator.ID}}<code>{{.Evaluator.ID}} v{{.Evaluator.Version}}</code>{{else}}—{{end}}</td>{{end}}
 {{define "score"}}<td>{{if .Score}}<code>{{.Score}}</code>{{else}}—{{end}}</td>{{end}}
+{{define "trace"}}<td>
+  {{- if .TraceURL -}}
+    <a href="{{.TraceURL}}" target="_blank" rel="noopener noreferrer">Open {{.Arm}} trace</a>
+  {{- else if .Trace -}}
+    Trace ID <code>{{.Trace.TraceID}}</code>{{if .Trace.SpanID}}<br>Span ID <code>{{.Trace.SpanID}}</code>{{end}}
+  {{- else -}}
+    Trace unavailable
+  {{- end -}}
+</td>{{end}}

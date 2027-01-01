@@ -22,3 +22,21 @@ unconfirmed intent, an absent arm, and rejection of an evaluation paired with
 the wrong trial intent.
 
 `make verify-offline-browser`, `make verify-offline`, and `make verify` passed.
+
+## Runtime trace links
+
+The extended `make verify-offline-browser` ran the
+[tool-enabled quick start](../offline.md#compare-a-tool-enabled-scenario) with the
+production CLI and a disposable governed runtime fixture. The fixture exported
+one execution span per arm. Each saved evaluation matched the corresponding
+exported trace and span IDs, and the two trace IDs differed.
+
+After the runner exited, Chromium followed both links from the
+[trace report quick start](../offline.md#open-both-traces-from-the-comparison-report).
+A disposable backend served the exported spans using Jaeger's deep-link route.
+The browser verified that each link resolved to the trace, span, and execution
+ID for that arm. The cost example displayed **Trace unavailable** for both arms.
+
+A local CLI check covered manual lookup IDs without a configured backend,
+HTTPS links with a path prefix and optional span selector, and rejection of
+invalid backend URLs. The full disposable offline integration suite passed.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -133,7 +134,8 @@ func startToolComparison(t *testing.T, ctx context.Context, root string, scope x
 			}
 		})
 		mux.HandleFunc("POST "+session+"/executions", func(w http.ResponseWriter, r *http.Request) {
-			ctx, span := tracer.Start(r.Context(), "runtime.create_execution", trace.WithSpanKind(trace.SpanKindServer))
+			ctx, span := tracer.Start(r.Context(), "runtime.create_execution", trace.WithSpanKind(trace.SpanKindServer),
+				trace.WithAttributes(attribute.String("thinkpixelar.execution.id", trial.execution)))
 			defer span.End()
 			propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(w.Header()))
 			var request struct {
