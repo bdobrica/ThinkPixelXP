@@ -446,10 +446,11 @@ serving. The historical intermittent agentd STOP failure remains tracked in
 The [session turn integration](docs/shadow.md#quick-start-for-one-session-turn)
 can mirror an explicitly opted-in turn with one approved categorical fact from
 the serving session's pre-turn state. The candidate uses a fresh isolated session.
+The [homelab session qualification](docs/evidence/shadow-v1.md#homelab-session-turn)
+exercised the session boundary with live governed runtimes and Jaeger.
 
 Remaining:
 
-- qualify the session turn contract with a deployed session-owning application;
 - add sandbox write redirection and record fallback, tool, and guardrail behavior;
 - surface operational comparisons in the UI.
 

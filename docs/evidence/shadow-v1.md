@@ -172,5 +172,46 @@ uses separate registry, governance, and runtime fixtures for the candidate.
   when the control's projection contained an unexpected field.
 
 The stateless and session quick starts passed, and the repository's full
-`make verify` gate passed. A deployed session-owning application remains
-to be qualified.
+`make verify` gate passed.
+
+## Homelab session turn
+
+The production ARM64 `xp-shadow` binary from `6cb3a57` ran on the homelab
+operator host with a disposable session-owning application. The two existing
+runtime adapters used the published `support` versions 3 and 4, governed AG
+admission, AR Kata sandboxes, and LLMGW with a synthetic provider. An earlier
+turn saved the approved region `west` in the serving session.
+
+For comparison `QBFXLZB5VV7DGC2CULA5RLG3BF`, the opted-in control reply
+arrived in 76.503 seconds including cold provisioning. An immediate comparison
+lookup returned HTTP 503 while the candidate was pending. The candidate used
+the prior region in its reply, verified through the normal AR execution event
+stream. The serving ticket stayed open and recorded exactly one review.
+The session application denied the candidate credential and the sandbox egress
+policy excluded the serving application.
+
+| Arm | Outcome | Cost (USD micros) | Duration (ms) | Jaeger trace ID | AR execution span ID |
+| --- | --- | ---: | ---: | --- | --- |
+| Control | `completed` | 130 | 7,036 | `720b46fa28d3a60ae386216d8d5ff2e1` | `aeca0da2861bff54` |
+| Candidate | `completed` | 130 | 7,810 | `3266174d4d519b7cefc722abdf5a9008` | `b557d703608f3fee` |
+
+AR confirmed compute release for both executions. Jaeger resolved the distinct
+saved turn spans and their matching AR execution-create spans. AR's durable
+command records show START, EXECUTE and STOP acknowledged in both lanes. Each
+guest log recorded a terminal turn, exit code zero and process reap, then
+closure of the final control stream.
+
+An earlier qualification attempt recorded an unconfirmed START before the
+control reached the model with the 20-second startup limit. The bounded Run
+was cancelled and AR confirmed compute release. The successful retry used
+`THINKPIXELAR_HARNESS_START_TIMEOUT=35s` on both isolated deployments.
+The existing 3,500 ms STOP grace and 1,400 ms kill wait stayed in place.
+The synthetic provider's original behavior was restored after the run.
+
+The historical unconfirmed STOP did not recur, so its original guest-side
+cause remains open. On the operator host, `qualify-session.py` now collects
+sanitized guest lifecycle events before teardown under
+`~/.local/state/thinkpixel-xp-phase6/session-qualification-*`.
+The successful run and both STOP checks are retained under
+`session-qualification-9a9d5481`, with the exact command checks reproducible
+using `check-session-stop.py 9a9d5481`.
