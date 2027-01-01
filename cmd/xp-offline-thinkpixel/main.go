@@ -31,11 +31,12 @@ type endpoint struct {
 }
 
 type pipelineTurn struct {
-	Purpose            string                     `json:"purpose"`
-	MaxCostMicros      uint64                     `json:"max_cost_micros"`
-	Timeout            string                     `json:"timeout"`
-	WorkspaceWriteFile string                     `json:"workspace_write_file"`
-	Fallback           *thinkpixel.FallbackRoutes `json:"fallback"`
+	Purpose            string                      `json:"purpose"`
+	MaxCostMicros      uint64                      `json:"max_cost_micros"`
+	Timeout            string                      `json:"timeout"`
+	WorkspaceWriteFile string                      `json:"workspace_write_file"`
+	Fallback           *thinkpixel.FallbackRoutes  `json:"fallback"`
+	ToolDiagnostics    *thinkpixel.ToolDiagnostics `json:"tool_diagnostics"`
 	Breaker            *struct {
 		XPURL            string `json:"xp_url"`
 		GatewayTokenFile string `json:"gateway_token_file"`
@@ -193,6 +194,7 @@ func run(ctx context.Context) error {
 			Tracer:             provider.Tracer("thinkpixelxp/thinkpixel-turn"),
 			WorkspaceWriteFile: turn.WorkspaceWriteFile,
 			Fallback:           turn.Fallback,
+			ToolDiagnostics:    turn.ToolDiagnostics,
 		}
 		if b := turn.Breaker; b != nil {
 			xpGate, err := thinkpixel.NewService(b.XPURL, caller, cfg.AllowLoopbackHTTP)

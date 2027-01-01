@@ -464,8 +464,9 @@ adapter running against disposable runtimes.
 
 The [homelab fallback qualification](docs/evidence/shadow-v1.md#homelab-governed-fallback)
 verified the approved alternate route under the original AG budget, measured
-usage, separate traces, and compute release. Live tool and guardrail receipts
-remain to be qualified.
+usage, separate traces, and compute release. The [governed tool qualification](docs/evidence/shadow-v1.md#homelab-governed-tool-and-guardrail-receipts)
+verified a scoped, approved live read blocked by GR before provider dispatch.
+The saved comparison and candidate trace show both receipts in order.
 
 Exit criteria:
 

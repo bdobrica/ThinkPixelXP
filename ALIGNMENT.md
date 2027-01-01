@@ -158,7 +158,7 @@ The source session identity and storage stay outside the candidate runtime.
 
 The [governed stateless serving integration](docs/shadow.md#use-governed-thinkpixel-serving)
 maps each turn to an approved agent version, a separate AG Run, and a fresh AR
-Session initialized from a pinned artifact. Both arms use AR's zero-tool
+Session initialized from a pinned artifact. Both arms default to AR's zero-tool
 budget profile. The candidate runs in an isolated deployment without access
 to serving state. AR owns the execution lifecycle and its measured usage.
 The adapter links its purpose-marked turn span to the normal AR
@@ -181,6 +181,12 @@ The governed shadow adapter accepts the candidate's authenticated AR terminal
 fallback receipt for its published route pair. AR retires the execution key
 and verifies the gateway's measured evidence within the AG budget. LLMGW
 selects the approved alternate before dispatch.
+
+For [governed tool diagnostics](docs/contracts/shadow.md#candidate-diagnostics),
+TG enforces the AG tool grant and the pinned GR decision before credential
+lookup, then supplies the closed slot's terminal receipt to AR. XP verifies
+AR's terminal evidence for the same Run and publishes deployment-approved
+aliases in the shadow comparison.
 
 The [governed cost breaker](docs/contracts/breakers.md#governed-model-dispatch)
 binds an XP-assigned turn to an AG Run and AR Execution. LLMGW reserves the

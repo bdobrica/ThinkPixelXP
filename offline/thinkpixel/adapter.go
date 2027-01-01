@@ -474,6 +474,7 @@ type outcome struct {
 	workspaceFile   string
 	replayDiverged  bool
 	modelFallback   *modelFallbackReceipt
+	toolDiagnostics *toolDiagnosticsReceipt
 }
 
 type modelFallbackReceipt struct {
@@ -521,14 +522,15 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 			}
 		case "execution.completed", "execution.failed":
 			var receipt struct {
-				State           string                `json:"state"`
-				Reason          string                `json:"reason_code"`
-				RecordingDigest string                `json:"replay_recording_digest"`
-				Cost            *uint64               `json:"model_cost_nano_usd"`
-				ToolCalls       *uint64               `json:"tool_calls"`
-				Workspace       string                `json:"final_workspace_artifact_digest"`
-				WorkspaceFile   string                `json:"final_workspace_artifact_file"`
-				ModelFallback   *modelFallbackReceipt `json:"model_fallback"`
+				State           string                  `json:"state"`
+				Reason          string                  `json:"reason_code"`
+				RecordingDigest string                  `json:"replay_recording_digest"`
+				Cost            *uint64                 `json:"model_cost_nano_usd"`
+				ToolCalls       *uint64                 `json:"tool_calls"`
+				Workspace       string                  `json:"final_workspace_artifact_digest"`
+				WorkspaceFile   string                  `json:"final_workspace_artifact_file"`
+				ModelFallback   *modelFallbackReceipt   `json:"model_fallback"`
+				ToolDiagnostics *toolDiagnosticsReceipt `json:"tool_diagnostics"`
 			}
 			if e.Attempt != started || started == "" || e.Source != "agent-runtime" ||
 				json.Unmarshal(e.Payload, &receipt) != nil || receipt.Cost == nil ||
@@ -552,6 +554,10 @@ func readOutcome(ctx context.Context, runtime *Service, path string, d dispatch,
 			}
 			result.workspaceDigest, result.workspaceFile = receipt.Workspace, receipt.WorkspaceFile
 			result.modelFallback = receipt.ModelFallback
+			if receipt.ToolDiagnostics != nil && receipt.ToolDiagnostics.RunID != d.Run {
+				return false, errors.New("runtime tool evidence does not belong to the execution Run")
+			}
+			result.toolDiagnostics = receipt.ToolDiagnostics
 			result.state, result.nanoUSD = receipt.State, *receipt.Cost
 			result.finishedAt = e.OccurredAt
 			return true, nil

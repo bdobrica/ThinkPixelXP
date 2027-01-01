@@ -46,8 +46,10 @@ export or sampling success.
 
 The [ThinkPixel binding](../shadow.md#use-governed-thinkpixel-serving) accepts
 one configured purpose and published pipeline per adapter instance. It uses
-the lesser of the request and deployment ceilings to request a pinned AG Run
-with zero tools. AR independently verifies that grant and the starting artifact
+the lesser of the request and deployment ceilings to request a pinned AG Run.
+The default grant has zero tools. The
+[tool diagnostics profile](#candidate-diagnostics) permits one scoped read
+in the candidate Run. AR independently verifies the grant and starting artifact
 before it runs the pipeline in a fresh Session. Terminal usage comes from the
 bound AR event stream and requires confirmed compute release. The receipt refers
 to the runtime adapter's purpose-marked turn span with the normal AR
@@ -120,6 +122,39 @@ fallback profile. It verifies the primary and backup in the terminal AR
 `model_fallback` receipt and requires confirmed measured cost and compute
 release for the same execution. The authenticated gateway measurements define
 the reported alternate dispatches.
+
+For one governed live tool, set `tool_calls: 1` on the shadow adapter's
+pipeline binding and configure its `pipeline_turn` as follows.
+
+```json
+{
+  "purpose": "shadow",
+  "timeout": "215s",
+  "max_cost_micros": 40,
+  "tool_diagnostics": {
+    "tool_id": "github.pull.get",
+    "tool_version": "1.0.1",
+    "tool_alias": "read-ticket",
+    "policy": "application/ticket-tool@1",
+    "policy_alias": "ticket-tool-policy"
+  }
+}
+```
+
+Give the candidate its own Run, first-generation Workspace, and
+network access to a scoped TG instance. AG must authorize the pinned read-only
+tool. TG closes the one-call slot and supplies a trusted, Run-bound
+`tool_diagnostics` 1.0.0 receipt to AR. TG evaluates the pinned GR policy
+after AG authorization and before tool credential resolution. A block yields
+a `guardrail` event followed by a `tool` event with outcome `denied`.
+An unused slot yields an empty event list. A tool rejected by AG can yield a
+tool denial without a GR evaluation.
+
+XP requires the terminal AR receipt for the same Run, a confirming tool count,
+the exact pinned tool and policy for any reported evaluation, measured cost,
+and compute release. XP exposes the configured aliases in the comparison and
+trace. In this profile the deployment configures tool diagnostics on its own
+lane. Configure the fallback and scoped Workspace write profiles separately.
 
 ## Session turns
 

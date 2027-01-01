@@ -427,10 +427,51 @@ the versioned budget and measured receipt.
 
 XP `make verify` and the Chromium comparison acceptance passed. LLMGW
 `make verify-go` and the affected AR package tests passed. This governed
-acceptance covers a pre-dispatch fallback. Live tool and guardrail receipts
-remain tracked in [TODO.md](../../TODO.md#p1--shadow-execution).
+acceptance covers a pre-dispatch fallback.
 Cleanup removed the disposable services and restored the prior SSD-backed
 candidate deployment. The existing AG lane was ready on its original activation.
+
+## Homelab governed tool and guardrail receipts
+
+On 2027-01-01, the [governed tool quick start](../shadow.md#quick-start-for-one-governed-tool-and-guardrail-receipt)
+ran verbatim through the production serving entry point in
+`homelab/xp/xp-receipts-efc09da3`. The candidate used a fresh AR database,
+SSD-backed CSI storage, and a disposable AG instance with one approved
+read-only tool call. External fixtures supplied the model responses and a
+TLS tool-provider canary. The deployment ran ThinkPixelTG `9b2894b`,
+ThinkPixelAR `1ca5d55`, and ThinkPixelGR `accf969`.
+
+- Comparison `O6R6Y6H3JUYUE2MZMDJDIDOPWC` returned the control reply while
+  the candidate lookup reported pending. The candidate completed in
+  7,252 ms at 2 USD micros. LLMGW measured two model requests at a total
+  of 1,160 nano-USD, below the 40 USD-micro candidate ceiling.
+- AG authorized the single `github.pull.get@1.0.1` invocation under
+  approved version
+  `sha256:732ce73bf47d4346427dc6f346a8e47f3cc9fdb36188b1b52a29b39f49f0bf55`.
+  TG recorded the terminal `blocked` state with policy
+  `application/ticket-tool@1` and evaluation `eval_953b8959e50f1cda32790146`.
+  GR's audit event confirmed the `pre_tool` block for that evaluation. The
+  tool-provider canary received zero tool requests.
+- The comparison showed `ticket-tool-policy` blocked at `pre_tool`, then
+  `read-ticket` denied. Jaeger resolved the candidate trace
+  `01e44886b2081f6067d1a7b603135db0` and span `44fa826fa4423fcf` with
+  `execution.purpose=shadow` and both events. The control resolved
+  separately in trace `1174d749625b36ae78c1048545ebf785`.
+- AR confirmed compute release for both executions. The candidate Run
+  `01a2d13f-56c5-7670-9375-f21ce198caa0` was bound to AR execution
+  `01a2d13f-5798-7df7-a202-4d1669024ebd`. Its sandbox namespace had zero
+  Pods after release.
+
+XP `make verify` and the Chromium comparison acceptance passed. The AR
+and TG Go suites passed, including TG's focused race checks for the GR
+client, invocation service, and MCP transport. The local ARM64 AR image
+index digest was
+`sha256:a6d46e79c3b883f29ab5b6d2c117702575276a97c37d5e19d80695f43d379975`.
+The TG and XP runtime adapter binary digests were
+`sha256:771645f304acb785c31fa7238c24a6f58b29a1ec7ce594345c0cb4d71bf81601`
+and `sha256:42979be14dc682b96fca7e03dfb64aa0f7b785cec216b608fc0ce8bea7bba177`
+respectively. The qualifier exited successfully, removed the disposable
+services, and restored the standing candidate deployment.
 
 ## Browser comparison acceptance
 

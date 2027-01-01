@@ -44,6 +44,7 @@ type TurnOptions struct {
 	WorkspaceWriteFile string
 	Breaker            *TurnBreaker
 	Fallback           *FallbackRoutes
+	ToolDiagnostics    *ToolDiagnostics
 }
 
 type turnAdapter struct {
@@ -54,8 +55,8 @@ type turnAdapter struct {
 }
 
 // NewTurn serves the governed stateless protocol for exactly one purpose and
-// pinned pipeline. Provision the AR profile to enforce the zero-tool grant
-// and isolate the candidate's storage and network before running this handler.
+// pinned pipeline. Provision AR to enforce its tool grant and isolate the
+// candidate's storage and network before running this handler.
 func NewTurn(adapter Options, options TurnOptions) (http.Handler, error) {
 	a, err := New(adapter)
 	if err != nil {
@@ -67,9 +68,17 @@ func NewTurn(adapter Options, options TurnOptions) (http.Handler, error) {
 		return nil, errors.New("invalid governed turn profile")
 	}
 	binding := adapter.Bindings[0]
-	if binding.ToolCalls != 0 || binding.ReplayRecordingDigest != "" ||
+	if binding.ReplayRecordingDigest != "" ||
 		adapter.Token == adapter.Governance.token || adapter.Token == binding.Runtime.token || adapter.Governance.token == binding.Runtime.token {
-		return nil, errors.New("governed turns require zero tools and distinct caller, AG, and AR credentials")
+		return nil, errors.New("governed turns require distinct caller, AG, and AR credentials and live inputs")
+	}
+	if t := options.ToolDiagnostics; t != nil {
+		if options.Purpose != "shadow" || binding.ToolCalls != 1 || options.Fallback != nil ||
+			options.WorkspaceWriteFile != "" || !t.valid() {
+			return nil, errors.New("governed tool diagnostics require one pinned shadow tool and pre-tool policy")
+		}
+	} else if binding.ToolCalls != 0 {
+		return nil, errors.New("governed turns require zero tools unless shadow tool diagnostics are configured")
 	}
 	if options.WorkspaceWriteFile != "" && (options.Purpose != "shadow" || !contracts.ValidWorkspaceFile(options.WorkspaceWriteFile)) {
 		return nil, errors.New("workspace_write_file requires an approved shadow filename")
@@ -139,7 +148,7 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if a.options.WorkspaceWriteFile != "" {
 		requestSchema = contracts.ShadowWorkspace + "Turn"
 	}
-	if a.options.Fallback != nil {
+	if a.options.Fallback != nil || a.options.ToolDiagnostics != nil {
 		requestSchema = contracts.ShadowDiagnostics + "Turn"
 	}
 	doc, err := contracts.Validate(requestSchema, raw)
@@ -246,6 +255,27 @@ func (a *turnAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				attribute.String("model.fallback.reason", fallback.Reason),
 			))
 		}
+	}
+	if pins := a.options.ToolDiagnostics; pins != nil {
+		events, ok := pins.events(result.toolDiagnostics, result.toolCalls)
+		if !ok {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		for _, event := range events {
+			switch event.Kind {
+			case "tool":
+				span.AddEvent("tool.outcome", trace.WithAttributes(
+					attribute.String("tool.id", event.ToolID), attribute.String("tool.outcome", event.Outcome),
+				))
+			case "guardrail":
+				span.AddEvent("guardrail.decision", trace.WithAttributes(
+					attribute.String("guardrail.policy", event.PolicyID), attribute.String("guardrail.stage", event.Stage),
+					attribute.String("guardrail.decision", event.Decision),
+				))
+			}
+		}
+		receipt["diagnostics"] = contracts.ShadowTurnDiagnostics{Events: events}
 	}
 	if result.state == "SUCCEEDED" {
 		receipt["outcome"] = "completed"

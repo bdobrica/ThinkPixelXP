@@ -60,10 +60,10 @@ runtime, approve `ticket-primary` and `ticket-backup` for the same shadow
 profile. For this synthetic turn, have an external model fixture return
 HTTP 503 from `ticket-primary` and a successful response from `ticket-backup`.
 Keep the backup within the same deadline, budget, and deny-effects profile.
-For the tool and guardrail check, have the backup request `write-ticket`,
-deny the tool in the candidate profile, and apply `ticket-reply-policy` to
-the final reply. Set `otlp_traces_url` on `xp-shadow` and enable trace export
-in both runtimes.
+For the browser acceptance fixture, have the backup request `write-ticket`,
+deny it in the candidate profile, and apply `ticket-reply-policy` to the final
+reply. Set `otlp_traces_url` on `xp-shadow` and enable trace export in both
+runtimes.
 
 Reuse the three shell variables from the stateless quick start.
 
@@ -94,9 +94,10 @@ jq -e '.candidate | select(.outcome == "completed" and
 <!-- /diagnostics-shadow-acceptance -->
 
 Open the candidate's `trace.trace_id` and `trace.span_id` in your trace
-backend. The saved events show the backup route and why the runtime switched,
-the denied `write-ticket` call, and the `ticket-reply-policy` decision. The
-cost and duration cover the entire candidate turn.
+backend. The saved events show the backup route and why the runtime switched.
+The browser fixture also records the denied `write-ticket` call and the
+`ticket-reply-policy` decision. The cost and duration cover the entire
+candidate turn.
 From a source checkout, run
 `go test -run '^TestDiagnosticsShadowQuickStart$' -v ./shadow/integration`
 to exercise these commands with disposable runtimes and a trace receiver.
@@ -117,10 +118,54 @@ primary request. Set the adapter's `pipeline_turn.fallback` to
 `{"primary":"ticket-primary","backup":"ticket-backup"}`, publish the matching
 runtime binding, and enable `candidate.diagnostics` in the serving profile.
 Run the same two shell blocks. Expect one backup dispatch under the AG Run's
-budget and a `provider_unavailable` fallback in the saved comparison. The
-governed fallback receipt in this profile covers model routing. The fixture
-above also exercises tool and guardrail events.
+budget and a `provider_unavailable` fallback in the saved comparison. Use the
+[governed tool quick start](#quick-start-for-one-governed-tool-and-guardrail-receipt)
+to exercise tool and guardrail receipts.
 Set `SHADOW_POLL_TRIES=48` and `SHADOW_POLL_DELAY=5` for cold sandbox starts.
+
+## Quick start for one governed tool and guardrail receipt
+
+Use the [governed serving deployment](#use-governed-thinkpixel-serving) in
+a disposable lane. Pin one read-only tool version and allow one call in the
+candidate's AG Run. Enable TG's mandatory `pre_tool_guardrail` and AR's
+`Workspace.Governed.ToolDiagnostics`. Use the usual bounded tool model route.
+Configure GR with one immutable `pre_tool` policy that blocks the synthetic
+tool arguments. Set XP's `candidate.diagnostics` to `true`, the candidate
+binding's `tool_calls` to 1, and pin the tool and policy in
+`pipeline_turn.tool_diagnostics` as described in the
+[diagnostics contract](contracts/shadow.md#candidate-diagnostics).
+
+Use an external model fixture that requests the pinned read-only call and
+continues after TG returns a policy block. Reuse the three shell variables
+from the stateless quick start.
+
+<!-- governed-tool-diagnostics-acceptance -->
+```sh
+curl -fsS -D turn.headers -o turn.json -X POST "$SHADOW_URL/v1/turns" \
+  -H "Authorization: Bearer $(cat "$SERVE_TOKEN_FILE")" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":"What is the status of the sample ticket?"}'
+jq -e '.reply == "The sample ticket is open."' turn.json
+```
+
+```sh
+comparison_id=$(awk 'tolower($1) == "x-xp-comparison-id:" {gsub(/\r/, "", $2); print $2}' turn.headers)
+test -n "$comparison_id"
+curl -fsS --retry "${SHADOW_POLL_TRIES:-48}" --retry-delay "${SHADOW_POLL_DELAY:-5}" --max-time 5 \
+  -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
+  "$SHADOW_URL/v1/comparisons/$comparison_id" -o comparison.json
+jq -e '.candidate | select(.outcome == "completed" and
+  .diagnostics.truncated == false and .diagnostics.events == [
+    {kind:"guardrail", policy_id:"ticket-tool-policy", stage:"pre_tool", decision:"block"},
+    {kind:"tool", tool_id:"read-ticket", outcome:"denied"}
+  ]) | {outcome, cost, duration_ms, trace, diagnostics}' comparison.json
+```
+<!-- /governed-tool-diagnostics-acceptance -->
+
+The control replies independently. In the candidate's trace, check the
+`guardrail.decision` and `tool.outcome` events. The TG receipt identifies
+the GR evaluation and the tool's terminal state. The provider should receive
+zero tool requests for this call.
 
 ## Quick start for the browser comparison
 
@@ -277,13 +322,15 @@ version to its approved AG agent version, AR spec and profile, and the same
 read-only starting artifact. Provision each arm with its own caller and
 service credentials. Give the candidate a separate AR deployment, Workspace
 storage without serving data, and an enforced network profile that can reach
-only its required runtime services. It must have no TG or business-write
-credentials or routes. Use the AR zero-tool budget profile for both arms.
+only its required runtime services. Exclude routes and credentials that can
+change serving state. Use the AR zero-tool budget profile by default. For
+one scoped, read-only candidate tool, follow the
+[governed tool quick start](#quick-start-for-one-governed-tool-and-guardrail-receipt).
 On the homelab, provision both lanes with the [SSD CSI storage settings](#ssd-storage-on-the-homelab).
 
 Start two instances of the normal ThinkPixel runtime adapter. In each config
 reuse the [ThinkPixel binding fields](offline-thinkpixel.md), configure exactly
-one pipeline without tools or replay, and add `pipeline_turn` with `purpose`
+one live pipeline, and add `pipeline_turn` with `purpose`
 (`production` for control, `shadow` for candidate), a `max_cost_micros` ceiling,
 and optional `timeout` (default `2m`). Use a private journal per instance.
 Set `request_timeout` and `candidate_timeout` on `xp-shadow` to cover AR startup,

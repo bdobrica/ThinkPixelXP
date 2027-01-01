@@ -331,9 +331,6 @@ Workspace digests, compute release, and durable evaluation evidence.
       successful reruns are in the [shutdown evidence](docs/evidence/shadow-v1.md#ar-stop-investigation).
       The [live session qualifier](docs/evidence/shadow-v1.md#homelab-session-turn)
       captures guest events before teardown.
-- [ ] Qualify candidate tool and guardrail events with scoped, authoritative
-      receipts. The [homelab fallback check](docs/evidence/shadow-v1.md#homelab-governed-fallback)
-      covers the approved model route and its measured budget.
 
 ---
 
