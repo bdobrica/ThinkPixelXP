@@ -264,8 +264,9 @@ The [protected serving lane](docs/breakers.md#quick-start-for-one-serving-cost-t
 binds one production variant to the shared gate and provides an operator audit.
 The [governed model lane](docs/breakers.md#governed-thinkpixel-lane) adds LLMGW
 reservations and AG Run cancellation for an isolated, zero-tool runtime.
-Deployments still need shared-owner routing for multiple workers and
-operational stream ACLs and consumers.
+The [two-worker quick start](docs/breakers.md#quick-start-for-two-serving-workers-and-operator-resume)
+exercises a shared pause, operator resume and ordered operational delivery.
+Production deployments still provision stream ACLs and durable consumers.
 Distributed accounting, billing reconciliation and policy/retention
 migrations remain follow-up work. Snapshot state changes never clear a gate latch.
 

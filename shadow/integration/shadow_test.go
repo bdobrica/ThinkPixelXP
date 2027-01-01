@@ -267,7 +267,7 @@ func fixtureCredentials(t *testing.T, dir string) func(string) string {
 	}
 }
 
-func quickStartRunner(t *testing.T, dir, url, serveToken, inspectToken string) func(string) string {
+func quickStartRunner(t *testing.T, dir, url, serveToken, inspectToken string, extraEnv ...string) func(string) string {
 	t.Helper()
 	return func(script string) string {
 		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
@@ -275,6 +275,7 @@ func quickStartRunner(t *testing.T, dir, url, serveToken, inspectToken string) f
 		cmd := exec.CommandContext(ctx, "bash", "-ec", strings.TrimPrefix(script, "sh\n"))
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "SHADOW_URL="+url, "SERVE_TOKEN_FILE="+serveToken, "INSPECT_TOKEN_FILE="+inspectToken)
+		cmd.Env = append(cmd.Env, extraEnv...)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("quick start: %v\n%s", err, out)

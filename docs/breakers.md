@@ -92,6 +92,105 @@ Configure the trusted runtime with the XP origin and its dedicated control
 credential to reserve work on the same live turn. Scope that credential to this
 runtime connection. Use TLS outside explicitly enabled literal loopback.
 
+## Quick start for two serving workers and operator resume
+
+Start with the same disposable stateless lane and cost caps as above. Make
+`Summarize the sample ticket.` attempt two calls and `Check the sample ticket.`
+use one 10-micro call and return `The sample ticket is open.` Provision the
+[scoped JetStream stream](#jetstream-delivery) with separate admin credentials.
+Add the following settings inside the owner's existing `breaker` object. Use
+an operator-only resume token distinct from the read-only inspection token.
+
+```json
+{
+  "resume_token_file": "/etc/xp/resume.token",
+  "jetstream": {
+    "url": "tls://nats.example.net:4222",
+    "credentials_file": "/etc/xp/breaker-publisher.creds"
+  }
+}
+```
+
+Provision and start one owner as above. Run two more copies of `xp-shadow`,
+each with its own `XP_SHADOW_CONFIG`, listener and serving token. For example,
+this is worker A's configuration on a disposable loopback network. For worker
+B, change `listen` and `serve_token_file`.
+
+```json
+{
+  "scope": {"organization_id": "org-demo", "project_id": "project-demo", "environment_id": "test"},
+  "listen": "127.0.0.1:8084",
+  "allow_loopback_http": true,
+  "serve_token_file": "/etc/xp/worker-a.token",
+  "protected_owner": {
+    "url": "http://127.0.0.1:8083",
+    "token_file": "/etc/xp/owner-serve.token"
+  }
+}
+```
+
+Both workers target the same owner's `/v1/turns` with the owner's
+subject-bound serving credential. Give that credential only to trusted workers
+for this lane. Keep the runtime callback on the owner origin as above. Only the
+owner opens the assignment and breaker databases and talks to the governed
+runtime. Use HTTPS for cross-host serving. The worker's `request_timeout`
+must cover the owner's request deadline and the network round trip.
+
+Set `WORKER_A_URL`, `WORKER_B_URL`, and `OWNER_URL` to those origins. Set
+`WORKER_A_TOKEN_FILE`, `WORKER_B_TOKEN_FILE`, `INSPECT_TOKEN_FILE`, and
+`RESUME_TOKEN_FILE` to the corresponding credential files. Run both blocks in
+a fresh working directory.
+
+<!-- shared-breaker-acceptance -->
+```sh
+status=$(curl -sS -D trip.headers -o trip.json -w '%{http_code}' \
+  -H "Authorization: Bearer $(cat "$WORKER_A_TOKEN_FILE")" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":"Summarize the sample ticket."}' "$WORKER_A_URL/v1/turns")
+test "$status" = 503
+execution_id=$(awk 'tolower($1) == "x-xp-execution-id:" {gsub(/\r/, "", $2); print $2}' trip.headers)
+test -n "$execution_id"
+printf '%s\n' "$execution_id" > tripped-execution.txt
+
+status=$(curl -sS -o blocked.json -w '%{http_code}' \
+  -H "Authorization: Bearer $(cat "$WORKER_B_TOKEN_FILE")" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":"Check the sample ticket."}' "$WORKER_B_URL/v1/turns")
+test "$status" = 503
+```
+
+```sh
+curl -fsS -H "Authorization: Bearer $(cat "$INSPECT_TOKEN_FILE")" \
+  "$OWNER_URL/v1/breakers/audit" > shared-audit.json
+trip_id=$(jq -er --arg execution "$(cat tripped-execution.txt)" \
+  '.[] | select(.action == "trip" and .reason == "max_cost_per_execution" and .execution_id == $execution) | .event_id' \
+  shared-audit.json)
+jq -n --arg trip "$trip_id" '{schema_version:"1.0.0",trip_id:$trip}' > resume.json
+
+# The preceding trip and pause must reach JetStream before resume can succeed.
+for attempt in 1 2 3 4 5; do
+  status=$(curl -sS -o resume-response.txt -w '%{http_code}' \
+    -H "Authorization: Bearer $(cat "$RESUME_TOKEN_FILE")" \
+    -H 'Content-Type: application/json' --data @resume.json "$OWNER_URL/v1/breakers/resume")
+  if [ "$status" = 204 ]; then break; fi
+  test "$status" = 409
+  sleep 1
+done
+test "$status" = 204
+
+curl -fsS -D resumed.headers -H "Authorization: Bearer $(cat "$WORKER_B_TOKEN_FILE")" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":"Check the sample ticket."}' "$WORKER_B_URL/v1/turns" > resumed.json
+jq -er '.reply | select(. == "The sample ticket is open.")' resumed.json
+```
+<!-- /shared-breaker-acceptance -->
+
+Expect one provider call before resume and one new call after it. Use the
+scoped stream's consumer to inspect `trip`, `pause`, and `resume` in order.
+If resume returns `409` after delivery, reread the audit to check the current
+trip or resolve a previous resume whose response was lost. Resume leaves the
+aborted execution and its charges in the owner store.
+
 ### Governed ThinkPixel lane
 
 Use the [governed turn adapter](shadow.md) with a fresh artifact-backed Session,
@@ -180,11 +279,13 @@ stream-management or operator-resume authority. No stream migration runs implici
 The audit itself is durable in the gate store before any publish. Receivers need
 durable identity/content deduplication and scoped authorization. A remote consumer
 is not the admission authority: every protected exposure still checks the gate.
-The [protected lane](#quick-start-for-one-serving-cost-trip) uses authenticated
-step reservations and a separate operator audit. Operational outbox delivery
-and resume still need deployment integration, along with retention and migration
-of breaker state. Distributed accounting, billing reconciliation and forced
-remote termination remain outside the single-owner adapter.
+On the owner, `breaker.jetstream` accepts `url`, `credentials_file`, `ca_file`,
+`cert_file`, and `key_file` as applicable. `allow_loopback` defaults to `false`.
+Enable it only for `nats://` on literal loopback. `delivery_timeout` defaults to
+`5s` and bounds a drain attempt. `retry_interval` defaults to `1s` after a failed
+attempt. Configure `breaker.resume_token_file` with delivery. The owner drains on
+startup and after committing operational events. If it cannot deliver trip and
+pause, the variant stays paused until delivery and explicit operator resume.
 
 ## Verification
 
@@ -195,5 +296,6 @@ make verify PYTHON=.venv/bin/python
 make verify-nats
 ```
 
-The last command uses a disposable local NATS instance for existing semantic
-evidence and separate breaker-event delivery. See [verification evidence](evidence/breakers-v1.md).
+The last command uses a disposable local NATS instance for semantic evidence and
+the two-worker quick start, including delayed breaker-event delivery. See
+[verification evidence](evidence/breakers-v1.md).

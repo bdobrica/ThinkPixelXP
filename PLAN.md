@@ -502,8 +502,10 @@ The [homelab qualification](docs/evidence/breakers-v1.md#homelab-governed-cost-t
 verified the pre-dispatch retry denial, the AG cancellation, AR compute release,
 and the operator's audit lookup.
 
-Remaining integration work includes routing multiple protected workers to one
-owner and provisioning operational stream ACLs, delivery and operator resume.
+The [shared-owner workflow](docs/breakers.md#quick-start-for-two-serving-workers-and-operator-resume)
+withholds paused work across serving workers and allows the operator to resume
+the exact trip after the ordered trip and pause events reach JetStream.
+Production deployments still provision scoped stream ACLs and durable consumers.
 Distributed reservation coordination, policy migration, retention, billing
 reconciliation and remote process termination remain follow-up work.
 

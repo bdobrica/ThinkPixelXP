@@ -52,6 +52,7 @@ type config struct {
 	Candidate         *runtimeConfig `json:"candidate"`
 	Session           *sessionConfig `json:"session"`
 	Breaker           *breakerConfig `json:"breaker"`
+	ProtectedOwner    *endpoint      `json:"protected_owner"`
 	JournalPath       string         `json:"journal_path"`
 	Listen            string         `json:"listen"`
 	TLSCertFile       string         `json:"tls_cert_file"`
@@ -110,6 +111,14 @@ func loadConfig(path string) (config, error) {
 	if cfg.Breaker != nil && (cfg.Candidate != nil || cfg.Session != nil) {
 		return config{}, errors.New("breaker requires a dedicated stateless serving lane")
 	}
+	if b := cfg.Breaker; b != nil && (b.JetStream == nil) != (b.ResumeTokenFile == "") {
+		return config{}, errors.New("breaker operator resume requires JetStream delivery and a separate resume credential")
+	}
+	if cfg.ProtectedOwner != nil && (cfg.Breaker != nil || cfg.Candidate != nil || cfg.Session != nil ||
+		cfg.Registry != (endpoint{}) || cfg.Control != (runtimeConfig{}) || cfg.InspectTokenFile != "" ||
+		cfg.JournalPath != "" || cfg.OTLPTracesURL != "" || cfg.TraceUIURL != "") {
+		return config{}, errors.New("protected worker needs only its serving credential and the owner connection")
+	}
 	return cfg, nil
 }
 
@@ -150,6 +159,29 @@ func Run(parent context.Context, path string) error {
 	if err != nil {
 		return err
 	}
+	client := &http.Client{Transport: &http.Transport{ForceAttemptHTTP2: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer client.CloseIdleConnections()
+	s := &server{
+		lifetime: ctx, scope: cfg.Scope, serveKey: key(serveToken), session: cfg.Session,
+		requestTimeout: timeout, candidateTimeout: candidateTimeout, client: client,
+	}
+	if cfg.ProtectedOwner != nil {
+		owner, err := serviceURL(cfg.ProtectedOwner.URL, cfg.AllowLoopbackHTTP, false)
+		if err != nil {
+			return err
+		}
+		token, err := loadToken(cfg.ProtectedOwner.TokenFile)
+		if err != nil {
+			return err
+		}
+		if token == serveToken || owner.Host == cfg.Listen {
+			return errors.New("protected worker requires a separate owner listener and credential")
+		}
+		owner.Path = "/v1/turns"
+		s.protectedOwner = &servingOwner{url: owner.String(), token: token}
+		return runHTTP(ctx, cancel, cfg, timeout, s)
+	}
 	registryToken, err := loadToken(cfg.Registry.TokenFile)
 	if err != nil {
 		return err
@@ -168,13 +200,7 @@ func Run(parent context.Context, path string) error {
 		}
 		control.url = strings.TrimSuffix(control.url, "/v1/pipeline-turns") + "/v1/session-turns"
 	}
-	client := &http.Client{Transport: &http.Transport{ForceAttemptHTTP2: true},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	defer client.CloseIdleConnections()
-	s := &server{
-		lifetime: ctx, scope: cfg.Scope, control: control, serveKey: key(serveToken), session: cfg.Session,
-		requestTimeout: timeout, candidateTimeout: candidateTimeout, client: client,
-	}
+	s.control = control
 	if cfg.Breaker != nil {
 		inspectToken, err := loadToken(cfg.InspectTokenFile)
 		if err != nil {
@@ -190,6 +216,13 @@ func Run(parent context.Context, path string) error {
 		}
 		defer closeLane()
 		s.breaker, s.inspectKey = lane, key(inspectToken)
+		if cfg.Breaker.JetStream != nil {
+			stopDelivery, err := s.startBreakerDelivery(ctx, cfg, serveToken, inspectToken, control.token, registryToken)
+			if err != nil {
+				return err
+			}
+			defer stopDelivery()
+		}
 	}
 	if cfg.Candidate != nil {
 		view, err := newComparisonView(cfg.TraceUIURL)
@@ -246,6 +279,10 @@ func Run(parent context.Context, path string) error {
 		_ = provider.Shutdown(ctx)
 	}()
 	s.tracer = provider.Tracer("thinkpixelxp/shadow")
+	return runHTTP(ctx, cancel, cfg, timeout, s)
+}
+
+func runHTTP(ctx context.Context, cancel context.CancelFunc, cfg config, timeout time.Duration, s *server) error {
 	listener := &http.Server{Addr: cfg.Listen, Handler: s, ReadTimeout: timeout,
 		ReadHeaderTimeout: timeout, IdleTimeout: timeout, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
@@ -260,7 +297,8 @@ func Run(parent context.Context, path string) error {
 			_ = listener.Close()
 		}
 	}()
-	if tls {
+	var err error
+	if cfg.TLSCertFile != "" {
 		err = listener.ListenAndServeTLS(cfg.TLSCertFile, cfg.TLSKeyFile)
 	} else {
 		err = listener.ListenAndServe()

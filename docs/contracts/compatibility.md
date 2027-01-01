@@ -104,6 +104,13 @@ The [governed model dispatch](breakers.md#governed-model-dispatch) adds a closed
 The existing protected Turn and Reservation documents, AG Run API, AR execution
 API and LLMGW budgeted model-key contract retain their versions.
 
+The [shared serving owner and operator resume](breakers.md#shared-serving-owner)
+add an opt-in protected media type for the existing stateless Input and a new
+`Resume` definition and endpoint. Existing Turn, Reservation, Policy and Event
+documents retain their wire formats. The same owner opens the existing stores.
+Earlier serving deployments without worker or delivery configuration continue
+to work with their existing credentials and routes.
+
 The [object-storage adapter contract](storage.md) adds a versioned `v1/` physical
 key layout without changing ArtifactReference, semantic evidence or API payloads.
 Directory resolution remains the default; S3 is explicit opt-in. Migration copies

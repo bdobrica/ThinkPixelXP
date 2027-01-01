@@ -77,7 +77,10 @@ The [protected serving lane](docs/contracts/breakers.md#protected-serving-lane)
 retains a production assignment for its credential-bound subject and authorizes
 reservations against that active execution. The runtime calls XP before effects
 and owns the enforcement of conservative bounds and execution cancellation.
-XP's operator audit exposes the persisted trip and pause through a separate role.
+Protected serving workers route to one XP owner using a subject-bound serving
+credential. XP's read-only audit exposes the persisted trip and pause. A separate
+operator credential resumes the current trip after scoped JetStream delivery.
+Runtime callbacks and cooperative cancellation stay on the owner.
 
 The [object-storage contract](docs/contracts/storage.md) adds tenant-scoped,
 content-addressed S3 access behind a replaceable Go port. Artifact locators remain

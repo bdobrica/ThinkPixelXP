@@ -35,6 +35,15 @@
         }
       }
     },
+    "Resume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "trip_id"],
+      "properties": {
+        "schema_version": {"const": "1.0.0"},
+        "trip_id": {"$ref": "urn:thinkpixel:xp:contracts:1.0.0#/$defs/ID"}
+      }
+    },
     "Quantity": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
   }
 }

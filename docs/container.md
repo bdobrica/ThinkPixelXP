@@ -30,7 +30,7 @@ service's listener and TLS before exposing it on a container network.
 - `xp-control` serves the [registry and control plane](control-plane.md).
 - `xp-events` runs the [event backbone](event-backbone.md).
 - `xp-shadow` runs the [shadow serving adapter](shadow.md) and can protect one
-  stateless variant with a [serving circuit breaker](breakers.md#quick-start-for-one-serving-cost-trip).
+  stateless variant behind [serving workers that share a circuit breaker](breakers.md#quick-start-for-two-serving-workers-and-operator-resume).
 - `xp-offline`, `xp-offline-thinkpixel`, `xp-datasets`, `xp-storage`,
   `xp-analytics`, and `xp-statistics` run their corresponding operator workflows.
   See the [offline quick start](offline.md) for request and results mounts.

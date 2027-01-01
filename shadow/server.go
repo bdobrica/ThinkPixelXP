@@ -45,6 +45,8 @@ type server struct {
 	control, candidate               runtime
 	session                          *sessionConfig
 	breaker                          *breakerLane
+	protectedOwner                   *servingOwner
+	resumeKey                        *[32]byte
 	serveKey, inspectKey             [32]byte
 	requestTimeout, candidateTimeout time.Duration
 	tracer                           trace.Tracer
@@ -91,6 +93,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.breaker.audit(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/breakers/resume" && s.resumeKey != nil:
+		if !authorized(r, *s.resumeKey) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		s.breaker.resume(w, r)
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/comparisons/") && s.journal != nil:
 		if !authorized(r, s.inspectKey) {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -114,13 +122,18 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.session != nil {
 		inputSchema = sessionSchema + "Input"
 	}
-	if err != nil || !jsonContent(r.Header) || !decode(inputSchema, raw, &input) || strings.TrimSpace(input.Input) == "" {
+	acceptedContent := jsonContent(r.Header) || s.breaker != nil && hasMediaType(r.Header, protectedTurnMediaType)
+	if err != nil || !acceptedContent || !decode(inputSchema, raw, &input) || strings.TrimSpace(input.Input) == "" {
 		http.Error(w, "invalid turn input", http.StatusBadRequest)
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
 	defer cancel()
+	if s.protectedOwner != nil {
+		s.protectedOwner.forward(ctx, s.client, w, raw)
+		return
+	}
 	req := s.newTurn(ctx, s.control, "production", "runtime_authorized", input.Input)
 	var protected *protectedExecution
 	if s.breaker != nil {

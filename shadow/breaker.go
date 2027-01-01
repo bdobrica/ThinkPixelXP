@@ -23,14 +23,16 @@ import (
 const breakerServingSchema = "urn:thinkpixel:xp:breakers-serving:1.0.0#/$defs/"
 
 type breakerConfig struct {
-	PolicyFile      string `json:"policy_file"`
-	SnapshotFile    string `json:"snapshot_file"`
-	EligibilityFile string `json:"eligibility_file"`
-	AssignmentPath  string `json:"assignment_path"`
-	StorePath       string `json:"store_path"`
-	MaxRecords      int    `json:"max_records"`
-	RuntimeActor    string `json:"runtime_actor_id"`
-	OperatorActor   string `json:"operator_actor_id"`
+	PolicyFile      string                  `json:"policy_file"`
+	SnapshotFile    string                  `json:"snapshot_file"`
+	EligibilityFile string                  `json:"eligibility_file"`
+	AssignmentPath  string                  `json:"assignment_path"`
+	StorePath       string                  `json:"store_path"`
+	MaxRecords      int                     `json:"max_records"`
+	RuntimeActor    string                  `json:"runtime_actor_id"`
+	OperatorActor   string                  `json:"operator_actor_id"`
+	ResumeTokenFile string                  `json:"resume_token_file"`
+	JetStream       *breakerJetStreamConfig `json:"jetstream"`
 }
 
 type protectedTurn struct {
@@ -59,8 +61,8 @@ type breakerLane struct {
 }
 
 type breakerPrincipal struct {
-	run      *protectedExecution
-	operator bool
+	run            *protectedExecution
+	operatorAction string
 }
 
 type breakerPrincipalKey struct{}
@@ -184,7 +186,7 @@ func (b *breakerLane) matches(a xp.Assignment) bool {
 func (b *breakerLane) Authorize(ctx context.Context, policy breakers.Policy, action string, req breakers.Request) (string, error) {
 	principal, _ := ctx.Value(breakerPrincipalKey{}).(breakerPrincipal)
 	if policy == b.policy && ctx.Err() == nil {
-		if action == "audit" && principal.operator {
+		if (action == "audit" || action == "resume") && principal.operatorAction == action {
 			return b.operatorActor, nil
 		}
 		if run := principal.run; action == "reserve" && run != nil && run.ctx.Err() == nil &&
@@ -259,7 +261,7 @@ func (b *breakerLane) reserveStep(w http.ResponseWriter, r *http.Request) {
 }
 
 func (b *breakerLane) audit(w http.ResponseWriter, r *http.Request) {
-	ctx := context.WithValue(r.Context(), breakerPrincipalKey{}, breakerPrincipal{operator: true})
+	ctx := context.WithValue(r.Context(), breakerPrincipalKey{}, breakerPrincipal{operatorAction: "audit"})
 	events, err := b.engine.Audit(ctx)
 	if err != nil {
 		http.Error(w, "breaker audit unavailable", http.StatusServiceUnavailable)
@@ -267,4 +269,37 @@ func (b *breakerLane) audit(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(events)
+}
+
+func (b *breakerLane) resume(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		TripID string `json:"trip_id"`
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil || !jsonContent(r.Header) || !decode(breakerServingSchema+"Resume", raw, &request) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := context.WithValue(r.Context(), breakerPrincipalKey{}, breakerPrincipal{operatorAction: "resume"})
+	err = b.engine.Resume(ctx, request.TripID)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, breakers.ErrConflict):
+		http.Error(w, "trip is not current or audit delivery is pending", http.StatusConflict)
+	default:
+		http.Error(w, "breaker resume unavailable", http.StatusServiceUnavailable)
+	}
+}
+
+// Abort repeats the owner-side cancellation before publication. If the run
+// already ended or the owner restarted, there is no local turn left to cancel.
+func (b *breakerLane) Abort(_ context.Context, event breakers.Event) error {
+	if event.Scope != b.policy.Scope || event.Action != "trip" {
+		return breakers.ErrInvalid
+	}
+	if value, ok := b.active.Load(event.ExecutionID); ok {
+		value.(*protectedExecution).cancel(breakers.ErrDenied)
+	}
+	return nil
 }

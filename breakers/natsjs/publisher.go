@@ -23,8 +23,9 @@ func Stream(scope xp.Scope) string {
 }
 
 type Publisher struct {
-	JS    jetstream.JetStream
-	Scope xp.Scope
+	JS      jetstream.JetStream
+	Scope   xp.Scope
+	Timeout time.Duration
 }
 
 func (p Publisher) Publish(ctx context.Context, e breakers.Event) error {
@@ -38,7 +39,11 @@ func (p Publisher) Publish(ctx context.Context, e breakers.Event) error {
 	if _, err = contracts.Validate(breakers.Schema+"Event", b); err != nil {
 		return breakers.ErrInvalid
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	timeout := p.Timeout
+	if timeout == 0 {
+		timeout = 5 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	ack, err := p.JS.Publish(ctx, Subject(p.Scope), b, jetstream.WithMsgID(fmt.Sprintf("%s:%s:%x", Stream(p.Scope), e.EventID, sha256.Sum256(b))), jetstream.WithExpectStream(Stream(p.Scope)), jetstream.WithRetryAttempts(0))
 	if err != nil || ack == nil || ack.Stream != Stream(p.Scope) {

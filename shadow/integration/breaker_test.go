@@ -2,6 +2,7 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -14,7 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go/jetstream"
+
+	connection "thinkpixelxp/backbone/natsjs"
 	"thinkpixelxp/breakers"
+	breakernats "thinkpixelxp/breakers/natsjs"
 	"thinkpixelxp/contracts"
 	"thinkpixelxp/objectstore"
 	xp "thinkpixelxp/sdk/go/assignment"
@@ -22,12 +27,25 @@ import (
 )
 
 func TestServingBreakerQuickStart(t *testing.T) {
+	testServingBreaker(t, "")
+}
+
+func TestSharedServingBreakerQuickStart(t *testing.T) {
+	url := os.Getenv("XP_TEST_NATS_URL")
+	if url == "" {
+		t.Skip("make verify-nats supplies a disposable broker")
+	}
+	testServingBreaker(t, url)
+}
+
+func testServingBreaker(t *testing.T, natsURL string) {
+	t.Helper()
 	dir := t.TempDir()
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocks := quickStart(t, filepath.Join(root, "docs/breakers.md"), "breaker-acceptance")
+	guide := filepath.Join(root, "docs/breakers.md")
 	scope := xp.Scope{OrganizationID: "org-demo", ProjectID: "project-demo", EnvironmentID: "test"}
 	subject := xp.Subject{Unit: "user", SubjectID: "user-001"}
 	pipeline := xp.PipelineReference{PipelineID: "support", PipelineVersion: 1}
@@ -124,8 +142,10 @@ func TestServingBreakerQuickStart(t *testing.T) {
 			MaxCost  uint64               `json:"max_cost_micros"`
 		}
 		payload, _ := json.Marshal(turn)
+		checkOnly := turn["input"] == "Check the sample ticket." && natsURL != ""
 		if json.Unmarshal(payload, &pin) != nil || pin.Scope != scope || pin.Pipeline != pipeline || pin.MaxCost != 40 ||
-			turn["manifest_digest"] != objectstore.Digest(manifestBody) || turn["input"] != "Summarize the sample ticket." {
+			turn["manifest_digest"] != objectstore.Digest(manifestBody) ||
+			!checkOnly && turn["input"] != "Summarize the sample ticket." {
 			t.Error("runtime rejected the independent lane binding")
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -136,10 +156,15 @@ func TestServingBreakerQuickStart(t *testing.T) {
 		// The fixture provider charges one micro per output token. Bind each
 		// reservation to the output ceiling sent to the provider.
 		var reserved int64
-		for _, step := range []struct {
+		steps := []struct {
 			id          string
 			outputLimit int64
-		}{{"first-model", 10}, {"second-model", 15}} {
+		}{{"first-model", 10}, {"second-model", 15}}
+		if checkOnly {
+			steps = steps[:1]
+		}
+		var reply []byte
+		for _, step := range steps {
 			run.attempts++
 			reserved += step.outputLimit
 			if uint64(reserved) > pin.MaxCost {
@@ -175,20 +200,42 @@ func TestServingBreakerQuickStart(t *testing.T) {
 				t.Error("provider call failed after admission")
 				return
 			}
-			_, _ = io.Copy(io.Discard, res.Body)
+			reply, err = io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.StatusCode != http.StatusOK {
+			if err != nil || res.StatusCode != http.StatusOK {
 				t.Error("fixture provider rejected the admitted call")
 				return
 			}
 		}
-		t.Error("both model calls reached the provider")
+		if !checkOnly {
+			t.Error("both model calls reached the provider")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"schema_version": turn["schema_version"], "execution_purpose": turn["execution_purpose"],
+			"execution_id": run.id, "scope": scope, "pipeline": pipeline, "manifest_digest": turn["manifest_digest"],
+			"outcome": "completed", "reply": string(reply), "cost": map[string]any{"currency": "USD", "micros": reserved},
+			"duration_ms": 1,
+		})
 	}))
 	defer runtime.Close()
 
 	credential := fixtureCredentials(t, dir)
 	serveFile, inspectFile := credential("serve"), credential("inspect")
 	assignmentPath := filepath.Join(dir, "assignments.db")
+	storePath := filepath.Join(dir, "breaker.db")
+	breakerConfig := map[string]any{
+		"policy_file": policyFile, "snapshot_file": snapshotFile, "eligibility_file": subjectFile,
+		"assignment_path": assignmentPath, "store_path": storePath,
+		"runtime_actor_id": "serving-runtime", "operator_actor_id": "xp-operator",
+	}
+	var resumeFile string
+	if natsURL != "" {
+		resumeFile = credential("resume")
+		breakerConfig["resume_token_file"] = resumeFile
+		breakerConfig["jetstream"] = map[string]any{"url": natsURL, "allow_loopback": true}
+	}
 	config, _ := write("serving.json", map[string]any{
 		"scope": scope, "listen": listen, "allow_loopback_http": true,
 		"serve_token_file": serveFile, "inspect_token_file": inspectFile,
@@ -196,11 +243,7 @@ func TestServingBreakerQuickStart(t *testing.T) {
 		"control": map[string]any{
 			"url": runtime.URL, "token_file": credential("runtime"), "pipeline": pipeline, "max_cost_micros": 40,
 		},
-		"breaker": map[string]any{
-			"policy_file": policyFile, "snapshot_file": snapshotFile, "eligibility_file": subjectFile,
-			"assignment_path": assignmentPath, "store_path": filepath.Join(dir, "breaker.db"),
-			"runtime_actor_id": "serving-runtime", "operator_actor_id": "xp-operator",
-		},
+		"breaker": breakerConfig,
 	})
 	build := exec.CommandContext(t.Context(), "go", "build", "-o", dir, "./cmd/xp-shadow")
 	build.Dir = root
@@ -214,6 +257,56 @@ func TestServingBreakerQuickStart(t *testing.T) {
 		t.Fatalf("provision breaker: %v\n%s", err, out)
 	}
 
+	if natsURL != "" {
+		blocks := quickStart(t, guide, "shared-breaker-acceptance")
+		owner := breakerWorker{url: xpURL, tokenFile: serveFile, env: env}
+		worker := func(name string) breakerWorker {
+			listen := localListen(t)
+			tokenFile := credential(name)
+			configFile, _ := write(name+".json", map[string]any{
+				"scope": scope, "listen": listen, "allow_loopback_http": true, "serve_token_file": tokenFile,
+				"protected_owner": map[string]string{"url": xpURL, "token_file": serveFile},
+			})
+			return breakerWorker{url: "http://" + listen, tokenFile: tokenFile, env: "XP_SHADOW_CONFIG=" + configFile}
+		}
+		a, b := worker("worker-a"), worker("worker-b")
+		var abortedID, newID string
+		t.Run("TripAndResume", func(t *testing.T) {
+			startService(t, binary, owner.url, owner.env)
+			startService(t, binary, a.url, a.env)
+			startService(t, binary, b.url, b.env)
+			abortedID, newID = runSharedBreaker(t, blocks, dir, natsURL, scope, owner, a, b, inspectFile, resumeFile, &runtimeCalls, &providerCalls)
+			select {
+			case receipt := <-stopped:
+				if receipt.id != abortedID || receipt.attempts != 2 || !receipt.cancelled {
+					t.Fatalf("owner did not cancel the original turn: %+v", receipt)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("runtime did not stop")
+			}
+		})
+		if t.Failed() {
+			return
+		}
+		store, err := breakers.Open(storePath, policy, 10000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		if err := store.Update(t.Context(), func(state *breakers.State) error {
+			old, next := state.Executions[abortedID], state.Executions[newID]
+			if !old.Aborted || old.Total.Cost != 10 || next.Aborted || next.Total.Cost != 10 ||
+				old.AssignmentID == "" || next.AssignmentID != old.AssignmentID || state.Paused {
+				t.Error("resume did not preserve the aborted execution, spend and assignment")
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	blocks := quickStart(t, guide, "breaker-acceptance")
 	var events []breakers.Event
 	t.Run("ServeAndInspect", func(t *testing.T) {
 		startService(t, binary, xpURL, env)
@@ -288,4 +381,124 @@ func TestServingBreakerQuickStart(t *testing.T) {
 			t.Fatal("the paused variant accepted new work")
 		}
 	})
+}
+
+type breakerWorker struct {
+	url, tokenFile, env string
+}
+
+func runSharedBreaker(t *testing.T, blocks [2]string, dir, natsURL string, scope xp.Scope,
+	owner, a, b breakerWorker, inspectFile, resumeFile string, runtimeCalls, providerCalls *atomic.Int32,
+) (string, string) {
+	t.Helper()
+	run := quickStartRunner(t, dir, owner.url, owner.tokenFile, inspectFile,
+		"OWNER_URL="+owner.url, "WORKER_A_URL="+a.url, "WORKER_B_URL="+b.url,
+		"WORKER_A_TOKEN_FILE="+a.tokenFile, "WORKER_B_TOKEN_FILE="+b.tokenFile, "RESUME_TOKEN_FILE="+resumeFile)
+	run(blocks[0])
+	if runtimeCalls.Load() != 1 || providerCalls.Load() != 1 {
+		t.Fatal("paused work reached the runtime or provider through worker B")
+	}
+	aborted := strings.TrimSpace(string(read(t, filepath.Join(dir, "tripped-execution.txt"))))
+	request := func(method, url, credential string, body []byte, want int) []byte {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+credential)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		got, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != want {
+			t.Fatalf("%s %s: got %d, want %d: %s (%v)", method, req.URL.Path, res.StatusCode, want, got, err)
+		}
+		return got
+	}
+	auditURL := owner.url + "/v1/breakers/audit"
+	resumeURL := owner.url + "/v1/breakers/resume"
+	inspectToken, resumeToken := string(read(t, inspectFile)), string(read(t, resumeFile))
+	var audit []breakers.Event
+	if err := json.Unmarshal(request(http.MethodGet, auditURL, inspectToken, nil, 200), &audit); err != nil ||
+		len(audit) != 2 || audit[0].Action != "trip" || audit[0].ExecutionID != aborted || audit[1].Action != "pause" {
+		t.Fatalf("expected the tripped execution and pause: %+v (%v)", audit, err)
+	}
+	resume, _ := json.Marshal(map[string]string{"schema_version": "1.0.0", "trip_id": audit[0].EventID})
+	for _, token := range []string{string(read(t, owner.tokenFile)), inspectToken, "fixture-runtime"} {
+		request(http.MethodPost, resumeURL, token, resume, 401)
+	}
+	request(http.MethodGet, auditURL, resumeToken, nil, 401)
+	request(http.MethodPost, a.url+"/v1/breakers/resume", resumeToken, resume, 404)
+	request(http.MethodPost, resumeURL, resumeToken, []byte(`{"schema_version":"2.0.0","trip_id":"invalid"}`), 400)
+	request(http.MethodPost, resumeURL, resumeToken, resume, 409)
+
+	// An absent stream leaves the outbox pending and prevents even the authorized
+	// operator from resuming. Provision it externally to let the owner retry.
+	nc, err := connection.Connect(connection.ConnectionOptions{URL: natsURL, AllowLoopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	js, err := jetstream.New(nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	streamConfig := connection.StreamConfig(scope, 1, 1<<20)
+	streamConfig.Name = breakernats.Stream(scope)
+	streamConfig.Subjects = []string{breakernats.Subject(scope)}
+	stream, err := js.CreateStream(ctx, streamConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, func() bool {
+		info, err := stream.Info(ctx)
+		return err == nil && info.State.Msgs == 2
+	})
+	request(http.MethodPost, resumeURL, resumeToken, []byte(`{"schema_version":"1.0.0","trip_id":"stale"}`), 409)
+	run(blocks[1])
+	if runtimeCalls.Load() != 2 || providerCalls.Load() != 2 {
+		t.Fatal("expected exactly one new provider call after resume")
+	}
+	request(http.MethodPost, resumeURL, resumeToken, resume, 409)
+	oldReservation, _ := json.Marshal(map[string]any{
+		"schema_version": "1.0.0", "execution_id": aborted, "step_id": "first-model",
+		"usage": breakers.Usage{Cost: 10, Tokens: 32, AgentTurns: 1},
+	})
+	request(http.MethodPost, owner.url+"/v1/breakers/reservations", "fixture-runtime", oldReservation, 403)
+	if err := json.Unmarshal(request(http.MethodGet, auditURL, inspectToken, nil, 200), &audit); err != nil || len(audit) != 3 ||
+		audit[2].Action != "resume" || audit[2].ActorID != "xp-operator" {
+		t.Fatalf("expected an operator resume after the trip and pause: %+v (%v)", audit, err)
+	}
+	until(t, func() bool {
+		info, err := stream.Info(ctx)
+		return err == nil && info.State.Msgs == 3
+	})
+	for index, event := range audit {
+		msg, err := stream.GetMsg(ctx, uint64(index+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var delivered breakers.Event
+		if err := json.Unmarshal(msg.Data, &delivered); err != nil || delivered != event || msg.Subject != breakernats.Subject(scope) {
+			t.Fatalf("stream message %d differs from owner audit: %+v (%v)", index+1, delivered, err)
+		}
+	}
+	for line := range strings.SplitSeq(string(read(t, filepath.Join(dir, "resumed.headers"))), "\n") {
+		name, value, found := strings.Cut(line, ":")
+		if found && strings.EqualFold(name, "X-XP-Execution-ID") {
+			id := strings.TrimSpace(value)
+			if id != "" && id != aborted {
+				return aborted, id
+			}
+		}
+	}
+	t.Fatal("the resumed turn needs its own execution ID")
+	return "", ""
 }

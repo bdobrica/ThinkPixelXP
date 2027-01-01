@@ -137,9 +137,40 @@ the response includes `X-XP-Execution-ID`. A separately authenticated
 array. The audit includes the execution and assignment IDs on the trip event.
 The serving and runtime credentials have no audit access.
 
-This adapter uses synchronous context cancellation and retains the trip/pause
-outbox for operational delivery. JetStream delivery and operator resume require
-a separate deployment integration.
+### Shared serving owner
+
+In the opt-in `protected_owner` worker configuration, the worker authenticates
+the normal `POST /v1/turns` call and forwards only the stateless Input to the
+configured owner. Workers for this lane use the owner's dedicated subject-bound
+serving credential. The forwarding request uses
+`application/vnd.thinkpixel.xp.protected-turn.v1+json` on that same endpoint.
+An owner accepts this media type only with its breaker enabled. Older servers
+and servers without a gate reject it before runtime dispatch. Direct calls to
+the owner with `application/json` remain supported. Forwarded work requires an
+available protected owner.
+
+The owner verifies the original assignment and dispatches the existing protected
+Turn. Only the owner holds the breaker store and serves runtime callbacks,
+inspection and resume. Runtime reservations retain their existing credential.
+Use trusted configuration and isolate credentials by subject and scope. For a
+protected request, the worker preserves the owner's execution ID and reports
+HTTP 503 when the owner is unavailable.
+
+### Operator resume and delivery
+
+When JetStream and a dedicated resume credential are configured on the owner,
+`POST /v1/breakers/resume` accepts the serving release's `Resume` document as
+`application/json`. Its `trip_id` is the `event_id` of the current `trip`
+in the owner's audit. The configured operator actor is recorded in the resume
+event. Use the dedicated credentials to authorize inspection and resume
+separately. A request returns HTTP 204
+after the durable resume transaction, HTTP 409 for a stale trip, an already
+applied resume or undelivered preceding events, HTTP 400 for an invalid document,
+HTTP 401 for a wrong credential, and HTTP 503 on a gate failure. The owner
+publishes the resume event asynchronously after committing it. It retains
+pending events for delivery and retries in audit order after broker failure or
+owner restart. Cancellation targets the owner's active execution context before
+trip publication. The runtime still owns enforcement and remote cleanup.
 
 ## Governed model dispatch
 

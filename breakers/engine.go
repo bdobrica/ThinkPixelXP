@@ -18,6 +18,7 @@ type Engine struct {
 	auth       Authorizer
 	clock      func() time.Time
 	deliveryMu sync.Mutex
+	ready      chan struct{}
 }
 
 func validatePolicy(p Policy) error {
@@ -31,7 +32,18 @@ func New(repo Repository, p Policy, auth Authorizer, clock func() time.Time) (*E
 	if repo == nil || auth == nil || clock == nil || validatePolicy(p) != nil {
 		return nil, ErrInvalid
 	}
-	return &Engine{repo: repo, policy: p, auth: auth, clock: clock}, nil
+	return &Engine{repo: repo, policy: p, auth: auth, clock: clock, ready: make(chan struct{}, 1)}, nil
+}
+
+// DeliveryReady wakes the single delivery worker after a committed outbox
+// change. The worker must also drain on startup and retry failed delivery.
+func (e *Engine) DeliveryReady() <-chan struct{} { return e.ready }
+
+func (e *Engine) notifyDelivery() {
+	select {
+	case e.ready <- struct{}{}:
+	default:
+	}
 }
 func (e *Engine) actor(ctx context.Context, action string, r Request) (string, error) {
 	a, err := e.auth.Authorize(ctx, e.policy, action, r)
@@ -85,7 +97,7 @@ func (e *Engine) Reserve(ctx context.Context, r Request) error {
 	if err != nil {
 		return err
 	}
-	allowed := false
+	allowed, tripped := false, false
 	err = e.update(ctx, func(s *State, now time.Time) error {
 		x, exists := s.Executions[r.ExecutionID]
 		if exists && x.AssignmentID != r.AssignmentID {
@@ -132,6 +144,7 @@ func (e *Engine) Reserve(ctx context.Context, r Request) error {
 			}
 		}
 		if reason != "" {
+			tripped = true
 			x.Aborted = true
 			s.Paused = true
 			trip := e.event(s, now, "trip", reason, actor, r)
@@ -154,6 +167,9 @@ func (e *Engine) Reserve(ctx context.Context, r Request) error {
 	if err != nil {
 		return err
 	}
+	if tripped {
+		e.notifyDelivery()
+	}
 	if !allowed {
 		return ErrDenied
 	}
@@ -169,7 +185,7 @@ func (e *Engine) Resume(ctx context.Context, expectedTrip string) error {
 	}
 	e.deliveryMu.Lock()
 	defer e.deliveryMu.Unlock()
-	return e.update(ctx, func(s *State, now time.Time) error {
+	err = e.update(ctx, func(s *State, now time.Time) error {
 		if !s.Paused || s.PauseID != expectedTrip || s.Delivered != len(s.Audit) {
 			return ErrConflict
 		}
@@ -177,6 +193,10 @@ func (e *Engine) Resume(ctx context.Context, expectedTrip string) error {
 		e.event(s, now, "resume", "operator_resume", actor, Request{})
 		return nil
 	})
+	if err == nil {
+		e.notifyDelivery()
+	}
+	return err
 }
 
 // Drain retries in order. Abort happens before trip publication. A lost response

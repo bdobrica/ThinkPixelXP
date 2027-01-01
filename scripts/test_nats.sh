@@ -16,3 +16,5 @@ if [[ ! "$test_port" =~ ^[0-9]+$ ]]; then
 fi
 XP_TEST_NATS_URL="nats://127.0.0.1:$test_port" \
   go test -race -count=1 -v ./backbone/natsjs ./breakers/natsjs
+XP_TEST_NATS_URL="nats://127.0.0.1:$test_port" \
+  go test -race -count=1 -run '^TestSharedServingBreakerQuickStart$' -v ./shadow/integration

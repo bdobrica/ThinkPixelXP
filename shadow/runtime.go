@@ -161,8 +161,12 @@ func decode(schemaID string, raw []byte, target any) bool {
 }
 
 func jsonContent(h http.Header) bool {
+	return hasMediaType(h, "application/json")
+}
+
+func hasMediaType(h http.Header, expected string) bool {
 	media, _, err := mime.ParseMediaType(h.Get("Content-Type"))
-	return err == nil && media == "application/json"
+	return err == nil && media == expected
 }
 
 func (s *server) execute(ctx context.Context, req turn, target runtime, session *sessionTurn) (terminal, *telemetry.TraceCorrelation, bool) {

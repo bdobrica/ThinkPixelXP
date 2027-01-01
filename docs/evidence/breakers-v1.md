@@ -113,3 +113,28 @@ digests.
 ThinkPixelXP `make verify` and ThinkPixelLLMGW `make verify-go` passed.
 Cleanup removed the disposable gateway and registry resources and restored the
 prior AR route.
+
+## Shared serving workers and operator resume
+
+On 2027-01-01, `make verify-nats` ran the [two-worker quick start](../breakers.md#quick-start-for-two-serving-workers-and-operator-resume)
+verbatim against three production `xp-shadow` processes and disposable JetStream.
+Only the owner opened the assignment and breaker stores. The registry, runtime,
+provider and all credentials were external fixtures.
+
+- Worker A's turn reserved 10 USD micros and reached the provider once. The
+  next 15-micro attempt exceeded the 20-micro execution cap. The owner canceled
+  the turn and returned its execution ID with HTTP 503. Worker B also returned
+  HTTP 503 while paused and sent no work to the runtime or provider.
+- The owner refused resume before the stream existed. Once the stream was
+  provisioned, the outbox retried the retained trip and pause. Serving, runtime,
+  and inspection credentials could not resume. The operator's stale and repeated
+  trips were rejected, and the current trip resumed with HTTP 204.
+- Worker B's next turn returned the expected reply after one new provider call.
+  Replaying an old reservation was denied. The owner store retained the original
+  abort and spend, and the new execution retained the same assignment.
+- The real scoped stream contained three messages matching the saved audit, in
+  `trip`, `pause`, `resume` order. The broker and all lane processes were disposable.
+
+`make verify` also passed, including the original single-owner serving quick
+start. Production stream ACLs, consumer deployment, and a multi-worker homelab
+rollout remain deployment work.
