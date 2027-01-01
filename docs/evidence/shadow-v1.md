@@ -287,7 +287,40 @@ closure, and then the harness reaped with exit code zero. AR confirmed
 compute release. The capture records the ordering of events and leaves
 the cause of the unconfirmed STOP open.
 
-All seven workloads stayed ready on the new image digests. The live serving
-smoke did not complete successfully. The operator host retains filtered
-guest lifecycle records under
+All seven workloads stayed ready on the new image digests. The deployment-day
+smoke remained open until the [SSD CSI recovery](#ssd-csi-recovery).
+The operator host retains filtered guest lifecycle records under
 `~/.local/state/thinkpixel-xp-phase6/release-v0.1.0-rc.3-smoke/`.
+
+### SSD CSI recovery
+
+Removed three ownerless terminal Kata diagnostic pods from the old exercise.
+The next smoke still hit `HARNESS_STOP_UNCONFIRMED` in control execution
+`01a2cefd-dfc7-7ca4-aad7-436f4efc6216`, with confirmed compute release.
+The guest exited with code zero, and cleanup took 7.862 seconds after the
+supervisor observed that exit. On the Kata worker, a small-file flush probe
+recorded a maximum of 3,920 ms on the USB backing path and 0.08 ms on the SSD.
+
+The two isolated XP lanes now provision fresh Workspace and vendor-state PVCs
+through `zfs-local` and use `xp-shadow-scratch-ssd` for their Pod-owned scratch.
+Both classes use `org.democratic-csi.local`. Workspace and vendor state use
+the `Retain` policy. Scratch uses `Delete`.
+
+Comparison `TFQKUEHKLZINO4YVVIDWSCI2RC` passed through the normal serving
+endpoint on the published release images with both arms on SSD CSI.
+The control replied in 43.792 seconds including provisioning. The candidate
+was still pending when the reply arrived. Both executions completed, confirmed
+compute release, and resolved to separate Jaeger traces.
+
+| Arm | Cost (USD micros) | Runtime (ms) | Exit to cleanup (ms) | Jaeger trace ID |
+| --- | ---: | ---: | ---: | --- |
+| Control | 130 | 3,547 | 96 | `4becd12e42879c673dcc758baa1d5a23` |
+| Candidate | 130 | 3,736 | 97 | `bd83e3d8c215e381ad8eff41b5c97094` |
+
+Both command ledgers recorded acknowledged START, EXECUTE and STOP. Both
+scratch PVs were reclaimed, and the scoped SSD Workspace and vendor-state
+volumes remained bound. The operator host retains the comparison, CSI bindings
+and filtered guest lifecycle under
+`~/.local/state/thinkpixel-xp-phase6/release-v0.1.0-rc.3-smoke/ssd-comparison-20270101T021208Z/`.
+This closes the release rollout smoke check. The workspace-write profile
+has its own qualification in the [backlog](../../TODO.md#p1--shadow-execution).

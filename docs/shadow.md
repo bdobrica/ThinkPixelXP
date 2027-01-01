@@ -174,6 +174,7 @@ service credentials. Give the candidate a separate AR deployment, Workspace
 storage without serving data, and an enforced network profile that can reach
 only its required runtime services. It must have no TG or business-write
 credentials or routes. Use the AR zero-tool budget profile for both arms.
+On the homelab, provision both lanes with the [SSD CSI storage settings](#ssd-storage-on-the-homelab).
 
 Start two instances of the normal ThinkPixel runtime adapter. In each config
 reuse the [ThinkPixel binding fields](offline-thinkpixel.md), configure exactly
@@ -202,6 +203,31 @@ same trace. Duration is the interval between AR's started and terminal events,
 rounded up to milliseconds. Cost comes from AR's terminal model usage. The
 adapter confirms compute release before reporting a terminal result. Manage
 retention of Sessions and their independent Workspaces in AR.
+
+### SSD storage on the homelab
+
+Use the Democratic CSI local ZFS driver on the Kata worker. The two
+StorageClasses use `WaitForFirstConsumer` so their volumes follow the
+scheduled sandbox on that worker.
+
+```sh
+kubectl get storageclass zfs-local xp-shadow-scratch-ssd \
+  -o custom-columns=NAME:.metadata.name,DRIVER:.provisioner,BINDING:.volumeBindingMode,RECLAIM:.reclaimPolicy
+kubectl get storageclass zfs-local -o jsonpath='{.metadata.uid}{"\n"}'
+```
+
+In the protected AR Workspace configuration, set `StorageClass` to
+`zfs-local`, `StorageClassUID` to the returned UID, and
+`StorageProvisioner` to `org.democratic-csi.local`. This class retains
+the candidate Workspace and vendor state for scoped inspection.
+
+In the approved `local-sessions.json` implementation and the listener's
+`Execution.Template`, set `scratch_storage_class` to
+`xp-shadow-scratch-ssd`. For a new homelab installation, create this class
+with the `zfs-local` driver, ZFS filesystem parameters and binding mode,
+and set its reclaim policy to `Delete`. This releases scratch storage with
+the sandbox. Start each comparison in fresh Sessions and check the bound
+PV's `spec.csi.driver` when qualifying the lane.
 
 ## Configuration
 
