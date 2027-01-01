@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>Offline A/B comparison · {{.Run}}</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: #172622;
+      --muted: #4a6259;
+      --background: #f3f7f5;
+      --surface: #fff;
+      --accent: #e4f0e9;
+      --line: #c9d8d0;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #eaf5ee;
+        --muted: #b6c8bf;
+        --background: #131d19;
+        --surface: #1c2924;
+        --accent: #233930;
+        --line: #475b51;
+      }
+    }
+    body { margin: 0; color: var(--ink); background: var(--background); }
+    main { max-width: 62rem; margin: auto; padding: clamp(1rem, 5vw, 3rem); }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.15; margin: 0 0 .65rem; }
+    p { margin: .25rem 0; color: var(--muted); overflow-wrap: anywhere; }
+    table { width: 100%; background: var(--surface); border-collapse: collapse; table-layout: fixed; margin: 1.75rem 0; }
+    caption { font-weight: 650; text-align: left; padding-block-end: .45rem; }
+    th, td { padding: .65rem clamp(.35rem, 2vw, 1rem); text-align: left; border: 1px solid var(--line); overflow-wrap: anywhere; }
+    thead th { background: var(--accent); }
+    th:first-child { width: 24%; }
+    tbody th { font-weight: 600; }
+    code { font-size: .92em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Offline A/B comparison</h1>
+    <p>Run <strong>{{.Run}}</strong> · Scenario <code>{{.Scenario}}</code></p>
+    {{if .Scope.OrganizationID}}<p>Scope <code>{{.Scope.OrganizationID}} / {{.Scope.ProjectID}} / {{.Scope.EnvironmentID}}</code></p>{{end}}
+    {{range .Pairs}}
+    <table>
+      <caption>Trial index {{.Index}}</caption>
+      <thead>
+        <tr><th scope="col">Field</th><th scope="col">Control</th><th scope="col">Candidate</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Pipeline</th>{{template "pipeline" .Control}}{{template "pipeline" .Candidate}}</tr>
+        <tr><th scope="row">Trial status</th><td>{{.Control.Status}}</td><td>{{.Candidate.Status}}</td></tr>
+        <tr><th scope="row">Evaluator</th>{{template "evaluator" .Control}}{{template "evaluator" .Candidate}}</tr>
+        <tr><th scope="row">Score</th>{{template "score" .Control}}{{template "score" .Candidate}}</tr>
+      </tbody>
+    </table>
+    {{end}}
+  </main>
+</body>
+</html>
+{{define "pipeline"}}<td>{{if .Pipeline.PipelineID}}<code>{{.Pipeline.PipelineID}} v{{.Pipeline.PipelineVersion}}</code>{{else}}—{{end}}</td>{{end}}
+{{define "evaluator"}}<td>{{if .Evaluator.ID}}<code>{{.Evaluator.ID}} v{{.Evaluator.Version}}</code>{{else}}—{{end}}</td>{{end}}
+{{define "score"}}<td>{{if .Score}}<code>{{.Score}}</code>{{else}}—{{end}}</td>{{end}}

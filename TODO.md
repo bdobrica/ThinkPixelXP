@@ -353,7 +353,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 - [ ] Guardrail metrics.
 - [ ] Circuit-breaker state.
-- [ ] Offline A/B comparison.
 - [ ] Shadow comparison.
 - [ ] Trace drill-down by experiment/variant/outcome.
 - [ ] Audit history.

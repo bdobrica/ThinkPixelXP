@@ -55,8 +55,10 @@ Expected output is `assigned A`. See the [SDK guide](docs/sdk.md) to integrate
 assignment and the [control-plane guide](docs/control-plane.md) to publish snapshots.
 
 To compare two published pipelines on one scenario, follow the
-[offline operator quick start](docs/offline.md#quick-start). To try a judge on
-a completed trial and inspect its decision path, see the [judge quick start](docs/judge.md).
+[offline operator quick start](docs/offline.md#quick-start) and
+[open the saved comparison](docs/offline.md#open-a-saved-comparison). To try a
+judge on a completed trial and inspect its decision path, see the
+[judge quick start](docs/judge.md).
 Set up a [scoped shadow integration](docs/shadow.md) and
 [inspect a candidate beside its control in the browser](docs/shadow.md#quick-start-for-the-browser-comparison),
 or [try an isolated candidate workspace write](docs/shadow.md#quick-start-for-one-workspace-write).

@@ -705,7 +705,18 @@ func TestOfflineComparison(t *testing.T) {
 	})
 	t.Run("trial cost quick start", func(t *testing.T) {
 		before := calls.Load()
-		checkEvaluatorExample(t, "offline-trial-cost-acceptance", costScenarioID, "cost-compare-001", 5)
+		dir := checkEvaluatorExample(t, "offline-trial-cost-acceptance", costScenarioID, "cost-compare-001", 5)
+		if browser := os.Getenv("XP_OFFLINE_BROWSER"); browser != "" {
+			report := exec.CommandContext(ctx, "sh", "-eu", "-c", quickStart(t, "offline-comparison-browser"))
+			report.Dir = dir
+			if output, err := report.CombinedOutput(); err != nil {
+				t.Fatalf("comparison view quick start failed: %s (%v)", output, err)
+			}
+			command := exec.CommandContext(ctx, "node", "comparison_browser.mjs", browser, filepath.Join(dir, "cost-compare-001"))
+			if output, err := command.CombinedOutput(); err != nil {
+				t.Fatalf("comparison browser failed: %s (%v)", output, err)
+			}
+		}
 		if calls.Load() != before+2 {
 			t.Fatal("expected one cost evaluation per arm")
 		}

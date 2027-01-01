@@ -234,6 +234,31 @@ In the acceptance example, the control reports 10 USD micros and scores
 complete within the 40 USD micros cap, and both saved evaluations identify
 `state-check` version 5 in `payload.evaluator`.
 
+## Open a saved comparison
+
+From the same directory as the [cost assertion run](#assert-a-maximum-trial-cost),
+generate a report after the runner exits. Keep the saved trial intents and
+evaluation envelopes together in the results directory.
+
+<!-- offline-comparison-browser -->
+```sh
+umask 077
+xp-offline compare cost-compare-001 > cost-compare-001/comparison.html
+```
+
+Open `cost-compare-001/comparison.html` in your browser. For trial index 0,
+the control shows `support v1`, **Completed**, `state-check v5`, and **true**.
+The candidate shows `support v2`, **Completed**, `state-check v5`, and **false**.
+
+The report works from local files and uses your file permissions. It pairs
+repeated trials by index and labels a trial intent without a saved evaluation
+**Unconfirmed**. A missing arm is **Not recorded**. Saved
+evaluations show their status and score even if ingress custody was uncertain.
+The HTML contains scoped trial metadata, so keep it with the private results.
+
+Run the browser acceptance check with `make verify-offline-browser` using
+Docker, Go, Chromium, and Node.js.
+
 ## Assert a maximum trial duration
 
 Use the quick start environment with a runtime adapter that supports

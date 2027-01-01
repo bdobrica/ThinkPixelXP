@@ -116,11 +116,14 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	if len(args) == 3 && args[0] == "trace" {
 		return findTrace(args[1], args[2], output)
 	}
+	if len(args) == 2 && args[0] == "compare" {
+		return compareResults(args[1], output)
+	}
 	if len(args) == 2 && args[0] == "trajectory" {
 		return readTrajectory(ctx, args[1], output)
 	}
 	if len(args) != 3 || args[0] != "run" {
-		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY\n       xp-offline trace EVALUATION_ID RESULTS_DIRECTORY\n       xp-offline trajectory EVALUATION.json\n       xp-offline judge {submit|work|result} ...")
+		return errors.New("usage: xp-offline run REQUEST.json NEW_RESULTS_DIRECTORY\n       xp-offline compare RESULTS_DIRECTORY\n       xp-offline trace EVALUATION_ID RESULTS_DIRECTORY\n       xp-offline trajectory EVALUATION.json\n       xp-offline judge {submit|work|result} ...")
 	}
 	scope := configuredScope()
 	producer := os.Getenv("XP_OFFLINE_PRODUCER_ID")
