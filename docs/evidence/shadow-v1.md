@@ -241,3 +241,53 @@ workspace acceptance and wire conformance checks also passed under the race
 detector. The acceptance used disposable runtime fixtures. Live qualification
 of the candidate AR lane's local function and Workspace observation remains
 open.
+
+## Homelab deployment of XP v0.1.0-rc.3 and AR v0.1.0-rc.4
+
+On 2027-01-01, the homelab rolled the XP registry, serving coordinator, and
+both runtime adapters to `v0.1.0-rc.3` from commit `3cb9aa7`. All four
+deployments became ready on the published Quay index
+`sha256:566abf8eb753438af679d12adb5ead423bfea5e07cb2bdc38efb00784ac81a54`.
+[XP release build](https://github.com/bdobrica/ThinkPixelXP/actions/runs/53064522827)
+
+The standing AR service and the two isolated XP lanes became ready on
+`v0.1.0-rc.4` from commit `98cf0a3` at Quay index digest
+`sha256:41aa327dc55d7460f89ef34db93b2e04227c5cd9fefb5609b8e741d95e31d177`.
+The standing service was crash-looping on expired local authentication at
+preflight. The rollout renewed the existing local authorization window on
+all three AR deployments through 2027-01-02 00:50:57 UTC, within AR's
+24-hour limit. [AR release build](https://github.com/bdobrica/ThinkPixelAR/actions/runs/53064443816)
+
+The private XP provisioning helper now pins the published XP digest.
+Both releases used the existing database schema, pipeline bindings, and
+isolation settings. The new registry returned the published `support` versions
+3 and 4, and operator lookup returned the saved 1.0.0 comparison
+`XVZOM5K4RRDJ72AXC2XPYFW5ZT`.
+The deployment uses the existing stateless serving profile. The workspace
+write profile remains an opt-in setup and requires its own live qualification.
+
+The first post-rollout synthetic request returned HTTP 502 after the control
+execution `01a2cef3-e789-7304-9ff1-149e5921c178` recorded
+`HARNESS_STOP_UNCONFIRMED`. AR recorded acknowledged START and EXECUTE,
+an unknown STOP outcome, and confirmed compute release in the execution
+status API. The candidate was never scheduled. The retry enabled filtered
+guest lifecycle capture before dispatch.
+
+The retry failed earlier in control execution
+`01a2cef6-1105-7a8c-a2dc-03cceced3ba0`. AR recorded an unknown START
+outcome. Captured guest events showed the control stream closing and the
+supervisor reaping the harness after SIGKILL. The operator cancelled the
+disposable Run, and AR confirmed compute release.
+
+The final smoke request again returned HTTP 502 on the control arm.
+Execution `01a2cef9-50b8-76ac-a8c2-4b0633614658` recorded
+`HARNESS_STOP_UNCONFIRMED`, acknowledged START and EXECUTE, and unknown
+STOP. The captured lifecycle shows the Codex terminal event, control stream
+closure, and then the harness reaped with exit code zero. AR confirmed
+compute release. The capture records the ordering of events and leaves
+the cause of the unconfirmed STOP open.
+
+All seven workloads stayed ready on the new image digests. The live serving
+smoke did not complete successfully. The operator host retains filtered
+guest lifecycle records under
+`~/.local/state/thinkpixel-xp-phase6/release-v0.1.0-rc.3-smoke/`.
