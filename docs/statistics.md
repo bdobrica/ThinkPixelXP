@@ -36,7 +36,8 @@ valid exposure, grouped by assigned variant. The primary metric panel displays
 the CLI's candidate-minus-control estimate and confidence interval. Binary
 results are shown in percentage points and continuous results in metric units.
 The browser labels provisional results using the same evidence health and
-reasons as the CLI.
+reasons as the CLI. Its UTC computation timestamp and ledger revision come
+from the analysis result.
 
 ## Synthetic A/A and verification
 
@@ -59,6 +60,11 @@ qualification scope so the fixture exercises the ordinary ITT path. The
 generator never contacts or publishes to production systems.
 Use a JSON tool to split the bundle into files if needed. No generated subject IDs
 or random outcomes come from real users.
+
+Use `xp-aa -next 420 7 400 user binary` to commit two synthetic generations in
+a disposable ledger. The bundle includes the second export as `next_projection`.
+Both exports use the same plan and published definitions. The second includes
+the first generation's facts and the additional subjects.
 
 Ordinary Go tests consume committed numerical vectors without Python numerical
 dependencies. `make verify-statistics` also checks their independent regeneration

@@ -7,7 +7,8 @@ iteration and shows the exact pipeline version for each arm of the selected
 iteration. When an analysis preview is configured, the page shows the planned
 allocation, the assignment balance check, and how many assigned subjects were
 exposed in each arm. The primary metric panel shows the candidate-minus-control
-effect and its confidence interval when available.
+effect and its confidence interval when available. The evidence status includes
+when XP computed the preview and which ledger revision it used.
 
 ## Quick start
 
@@ -26,9 +27,10 @@ export XP_ARTIFACT_BACKEND=directory XP_ARTIFACT_ROOT="$dir/artifacts"
 export XP_CREDENTIALS_FILE="$dir/credentials.json"
 export XP_ANALYSIS_PLAN_FILE="$dir/plan.json" XP_ANALYSIS_PROJECTION_FILE="$dir/projection.json"
 
-go run ./tools/xp-aa 7 400 user binary > "$dir/aa.json"
+go run ./tools/xp-aa -next 420 7 400 user binary > "$dir/aa.json"
 jq .plan "$dir/aa.json" > "$XP_ANALYSIS_PLAN_FILE"
 jq .projection "$dir/aa.json" > "$XP_ANALYSIS_PROJECTION_FILE"
+jq .next_projection "$dir/aa.json" > "$dir/projection-next.json"
 artifact=$(jq -r '.projection.references[] | select(.kind=="iterations") | .body_base64 | @base64d | fromjson | .eligibility.digest | ltrimstr("sha256:")' "$dir/aa.json")
 mkdir -p "$XP_ARTIFACT_ROOT/aa-synthetic/seed-7/qualification"
 printf '{}' > "$XP_ARTIFACT_ROOT/aa-synthetic/seed-7/qualification/$artifact"
@@ -59,7 +61,7 @@ jq -r '.projection.references[] | select(.kind=="iterations") | .body_base64 | @
   .experiment_version = 2 | (.variants[] | select(.variant_id=="B") | .pipeline.pipeline_version) = 2' "$dir/aa.json" |
   curl -fsS -H "@$dir/publisher.header" -H 'Content-Type: application/json' --data-binary @- "$api/iterations"
 "$dir/xp-statistics" analyze "$XP_ANALYSIS_PLAN_FILE" "$XP_ANALYSIS_PROJECTION_FILE" > "$dir/result.json"
-jq '{arms:[.arms[] | {variant_id, assigned, exposed}], health, estimate}' "$dir/result.json"
+jq '{projection_revision, arms:[.arms[] | {variant_id, assigned, exposed}], health, estimate}' "$dir/result.json"
 printf '\nOpen %s/experiments and use the read token in %s/reader\n' "$origin" "$dir"
 ```
 
@@ -72,22 +74,45 @@ printf '\nOpen %s/experiments and use the read token in %s/reader\n' "$origin" "
    assignment check reports **No assignment imbalance detected**.
 4. Read **Primary metric preview**. The effect and 95% confidence interval
    match the CLI's estimate, rounded for display and expressed in percentage
-   points for the binary metric. The page labels the result provisional and
-   explains that evidence completeness has yet to be verified.
+   points for the binary metric. **Preview computed** shows a UTC timestamp
+   alongside **Ledger revision 1**. The result is provisional.
 
 Keep the quick-start shell open while inspecting the page. Use the same page to
 switch experiments or iterations. The credential stays in page memory. Reopening
 an iteration URL starts with the scope filled in and asks for a read token.
+
+### Refresh the preview
+
+In the same shell, restart `xp-control` with the second retained projection.
+The synthetic ledger committed 20 more assignments and outcomes, with 15 more
+exposures for the same published iteration.
+
+```sh
+kill "$xp_pid"
+wait "$xp_pid"
+export XP_ANALYSIS_PROJECTION_FILE="$dir/projection-next.json"
+"$dir/xp-control" > "$dir/control-next.log" 2>&1 &
+xp_pid=$!
+curl -fsS --retry 20 --retry-connrefused --retry-delay 1 -H "@$dir/publisher.header" "$api/iterations/aa/1/preview" >/dev/null
+"$dir/xp-statistics" analyze "$XP_ANALYSIS_PLAN_FILE" "$XP_ANALYSIS_PROJECTION_FILE" > "$dir/result-next.json"
+jq '{projection_revision, arms:[.arms[] | {variant_id, assigned, exposed}], health, estimate}' "$dir/result-next.json"
+```
+
+Reload iteration 1 and enter the read token again. The page shows **Ledger
+revision 2**, a newer computation time, and 420 assignments with updated
+exposure counts. It still explains that evidence is open.
 
 ## Configure an analysis preview
 
 Set `XP_ANALYSIS_PLAN_FILE` and `XP_ANALYSIS_PROJECTION_FILE` together in
 `xp-control`. Use the same trusted plan and complete ledger export as
 [`xp-statistics analyze`](statistics.md#local-preview). The server computes one
-preview at startup. Restart with a fresh pair of files to refresh it. Iterations
-without a configured preview still show their published variants and pins. The
-preview uses the CLI's evidence-closure rules and shares the registry's scope
-authorization. Protect both files as operator-owned inputs.
+preview at startup. Restart with a newer complete ledger export to refresh the
+preview for the same plan. The computation time and ledger revision describe
+the loaded preview. Evidence status continues to describe completeness.
+Iterations without a configured preview still show their published variants
+and pins. The preview uses the CLI's evidence-closure rules and shares the
+registry's scope authorization. Protect both files as operator-owned inputs.
 
 Run the disposable browser acceptance check with `make verify-experiment-browser`
 using Docker, Chromium, and Node.js in addition to the quick start prerequisites.

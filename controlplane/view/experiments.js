@@ -110,6 +110,12 @@ function render(iteration, preview) {
     item.textContent = reasons[reason] ?? reason;
     return item;
   }));
+  document.querySelector('#preview-source').hidden = !preview;
+  const computed = document.querySelector('#preview-evaluated-at');
+  const evaluatedAt = preview?.evaluated_at ?? '';
+  computed.dateTime = evaluatedAt;
+  computed.textContent = evaluatedAt ? `${evaluatedAt.slice(0, 19).replace('T', ' ')} UTC` : '';
+  document.querySelector('#preview-revision').textContent = preview?.projection_revision ?? '';
   renderAnalysis(preview);
   document.querySelector('#variants').replaceChildren(...iteration.variants.map(variant => {
     const arm = preview?.arms.find(arm => arm.variant_id === variant.variant_id);
@@ -154,7 +160,9 @@ async function openIteration() {
     }
     const iteration = await response.json();
     const analysis = await fetch(path + '/preview', options);
-    const preview = analysis.ok ? await analysis.json() : null;
+    // Keep the 64-bit ledger revision as text when the parser provides its source.
+    const preview = analysis.ok ? JSON.parse(await analysis.text(), (key, value, context) =>
+      key === 'projection_revision' ? context?.source ?? value : value) : null;
     if (request.signal.aborted) return;
     render(iteration, preview);
     message.textContent = analysis.ok || analysis.status === 404 ? '' :

@@ -104,3 +104,15 @@ matched the CLI's effect of about −6.33 percentage points and 95% confidence
 interval of −15.79 to 3.30 percentage points. It labeled the estimate
 provisional and explained that evidence was still open. Switching to the
 current iteration hid the historical panel.
+
+## Phase 8 metric freshness acceptance
+
+On 2027-01-01, `make verify-experiment-browser` ran both command blocks in
+the [quick start](../experiments.md#quick-start) with Chromium, disposable
+PostgreSQL, and the production CLI. The fixture tool committed two generations
+through the ledger store and retained both exports. On revision 1, the
+browser and CLI showed 400 assigned and 300 exposed subjects. After restarting
+`xp-control` with revision 2, the same published iteration showed 420
+assigned and 315 exposed subjects. The browser displayed each result's UTC
+computation time and ledger revision. The second timestamp was newer and both
+previews remained provisional with `evidence_not_closed`.

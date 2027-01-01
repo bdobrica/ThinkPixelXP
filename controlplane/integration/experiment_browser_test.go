@@ -30,12 +30,8 @@ func TestExperimentHistoryQuickStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, section, found := strings.Cut(string(guide), "## Quick start")
-	_, block, fenced := strings.Cut(section, "```sh\n")
-	script, _, closed := strings.Cut(block, "```")
-	if !found || !fenced || !closed {
-		t.Fatal("quick start shell block missing")
-	}
+	setup := commandBlock(t, string(guide), "## Quick start")
+	refresh := commandBlock(t, string(guide), "### Refresh the preview")
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -51,9 +47,14 @@ func TestExperimentHistoryQuickStart(t *testing.T) {
 	cmd := exec.CommandContext(ctx, "bash", "-s", "--", filepath.Join(root, "controlplane/integration/experiment_browser.mjs"), browser)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "XP_DATABASE_URL="+db, "XP_LISTEN="+address)
-	cmd.Stdin = bytes.NewBufferString("trap 'exit 143' TERM\n" + script + `
-if ! node "$1" "$2" "$dir" "$origin" "$api"; then
+	cmd.Stdin = bytes.NewBufferString("trap 'exit 143' TERM\n" + setup + `
+if ! node "$1" "$2" "$dir" "$origin" "$api" initial; then
   cat "$dir/control.log" >&2
+  exit 1
+fi
+` + refresh + `
+if ! node "$1" "$2" "$dir" "$origin" "$api" refreshed; then
+  cat "$dir/control-next.log" >&2
   exit 1
 fi
 `)
@@ -64,4 +65,15 @@ fi
 		t.Fatal(fmt.Errorf("browser quick start: %w\n%s", err, out))
 	}
 	t.Log(string(out))
+}
+
+func commandBlock(t *testing.T, guide, heading string) string {
+	t.Helper()
+	_, section, found := strings.Cut(guide, heading+"\n")
+	_, block, fenced := strings.Cut(section, "```sh\n")
+	script, _, closed := strings.Cut(block, "```")
+	if !found || !fenced || !closed {
+		t.Fatalf("shell block missing under %s", heading)
+	}
+	return script
 }

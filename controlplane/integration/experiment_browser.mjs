@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { launchChromium, waitFor } from '../../tests/browser/chromium.mjs';
 
-const [executable, directory, origin, api] = process.argv.slice(2);
+const [executable, directory, origin, api, stage] = process.argv.slice(2);
+assert.ok(['initial', 'refreshed'].includes(stage));
+const refreshed = stage === 'refreshed';
+const suffix = refreshed ? '-next' : '';
 const token = (await readFile(join(directory, 'reader'), 'utf8')).trim();
 const plan = JSON.parse(await readFile(join(directory, 'plan.json'), 'utf8'));
-const projection = JSON.parse(await readFile(join(directory, 'projection.json'), 'utf8'));
-const cli = JSON.parse(await readFile(join(directory, 'result.json'), 'utf8'));
+const projection = JSON.parse(await readFile(join(directory, `projection${suffix}.json`), 'utf8'));
+const cli = JSON.parse(await readFile(join(directory, `result${suffix}.json`), 'utf8'));
 const path = `/iterations/${plan.experiment_id}/${plan.experiment_version}`;
 const headers = { Authorization: `Bearer ${token}` };
 
@@ -38,7 +41,19 @@ assert.ok(cli.health.reasons.includes('evidence_not_closed'));
 assert.equal(cli.health.srm.state, 'pass');
 assert.equal(cli.estimate.state, 'available');
 assert.equal(cli.estimate.population, 'itt');
-assert.equal(cli.arms.reduce((sum, arm) => sum + arm.assigned, 0), 400);
+assert.equal(cli.projection_revision, projection.revision);
+assert.equal(cli.projection_revision, refreshed ? 2 : 1);
+assert.equal(cli.arms.reduce((sum, arm) => sum + arm.assigned, 0), refreshed ? 420 : 400);
+assert.equal(cli.arms.reduce((sum, arm) => sum + arm.exposed, 0), refreshed ? 315 : 300);
+const initialFile = join(directory, 'initial-preview.json');
+if (refreshed) {
+  const initial = JSON.parse(await readFile(initialFile, 'utf8'));
+  assert.ok(Date.parse(preview.evaluated_at) > Date.parse(initial.evaluated_at));
+  assert.equal(preview.plan_digest, initial.plan_digest);
+  assert.notEqual(preview.projection_digest, initial.projection_digest);
+} else {
+  await writeFile(initialFile, JSON.stringify(preview));
+}
 
 const { send, attach, close } = launchChromium(executable, directory);
 try {
@@ -77,6 +92,7 @@ try {
   assert.equal(await page("document.querySelector('#iteration-choice').value"), '2');
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'aa · Iteration 2');
   assert.equal(await page("document.querySelector('#readiness').textContent"), 'Analysis preview unavailable');
+  assert.equal(await page("document.querySelector('#preview-source')?.hidden"), true);
   assert.equal(await page("document.querySelector('#analysis-details').hidden"), true);
   assert.match(await page("document.querySelector('#variants [data-variant=B]').innerText"), /identical v2/);
   await page(`
@@ -90,6 +106,11 @@ try {
   assert.equal(await page("document.querySelector('#iteration-heading').textContent"), 'aa · Iteration 1');
   assert.equal(await page("document.querySelector('#readiness').textContent"), 'Provisional result');
   assert.match(await page("document.querySelector('#reasons').innerText"), /Evidence is still open/);
+  assert.equal(await page("document.querySelector('#preview-source').hidden"), false);
+  assert.equal(await page("document.querySelector('#preview-evaluated-at').dateTime"), preview.evaluated_at);
+  assert.equal(await page("document.querySelector('#preview-evaluated-at').textContent"),
+    `${preview.evaluated_at.slice(0, 19).replace('T', ' ')} UTC`);
+  assert.equal(await page("document.querySelector('#preview-revision').textContent"), String(preview.projection_revision));
   assert.equal(await page("document.querySelector('#analysis-details').hidden"), false);
   assert.equal(await page("document.querySelector('#assignment-status').textContent"), 'No assignment imbalance detected');
   const displayedSRM = await page("document.querySelector('#assignment-statistic').textContent");
@@ -141,6 +162,7 @@ try {
   `);
   await waitFor('the current iteration overview again', () => page("!document.querySelector('#overview').hidden"));
   assert.equal(await page("document.querySelector('#analysis-details').hidden"), true);
+  assert.equal(await page("document.querySelector('#preview-source').hidden"), true);
 } finally {
   await close();
 }

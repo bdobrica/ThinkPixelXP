@@ -351,7 +351,6 @@ Workspace digests, compute release, and durable evaluation evidence.
 
 ## P1 — UI
 
-- [ ] Show metric freshness in the experiment health panel.
 - [ ] Guardrail metrics.
 - [ ] Operational cost/latency/error panel.
 - [ ] Circuit-breaker state.
