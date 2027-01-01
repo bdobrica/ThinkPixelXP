@@ -38,10 +38,11 @@ class ControlContractTests(unittest.TestCase):
         folder = ROOT / "contracts/control/v1"
         schema = json.loads((folder / "serving-latency.schema.json").read_text())
         cost_schema = json.loads((folder / "serving-latency-1.1.schema.json").read_text())
-        for release in (schema, cost_schema):
+        outcome_schema = json.loads((folder / "serving-latency-1.2.schema.json").read_text())
+        for release in (schema, cost_schema, outcome_schema):
             Draft202012Validator.check_schema(release)
         registry = Registry()
-        for resource in (semantic, schema, cost_schema):
+        for resource in (semantic, schema, cost_schema, outcome_schema):
             registry = registry.with_resource(resource["$id"], Resource.from_contents(resource))
         validator = Draft202012Validator({"$ref": schema["$id"] + "#/$defs/Receipt"}, registry=registry)
         receipt = json.loads((folder / "examples/serving-latency.json").read_text())
@@ -76,6 +77,28 @@ class ControlContractTests(unittest.TestCase):
         self.assertFalse(summary_validator.is_valid(
             {**summary, "arms": [{**duration, "cost": {**cost, "total_usd_micros": 18014398509481982}}]}
         ))
+
+        outcome_validator = Draft202012Validator(
+            {"$ref": outcome_schema["$id"] + "#/$defs/Receipt"}, registry=registry
+        )
+        failed = json.loads((folder / "examples/serving-latency-1.2.json").read_text())
+        outcome_validator.validate(failed)
+        outcome_validator.validate({**failed, "outcome": "completed"})
+        self.assertFalse(cost_validator.is_valid({**failed, "schema_version": "1.1.0"}))
+        self.assertFalse(outcome_validator.is_valid(measured))
+        for outcome in ("cancelled", "", None):
+            self.assertFalse(outcome_validator.is_valid({**failed, "outcome": outcome}))
+        self.assertFalse(outcome_validator.is_valid({**failed, "reply": "private runtime output"}))
+
+        outcomes_validator = Draft202012Validator(
+            {"$ref": outcome_schema["$id"] + "#/$defs/Summary"}, registry=registry
+        )
+        outcomes = {"schema_version": "1.2.0", "arms": []}
+        outcomes_validator.validate(outcomes)
+        arm = {"variant_id": "A", "completed": 0, "failed": 1}
+        outcomes_validator.validate({**outcomes, "outcomes": [arm]})
+        for invalid in ({**arm, "failed": 0}, {**arm, "completed": -1}, {**arm, "failed": "1"}):
+            self.assertFalse(outcomes_validator.is_valid({**outcomes, "outcomes": [invalid]}))
 
     def test_openapi_reference_integrity(self):
         path = ROOT / "contracts/control/v1/openapi.json"

@@ -67,5 +67,5 @@ th, td { padding: 0.6rem 0.65rem; border-block-end: 1px solid #dbe3ec; text-alig
 thead { background: #f3f6fa; }
 .count { text-align: right; font-variant-numeric: tabular-nums; }
 
-.serving-latency { margin-block-start: 1.5rem; }
-.serving-latency .detail { margin: 0.3rem 0 0.65rem; }
+.serving-telemetry { margin-block-start: 1.5rem; }
+.serving-telemetry .detail { margin: 0.3rem 0 0.65rem; }

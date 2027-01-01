@@ -1184,13 +1184,13 @@
         }
       ],
       "get": {
-        "summary": "Read retained serving duration and optional cost aggregates for a published iteration",
+        "summary": "Read retained serving duration, cost, and outcome aggregates for a published iteration",
         "parameters": [
           {
             "name": "schema_version",
             "in": "query",
-            "description": "Use 1.1.0 to include cost measurements where available.",
-            "schema": {"type": "string", "enum": ["1.0.0", "1.1.0"], "default": "1.0.0"}
+            "description": "Use 1.1.0 to include cost or 1.2.0 to include cost and runtime outcomes where available.",
+            "schema": {"type": "string", "enum": ["1.0.0", "1.1.0", "1.2.0"], "default": "1.0.0"}
           }
         ],
         "responses": {
@@ -1201,7 +1201,8 @@
                 "schema": {
                   "oneOf": [
                     {"$ref": "./serving-latency.schema.json#/$defs/Summary"},
-                    {"$ref": "./serving-latency-1.1.schema.json#/$defs/Summary"}
+                    {"$ref": "./serving-latency-1.1.schema.json#/$defs/Summary"},
+                    {"$ref": "./serving-latency-1.2.schema.json#/$defs/Summary"}
                   ]
                 }
               }
@@ -1238,7 +1239,7 @@
         }
       ],
       "post": {
-        "summary": "Retain production runtime measurements using the dedicated scoped writer credential",
+        "summary": "Retain production runtime telemetry using the dedicated scoped writer credential",
         "requestBody": {
           "required": true,
           "content": {
@@ -1246,7 +1247,8 @@
               "schema": {
                 "oneOf": [
                   {"$ref": "./serving-latency.schema.json#/$defs/Receipt"},
-                  {"$ref": "./serving-latency-1.1.schema.json#/$defs/Receipt"}
+                  {"$ref": "./serving-latency-1.1.schema.json#/$defs/Receipt"},
+                  {"$ref": "./serving-latency-1.2.schema.json#/$defs/Receipt"}
                 ]
               }
             }

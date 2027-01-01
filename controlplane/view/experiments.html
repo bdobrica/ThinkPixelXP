@@ -66,7 +66,22 @@
           <tbody id="variants"></tbody>
         </table>
       </div>
-      <div class="table-wrap serving-latency" role="region" aria-labelledby="serving-latency-heading" tabindex="0">
+      <div class="table-wrap serving-telemetry" role="region" aria-labelledby="serving-outcome-heading" tabindex="0">
+        <h3 id="serving-outcome-heading">Serving outcomes</h3>
+        <p id="serving-outcome-status" class="detail">Failure rate uses retained runtime outcomes.</p>
+        <table id="serving-outcome-table" aria-labelledby="serving-outcome-heading">
+          <thead>
+            <tr>
+              <th scope="col">Variant</th>
+              <th scope="col" class="count">Completed</th>
+              <th scope="col" class="count">Failed</th>
+              <th scope="col" class="count">Failure rate</th>
+            </tr>
+          </thead>
+          <tbody id="serving-outcome-arms"></tbody>
+        </table>
+      </div>
+      <div class="table-wrap serving-telemetry" role="region" aria-labelledby="serving-latency-heading" tabindex="0">
         <h3 id="serving-latency-heading">Serving latency and cost</h3>
         <p id="serving-latency-status" class="detail">Completed production executions with retained runtime measurements.</p>
         <table id="serving-latency-table" aria-labelledby="serving-latency-heading">

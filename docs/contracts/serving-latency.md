@@ -1,16 +1,17 @@
-# Serving latency and cost receipts
+# Serving telemetry receipts
 
 [ADR 0021](../adr/0021-assigned-serving-latency.md) defines this opt-in runtime
-adapter. The [1.0.0 schema](../../contracts/control/v1/serving-latency.schema.json),
-[1.1.0 schema](../../contracts/control/v1/serving-latency-1.1.schema.json), and
-[control OpenAPI document](../../contracts/control/v1/openapi.json) define the
-wire surface.
+adapter and [ADR 0022](../adr/0022-assigned-serving-outcomes.md) defines outcome
+collection. The [1.0.0](../../contracts/control/v1/serving-latency.schema.json),
+[1.1.0](../../contracts/control/v1/serving-latency-1.1.schema.json), and
+[1.2.0](../../contracts/control/v1/serving-latency-1.2.schema.json) schemas and
+the [control OpenAPI document](../../contracts/control/v1/openapi.json) define
+the wire surface.
 
-The XP protected owner is the trusted producer. It derives the execution ID,
-purpose, and duration from a completed [stateless runtime
-receipt](shadow.md#runtime-boundary) whose scope, execution, purpose, manifest,
-and pipeline match its dispatch. It publishes only after the final breaker
-check admits the reply. It copies the assignment ID, original snapshot ID,
+The XP protected owner is the trusted producer. It derives execution details
+from a validated [stateless runtime receipt](shadow.md#runtime-boundary) whose
+scope, execution, purpose, manifest, and pipeline match its dispatch. It
+publishes a completed receipt after the final breaker check admits the reply. It copies the assignment ID, original snapshot ID,
 experiment and version, variant, and pipeline pin from the assignment retained
 by the local SDK. A request caller cannot supply those claims. Duration uses the
 runtime's execution boundary in whole milliseconds, including zero. The
@@ -23,12 +24,19 @@ bounds and are independent of this measurement. An explicit zero contributes
 one cost measurement. An omitted cost contributes only to latency. Owners
 default to 1.0.0 for compatibility with earlier receivers.
 
+Receipt 1.2.0 adds optional `outcome` with values `completed` and `failed`. An
+owner configured with `serving_latency_schema_version: "1.2.0"` copies the
+validated runtime outcome. The owner retains a valid failed outcome after
+returning the normal serving error. A breaker denial takes precedence over
+outcome publication. Retention requires a valid terminal receipt, so transport
+errors and missing or invalid receipts fall outside outcome coverage.
+
 `POST /v1/organizations/{org}/projects/{project}/environments/{env}/serving-latency`
-accepts Receipt 1.0.0 and 1.1.0 up to 4 KiB and dispatches on the exact
+accepts Receipt 1.0.0, 1.1.0, and 1.2.0 up to 4 KiB and dispatches on the exact
 `schema_version`. It requires a dedicated scoped serving latency write credential.
 The receiver verifies scope, published iteration, and the exact snapshot and
 variant-to-pipeline binding. The credential
-authenticates the trusted owner that attests the assignment and measurements.
+authenticates the trusted owner that attests the assignment and telemetry.
 Storage identity is scope and execution ID. HTTP 204 confirms retention or an
 identical retry. An existing execution ID with different content or a mismatch
 against a known snapshot returns 409. Unknown published references return 404.
@@ -48,12 +56,23 @@ cost measurements has a `cost` object with its own `measured_executions` and
 `total_usd_micros`. The total is an exact decimal integer string, so it remains
 precise when the sum exceeds JavaScript's safe integer range. The summary omits
 `cost` for arms without cost measurements. An unknown schema version returns
-400. The default response remains 1.0.0 and includes duration measurements from
-both receipt versions.
+400. All summary versions use completed executions for latency and cost.
+
+Select `?schema_version=1.2.0` for the same measurement aggregates and an
+optional `outcomes` list ordered by variant ID. Each entry contains an arm's
+`completed` and `failed` counts from retained receipts with an explicit
+outcome. The view computes each arm's failure rate as failed divided by
+completed plus failed. An arm without an explicit retained outcome shows zero
+counts and an unavailable rate. The response omits `outcomes` if it has no
+entries. The default 1.0.0 summary continues to serve completed-turn duration
+across receipt versions.
 
 Apply `xp-control migrate` and upgrade the receiver before configuring 1.1.0
-on an owner. Migration 003 adds a nullable cost column. Existing receipts
-retain their original bodies and duration measurements, with cost unavailable.
+or 1.2.0 on an owner. Migration 003 adds a nullable cost column and migration
+004 adds a nullable outcome column. Stored receipt bodies retain their original
+versions. Historical duration-only and duration-and-cost receipts continue to
+contribute to their respective measurements. Outcome counts begin with
+explicit 1.2.0 observations.
 
 Only trusted XP writers may submit receipts. They use authenticated transport,
 with the existing explicit literal-loopback mode for disposable environments.

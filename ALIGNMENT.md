@@ -84,10 +84,11 @@ credential. XP's read-only audit exposes the persisted trip and pause. A separat
 operator credential resumes the current trip after scoped JetStream delivery.
 Runtime callbacks and cooperative cancellation stay on the owner.
 For [serving telemetry](docs/contracts/serving-latency.md), the owner can publish
-validated runtime duration and measured cost with the original retained
-assignment and immutable iteration pins. XP retains scoped diagnostic receipts and reads the per-arm
-aggregate through its control plane. The runtime still owns measurement and
-authorization, and these receipts are outside the statistical evidence ledger.
+validated runtime outcomes, duration, and measured cost with the original
+retained assignment and immutable iteration pins. XP retains scoped diagnostic
+receipts and serves the per-arm aggregates through its control plane. The runtime
+owns measurement and authorization. These receipts sit outside the statistical
+evidence ledger.
 
 The [object-storage contract](docs/contracts/storage.md) adds tenant-scoped,
 content-addressed S3 access behind a replaceable Go port. Artifact locators remain

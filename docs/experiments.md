@@ -9,9 +9,10 @@ allocation, the assignment balance check, and how many assigned subjects were
 exposed in each arm. The primary metric panel shows the candidate-minus-control
 effect and its confidence interval when available. The evidence status includes
 when XP computed the preview and which ledger revision it used. The
-[serving latency and cost](serving-latency.md) panel shows each arm's mean
-runtime duration, total measured cost in USD micros, and the number of
-executions that contributed to each measurement.
+[serving telemetry panels](serving-latency.md) show each arm's completed and
+failed outcome counts, failure rate, mean runtime duration, and total measured
+cost in USD micros. The rate uses retained runtime outcomes. Duration and cost
+each show how many completed executions contributed a measurement.
 
 ## Quick start
 

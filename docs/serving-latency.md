@@ -1,11 +1,12 @@
-# Serving latency and cost by experiment arm
+# Serving outcomes, latency, and cost by experiment arm
 
 Open a published iteration in [Experiment overview](experiments.md). **Serving
-latency and cost** shows mean runtime duration in milliseconds, total measured
-cost in USD micros, and an execution count for each measurement. Each count
-covers completed executions with a retained measurement of that kind. A dash
-with zero measurements means the value is unavailable. Reload the iteration to
-see newly retained receipts.
+outcomes** shows completed and failed executions for each arm. The failure
+rate is failed executions divided by all retained, explicitly reported outcomes.
+**Serving latency and cost** shows the mean duration and total measured cost
+of completed executions, with a count for each measurement. A dash means
+there are no measurements to compute the value. Reload the iteration to see
+newly retained receipts.
 
 ## Quick start
 
@@ -39,31 +40,38 @@ Keep the shell open. On `/experiments`, enter `org-demo`, `project-demo`, and
 A/B** and open **Iteration 1**. The measurements remain available after both
 serving lanes exit.
 
-| Arm | Mean latency | Latency executions | Total cost | Cost executions |
-| --- | ---: | ---: | ---: | ---: |
-| Control (A) | 400 ms | 1 | 10 USD micros | 1 |
-| Candidate (B) | 650 ms | 1 | 25 USD micros | 1 |
+| Arm | Completed | Failed | Failure rate |
+| --- | ---: | ---: | ---: |
+| Control (A) | 1 | 0 | 0% (0 of 1) |
+| Candidate (B) | 0 | 1 | 100% (1 of 1) |
 
-Iteration 2 has zero measurements. The external runtime fixture serves one
-request per arm through the normal `xp-shadow` endpoint. It reserves 30 USD
-micros per execution and reports actual costs of 10 and 25 under a cap of 40.
+The quick start sends one request per arm through the normal `xp-shadow`
+endpoint. The control completes and returns its reply. The candidate sends a
+valid failed terminal receipt and the serving endpoint returns HTTP 502
+with `control turn unavailable`. Both runtimes stay under the 40 USD micros
+execution cap. The control shows **400 ms** and **10 USD micros** from one
+completed execution. Its breaker reservation is 30 USD micros. The candidate
+has zero completed latency and cost measurements. Iteration 2 has zero
+recorded outcomes and measurements.
 
 Run the browser acceptance check with `make verify-experiment-browser` using
 Docker, Chromium, and Node.js.
 
 ## Enable collection
 
-Apply `xp-control migrate` and upgrade the control plane before enabling cost
-publication. Add a scoped entry to `XP_CREDENTIALS_FILE` with
-`serving_latency_write: true`, an actor ID, and a dedicated bearer token. Omit `write` for this entry. Save that token in a
-separate protected file and set `serving_latency_token_file` in the
+Apply `xp-control migrate` and upgrade the control plane before enabling
+outcome publication. Add a scoped entry to `XP_CREDENTIALS_FILE` with
+`serving_latency_write: true`, an actor ID, and a dedicated bearer token. Omit
+`write` for this entry. Save the token in a separate protected file and set
+`serving_latency_token_file` in the
 [protected owner configuration](breakers.md#protected-lane-configuration).
 Collection uses the configured registry origin and the owner's
 `request_timeout` and `max_in_flight` settings. Set
-`serving_latency_schema_version` to `"1.1.0"` in the same owner configuration
-to publish measured cost alongside duration. The default `"1.0.0"` publishes
-duration only and works with older control planes. Existing duration records
-continue to contribute to the latency count.
+`serving_latency_schema_version` to `"1.2.0"` to publish runtime outcomes.
+Version `"1.1.0"` publishes cost and duration for completed turns. The default
+`"1.0.0"` publishes duration for completed turns and works with older control
+planes. Older receipts still contribute to completed-turn measurements.
+Outcome counts start with 1.2.0 receipts that carry an explicit outcome.
 
 Use the published snapshot and eligibility artifact for the intended iteration.
 For more than one protected variant lane in that iteration, use a shared

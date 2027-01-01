@@ -10,7 +10,6 @@ import (
 	"time"
 
 	cp "thinkpixelxp/controlplane"
-	xp "thinkpixelxp/sdk/go/assignment"
 )
 
 type latencyPublisher struct {
@@ -33,14 +32,19 @@ func newLatencyPublisher(cfg config, client *http.Client, token string, timeout 
 	switch version {
 	case "":
 		version = cp.ServingLatencyVersion
-	case cp.ServingLatencyVersion, cp.ServingLatencyCostVersion:
+	case cp.ServingLatencyVersion, cp.ServingLatencyCostVersion, cp.ServingOutcomeVersion:
 	default:
 		return nil, errors.New("unsupported serving latency schema version")
 	}
 	return &latencyPublisher{client, u.String(), token, version, timeout, make(chan struct{}, cfg.MaxInFlight)}, nil
 }
 
-func (s *server) scheduleLatency(assignment xp.Assignment, result terminal) {
+func (s *server) scheduleLatency(protected *protectedExecution, result terminal) {
+	if s.latency == nil || protected == nil || result.Millis == nil ||
+		(result.Outcome == "failed" && s.latency.version != cp.ServingOutcomeVersion) {
+		return
+	}
+	assignment := protected.assignment
 	s.admission.Lock()
 	defer s.admission.Unlock()
 	if s.stopped {
@@ -58,8 +62,11 @@ func (s *server) scheduleLatency(assignment xp.Assignment, result terminal) {
 		ExperimentID: assignment.ExperimentID, ExperimentVersion: assignment.ExperimentVersion,
 		VariantID: assignment.VariantID, Pipeline: assignment.Pipeline, DurationMillis: *result.Millis,
 	}
-	if receipt.Version == cp.ServingLatencyCostVersion {
+	if receipt.Version != cp.ServingLatencyVersion {
 		receipt.CostUSDMicros = &result.Cost.Micros
+	}
+	if receipt.Version == cp.ServingOutcomeVersion {
+		receipt.Outcome = result.Outcome
 	}
 	s.workers.Go(func() {
 		defer func() { <-s.latency.slots }()

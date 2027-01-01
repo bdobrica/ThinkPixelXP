@@ -25,6 +25,9 @@ var servingLatencyMigration string
 //go:embed migrations/003_serving_cost.sql
 var servingCostMigration string
 
+//go:embed migrations/004_serving_outcome.sql
+var servingOutcomeMigration string
+
 type Repository struct{ DB *sql.DB }
 
 func Open(ctx context.Context, dsn string) (*Repository, error) {
@@ -72,7 +75,7 @@ func (r *Repository) Migrate(ctx context.Context) error {
 	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS public.xp_migrations (version integer PRIMARY KEY)"); err != nil {
 		return err
 	}
-	for i, migration := range []string{initialMigration, servingLatencyMigration, servingCostMigration} {
+	for i, migration := range []string{initialMigration, servingLatencyMigration, servingCostMigration, servingOutcomeMigration} {
 		version := i + 1
 		var exists bool
 		if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM public.xp_migrations WHERE version=$1)", version).Scan(&exists); err != nil {

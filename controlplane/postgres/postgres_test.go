@@ -291,7 +291,7 @@ func TestPostgresControlPlane(t *testing.T) {
 		conflict := receipt
 		conflict.DurationMillis++
 		post(conflict, http.StatusConflict)
-		check := func(version string, arms []cp.ServingLatencyArm) {
+		check := func(version string, arms []cp.ServingLatencyArm, outcomes ...cp.ServingOutcomeArm) {
 			t.Helper()
 			url := "/iterations/support-ab/1/serving-latency"
 			if version != cp.ServingLatencyVersion {
@@ -299,10 +299,12 @@ func TestPostgresControlPlane(t *testing.T) {
 			}
 			body := request("GET", url, nil, http.StatusOK, true)
 			var summary struct {
-				Version string `json:"schema_version"`
-				Arms    []cp.ServingLatencyArm
+				Version  string `json:"schema_version"`
+				Arms     []cp.ServingLatencyArm
+				Outcomes []cp.ServingOutcomeArm
 			}
-			if json.Unmarshal(body, &summary) != nil || summary.Version != version || !reflect.DeepEqual(summary.Arms, arms) {
+			if json.Unmarshal(body, &summary) != nil || summary.Version != version ||
+				!reflect.DeepEqual(summary.Arms, arms) || !reflect.DeepEqual(summary.Outcomes, outcomes) {
 				t.Fatal("unexpected serving measurements", string(body))
 			}
 		}
@@ -334,6 +336,28 @@ func TestPostgresControlPlane(t *testing.T) {
 		}
 		want[0].MeasuredExecutions = 4
 		want[0].Cost = &cp.ServingCost{MeasuredExecutions: 3, TotalUSDMicros: "18014398509481982"}
+		check(cp.ServingLatencyCostVersion, want)
+		check(cp.ServingOutcomeVersion, want)
+
+		outcome := measured
+		outcome.ExecutionID = "outcome-failed"
+		outcome.Outcome = "failed"
+		outcome.DurationMillis = 650
+		post(outcome, http.StatusBadRequest)
+		outcome.Version = cp.ServingOutcomeVersion
+		post(outcome, http.StatusNoContent)
+		post(outcome, http.StatusNoContent)
+		check(cp.ServingOutcomeVersion, want, cp.ServingOutcomeArm{VariantID: a.VariantID, Failed: 1})
+
+		outcome.Outcome = "completed"
+		post(outcome, http.StatusConflict)
+		outcome.ExecutionID = "outcome-completed"
+		outcome.DurationMillis = 400
+		outcome.CostUSDMicros = &zero
+		post(outcome, http.StatusNoContent)
+		want[0].MeasuredExecutions++
+		want[0].Cost.MeasuredExecutions++
+		check(cp.ServingOutcomeVersion, want, cp.ServingOutcomeArm{VariantID: a.VariantID, Completed: 1, Failed: 1})
 		check(cp.ServingLatencyCostVersion, want)
 		want[0].Cost = nil
 		check(cp.ServingLatencyVersion, want)

@@ -12,7 +12,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,9 +96,10 @@ def publish(directory, api):
 
 
 class Runtime(BaseHTTPRequestHandler):
-    def __init__(self, token, serving, pipeline, manifest, arm, duration, measured_cost, observed, *args):
+    def __init__(self, token, serving, pipeline, manifest, arm, outcome, duration, measured_cost, observed, *args):
         self.token, self.serving, self.pipeline, self.manifest = token, serving, pipeline, manifest
-        self.arm, self.duration, self.measured_cost, self.observed = arm, duration, measured_cost, observed
+        self.arm, self.outcome, self.observed = arm, outcome, observed
+        self.duration, self.measured_cost = duration, measured_cost
         super().__init__(*args)
 
     def do_POST(self):
@@ -121,12 +122,14 @@ class Runtime(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(encode({**expected, "execution_id": execution, "outcome": "completed", "reply": self.arm,
-                                 "cost": {"currency": "USD", "micros": self.measured_cost},
-                                 "duration_ms": self.duration}))
+        receipt = {**expected, "execution_id": execution, "outcome": self.outcome,
+                   "cost": {"currency": "USD", "micros": self.measured_cost}, "duration_ms": self.duration}
+        if self.outcome == "completed":
+            receipt["reply"] = self.arm
+        self.wfile.write(encode(receipt))
 
 
-def serve(directory, origin, api, variant, subject, duration, measured_cost):
+def serve(directory, origin, api, variant, subject, outcome, duration, measured_cost):
     arm, pipeline = variant["variant_id"], variant["pipeline"]
     reader = (directory / "reader").read_text()
     manifest, _ = request(f"{api}/pipelines/{pipeline['pipeline_id']}/{pipeline['pipeline_version']}", reader)
@@ -142,7 +145,7 @@ def serve(directory, origin, api, variant, subject, duration, measured_cost):
         (lane / role).write_text(token)
     (lane / "subject.json").write_bytes(encode(subject))
     handler = partial(Runtime, tokens["runtime"], serving, pipeline,
-                      "sha256:" + sha256(manifest).hexdigest(), arm, duration, measured_cost, observed)
+                      "sha256:" + sha256(manifest).hexdigest(), arm, outcome, duration, measured_cost, observed)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as runtime:
         thread = threading.Thread(target=runtime.serve_forever)
         thread.start()
@@ -150,7 +153,7 @@ def serve(directory, origin, api, variant, subject, duration, measured_cost):
             config = {"scope": SCOPE, "listen": f"127.0.0.1:{port}", "allow_loopback_http": True,
                       "serve_token_file": str(lane / "serve"), "inspect_token_file": str(lane / "inspect"),
                       "serving_latency_token_file": str(directory / "latency-writer"),
-                      "serving_latency_schema_version": "1.1.0",
+                      "serving_latency_schema_version": "1.2.0",
                       "registry": {"url": origin, "token_file": str(directory / "reader")},
                       "control": {"url": f"http://127.0.0.1:{runtime.server_port}", "pipeline": pipeline,
                                   "token_file": str(lane / "runtime"), "max_cost_micros": 40},
@@ -175,16 +178,22 @@ def serve(directory, origin, api, variant, subject, duration, measured_cost):
                         break
                     except URLError:
                         time.sleep(0.05)
-                body, headers = request(serving + "/v1/turns", tokens["serve"], {"input": "Summarize the sample ticket."})
-                assert json.loads(body)["reply"] == arm and observed == [headers["X-XP-Execution-ID"]]
-                latency_url = api + f"/iterations/{EXPERIMENT}/1/serving-latency"
+                try:
+                    body, headers = request(serving + "/v1/turns", tokens["serve"], {"input": "Summarize the sample ticket."})
+                    assert outcome == "completed" and json.loads(body)["reply"] == arm
+                except HTTPError as error:
+                    with error:
+                        assert outcome == "failed" and error.code == 502 and error.read() == b"control turn unavailable\n"
+                        headers = error.headers
+                assert observed == [headers["X-XP-Execution-ID"]]
+                latency_url = api + f"/iterations/{EXPERIMENT}/1/serving-latency?schema_version=1.2.0"
                 for _ in range(100):
                     body, _ = request(latency_url, reader)
-                    if any(row["variant_id"] == arm for row in json.loads(body)["arms"]):
+                    if any(row["variant_id"] == arm for row in json.loads(body).get("outcomes", [])):
                         break
                     time.sleep(0.05)
                 else:
-                    raise RuntimeError(f"serving lane {arm} did not retain a latency receipt")
+                    raise RuntimeError(f"serving lane {arm} did not retain an outcome receipt")
             finally:
                 if server.poll() is None:
                     server.terminate()
@@ -200,14 +209,14 @@ def serve(directory, origin, api, variant, subject, duration, measured_cost):
 
 def run(directory, origin, api):
     iteration, subjects = publish(directory, api)
-    measurements = {"A": (400, 10), "B": (650, 25)}
+    measurements = {"A": ("completed", 400, 10), "B": ("failed", 650, 25)}
     for variant in iteration["variants"]:
         arm = variant["variant_id"]
         serve(directory, origin, api, variant, subjects[arm], *measurements[arm])
     admin = (directory / "publisher").read_text()
     request(api + "/iterations", admin, {**iteration, "experiment_version": 2})
     reader = (directory / "reader").read_text()
-    body, _ = request(api + f"/iterations/{EXPERIMENT}/1/serving-latency?schema_version=1.1.0", reader)
+    body, _ = request(api + f"/iterations/{EXPERIMENT}/1/serving-latency?schema_version=1.2.0", reader)
     print(body.decode())
 
 

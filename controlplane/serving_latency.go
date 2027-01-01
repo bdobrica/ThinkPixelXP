@@ -11,11 +11,13 @@ import (
 const (
 	ServingLatencyVersion     = "1.0.0"
 	ServingLatencyCostVersion = "1.1.0"
+	ServingOutcomeVersion     = "1.2.0"
 	ServingLatencySchema      = "urn:thinkpixel:xp:serving-latency:1.0.0#/$defs/"
 	servingLatencyCostSchema  = "urn:thinkpixel:xp:serving-latency:1.1.0#/$defs/"
+	servingOutcomeSchema      = "urn:thinkpixel:xp:serving-latency:1.2.0#/$defs/"
 )
 
-// ServingLatencyReceipt joins validated runtime measurements to the retained
+// ServingLatencyReceipt joins validated runtime telemetry to the retained
 // assignment. It carries no subject, input, reply, or runtime credentials.
 type ServingLatencyReceipt struct {
 	Version           string               `json:"schema_version"`
@@ -30,18 +32,26 @@ type ServingLatencyReceipt struct {
 	Pipeline          xp.PipelineReference `json:"pipeline"`
 	DurationMillis    uint64               `json:"duration_ms"`
 	CostUSDMicros     *uint64              `json:"cost_usd_micros,omitempty"`
+	Outcome           string               `json:"outcome,omitempty"`
 }
 
 type ServingLatencyArm struct {
-	VariantID          string       `json:"variant_id"`
-	MeasuredExecutions int64        `json:"measured_executions"`
-	MeanDurationMillis float64      `json:"mean_duration_ms"`
-	Cost               *ServingCost `json:"cost,omitempty"`
+	VariantID          string             `json:"variant_id"`
+	MeasuredExecutions int64              `json:"measured_executions"`
+	MeanDurationMillis float64            `json:"mean_duration_ms"`
+	Cost               *ServingCost       `json:"cost,omitempty"`
+	Outcome            *ServingOutcomeArm `json:"-"`
 }
 
 type ServingCost struct {
 	MeasuredExecutions int64  `json:"measured_executions"`
 	TotalUSDMicros     string `json:"total_usd_micros"`
+}
+
+type ServingOutcomeArm struct {
+	VariantID string `json:"variant_id"`
+	Completed int64  `json:"completed"`
+	Failed    int64  `json:"failed"`
 }
 
 func (s *Service) recordServingLatency(ctx context.Context, scope xp.Scope, body []byte) error {
@@ -60,6 +70,8 @@ func (s *Service) recordServingLatency(ctx context.Context, scope xp.Scope, body
 		schema = ServingLatencySchema
 	case ServingLatencyCostVersion:
 		schema = servingLatencyCostSchema
+	case ServingOutcomeVersion:
+		schema = servingOutcomeSchema
 	default:
 		return ErrInvalid
 	}
@@ -102,14 +114,15 @@ func (s *Service) servingLatency(ctx context.Context, scope xp.Scope, id string,
 	switch schemaVersion {
 	case "":
 		schemaVersion = ServingLatencyVersion
-	case ServingLatencyVersion, ServingLatencyCostVersion:
+	case ServingLatencyVersion, ServingLatencyCostVersion, ServingOutcomeVersion:
 	default:
 		return nil, ErrInvalid
 	}
 	summary := struct {
-		Version string              `json:"schema_version"`
-		Arms    []ServingLatencyArm `json:"arms"`
-	}{schemaVersion, []ServingLatencyArm{}}
+		Version  string              `json:"schema_version"`
+		Arms     []ServingLatencyArm `json:"arms"`
+		Outcomes []ServingOutcomeArm `json:"outcomes,omitempty"`
+	}{Version: schemaVersion, Arms: []ServingLatencyArm{}}
 	err := s.Repository.WithScope(ctx, scope, false, func(tx Tx) error {
 		if _, err := tx.Get(Iterations, id, version); err != nil {
 			return err
@@ -119,6 +132,12 @@ func (s *Service) servingLatency(ctx context.Context, scope xp.Scope, id string,
 			return err
 		}
 		for _, arm := range arms {
+			if schemaVersion == ServingOutcomeVersion && arm.Outcome != nil {
+				summary.Outcomes = append(summary.Outcomes, *arm.Outcome)
+			}
+			if arm.MeasuredExecutions == 0 {
+				continue
+			}
 			if schemaVersion == ServingLatencyVersion {
 				arm.Cost = nil
 			}

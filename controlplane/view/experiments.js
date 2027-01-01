@@ -100,33 +100,52 @@ function renderAnalysis(preview) {
   document.querySelector('#metric-population').hidden = estimate.population !== 'observed_only_diagnostic';
 }
 
-function renderLatency(variants, summary) {
+function servingRow(variant, values) {
+  const row = document.createElement('tr');
+  row.dataset.variant = variant.variant_id;
+  const label = document.createElement('th');
+  label.scope = 'row';
+  label.textContent = `${variant.name} (${variant.variant_id})`;
+  row.append(label);
+  for (const value of values) {
+    const cell = row.insertCell();
+    cell.className = 'count';
+    cell.textContent = value;
+  }
+  return row;
+}
+
+function renderServing(variants, summary) {
+  const hasOutcomes = summary?.schema_version === '1.2.0';
+  document.querySelector('#serving-outcome-status').textContent = hasOutcomes
+    ? 'Failure rate uses retained runtime outcomes.'
+    : 'Serving outcomes are unavailable.';
+  document.querySelector('#serving-outcome-table').hidden = !hasOutcomes;
+  document.querySelector('#serving-outcome-arms').replaceChildren(...(hasOutcomes ? variants : []).map(variant => {
+    const outcome = summary.outcomes?.find(arm => arm.variant_id === variant.variant_id);
+    const completed = BigInt(outcome?.completed ?? 0);
+    const failed = BigInt(outcome?.failed ?? 0);
+    const total = completed + failed;
+    const failedCount = failed.toLocaleString();
+    const rate = total
+      ? `${percentage.format(Number(failed) / Number(total))} (${failedCount} of ${total.toLocaleString()})`
+      : '—';
+    return servingRow(variant, [completed.toLocaleString(), failedCount, rate]);
+  }));
+
   document.querySelector('#serving-latency-status').textContent = summary
     ? 'Completed production executions with retained runtime measurements.'
     : 'Serving latency and cost are unavailable.';
   document.querySelector('#serving-latency-table').hidden = !summary;
   document.querySelector('#serving-latency-arms').replaceChildren(...(summary ? variants : []).map(variant => {
     const measurement = summary.arms.find(arm => arm.variant_id === variant.variant_id);
-    const row = document.createElement('tr');
-    row.dataset.variant = variant.variant_id;
-    const label = document.createElement('th');
-    label.scope = 'row';
-    label.textContent = `${variant.name} (${variant.variant_id})`;
-    row.append(label);
-    const duration = row.insertCell();
-    duration.className = 'count';
-    duration.textContent = measurement ? `${milliseconds.format(measurement.mean_duration_ms)} ms` : '—';
-    const count = row.insertCell();
-    count.className = 'count';
-    count.textContent = measurement ? BigInt(measurement.measured_executions).toLocaleString() : '0';
     const cost = measurement?.cost;
-    const total = row.insertCell();
-    total.className = 'count';
-    total.textContent = cost ? `${BigInt(cost.total_usd_micros).toLocaleString()} USD micros` : '—';
-    const costCount = row.insertCell();
-    costCount.className = 'count';
-    costCount.textContent = cost ? BigInt(cost.measured_executions).toLocaleString() : '0';
-    return row;
+    return servingRow(variant, [
+      measurement ? `${milliseconds.format(measurement.mean_duration_ms)} ms` : '—',
+      BigInt(measurement?.measured_executions ?? 0).toLocaleString(),
+      cost ? `${BigInt(cost.total_usd_micros).toLocaleString()} USD micros` : '—',
+      BigInt(cost?.measured_executions ?? 0).toLocaleString(),
+    ]);
   }));
 }
 
@@ -167,7 +186,7 @@ function render(iteration, preview, latency) {
     }
     return row;
   }));
-  renderLatency(iteration.variants, latency);
+  renderServing(iteration.variants, latency);
   overview.hidden = false;
 }
 
@@ -193,16 +212,16 @@ async function openIteration() {
     const iteration = await response.json();
     const [analysis, latency] = await Promise.all([
       fetch(path + '/preview', options),
-      fetch(path + '/serving-latency?schema_version=1.1.0', options).then(async response => response.ok
+      fetch(path + '/serving-latency?schema_version=1.2.0', options).then(async response => response.ok
         ? JSON.parse(await response.text(), (key, value, context) =>
-          key === 'measured_executions' ? context?.source ?? value : value)
+          ['measured_executions', 'completed', 'failed'].includes(key) ? context?.source ?? value : value)
         : null).catch(() => null),
     ]);
     // Keep the 64-bit ledger revision as text when the parser provides its source.
     const preview = analysis.ok ? JSON.parse(await analysis.text(), (key, value, context) =>
       key === 'projection_revision' ? context?.source ?? value : value) : null;
     if (request.signal.aborted) return;
-    render(iteration, preview, ['1.0.0', '1.1.0'].includes(latency?.schema_version) ? latency : null);
+    render(iteration, preview, ['1.0.0', '1.1.0', '1.2.0'].includes(latency?.schema_version) ? latency : null);
     message.textContent = analysis.ok || analysis.status === 404 ? '' :
       analysis.status === 409 ? 'The analysis preview does not match the published iteration.' :
         requestError(analysis.status, '', 'Could not load the analysis preview.');
